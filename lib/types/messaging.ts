@@ -212,13 +212,6 @@ export interface Message {
   reply_to_message_id: string | null;
   created_at: string;
   /**
-   * O modelo aprovado pelo qual a mensagem saiu (`type = 'template'`). Opcionais:
-   * ausentes na resposta da imagem anterior. O balão os usa para dizer que a
-   * mensagem foi por modelo; os botões moram em `metadata.template_buttons`.
-   */
-  template_name?: string | null;
-  template_language?: string | null;
-  /**
    * Última escrita na linha (trigger `trg_messages_updated_at`). É o relógio do
    * reenvio (`lib/messaging/reenvio.ts`): linha `queued` parada há muito pode
    * ter perdido o processo que a enviava. Opcional porque linhas montadas fora

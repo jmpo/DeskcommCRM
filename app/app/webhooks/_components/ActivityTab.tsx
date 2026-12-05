@@ -185,9 +185,6 @@ const MOTIVO_DA_PARADA: Record<string, string> = {
   flow_not_active:
     "O funil escolhido não está ativo, então a inscrição não foi feita. Ative o funil ou escolha outro na automação.",
   live_enrollment_exists: "O contato já está em um funil ativo — esta ação não inscreve duas vezes.",
-  same_flow: "O contato já está neste mesmo fluxo — a automação não o recomeça.",
-  live_enrollment_paused:
-    "O contato está em outro fluxo pausado por uma pessoa da equipe, e a automação não passa por cima dessa decisão.",
   /* #2647 — o roteiro de ATENDIMENTO alcançado pela MESMA ação. Os dois motivos
      nascem em lib/automation/actions/start-message-flow.ts e chegam pelos
      mesmos dois canais (`detail.reason` e `action.error`). */

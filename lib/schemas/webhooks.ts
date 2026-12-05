@@ -673,12 +673,6 @@ const acoesFixas = [
     type: z.literal("start_message_flow"),
     config: z.object({
       flow_pointer_id: z.string().uuid(),
-      /**
-       * Se o contato já está em OUTRO fluxo (ativo ou esperando), encerra aquele
-       * e inscreve neste. Desligado por padrão: o contato só tem uma inscrição
-       * viva, e sem isto a regra perde para o fluxo que chegou antes.
-       */
-      replace_live_flow: z.boolean().optional(),
       surface: z.enum(["followup", "atendimento"]).optional(),
       /**
        * Se o contato já está em OUTRO fluxo (ativo ou esperando), encerra aquele

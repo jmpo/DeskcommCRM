@@ -150,9 +150,9 @@ export async function POST(req: NextRequest): Promise<Response> {
   if ("erro" in decodificado) {
     return fail("validation_failed", t(decodificado.erro), 422, { requestId });
   }
-  // A moeda da organização decide as casas do preço lido (guarani não tem
-  // centavo — fork) e, mais abaixo, a moeda gravada nos produtos NOVOS.
   const supabase = authz.supabase;
+  // Fork (guarani): a moeda da organização decide as casas do preço lido —
+  // o guarani não tem centavo — e, mais abaixo, a moeda dos produtos NOVOS.
   const moeda = await moedaDaOrganizacao(supabase, orgId);
   const lido = lerPlanilha(decodificado.texto, t, {
     capacidade: (await capacidadesDaOrganizacao(supabase, orgId)).includes("capacidade_do_produto"),
@@ -313,14 +313,14 @@ export async function POST(req: NextRequest): Promise<Response> {
   // `imagem_url` e `ativo` já protegem (comentário no topo do arquivo). Por
   // isso os grupos são upserts SEPARADOS, nunca misturados no mesmo lote: um
   // shape por chamada (novo × existente, com foto × sem foto), sem depender de
-  // o PostgREST tratar chave ausente linha a linha. (`moeda` já foi lida lá em
-  // cima, antes da planilha.)
+  // o PostgREST tratar chave ausente linha a linha.
   //
   // O estoque segue a mesma regra: planilha SEM a coluna de quantidade não
   // fala de estoque, então a linha de produto existente não leva
   // `controla_estoque` nem `quantidade`, e o saldo cadastrado fica (#5607).
   // Ter ou não a coluna vale para a planilha inteira (`temColunaEstoque` em
   // `lerPlanilha`), por isso o grupo continua com um shape só.
+  // (`moeda` já foi lida lá em cima, antes da planilha — fork.)
 
   const base = (p: (typeof lido.produtos)[number]) => ({
     linha: p.linha,
@@ -436,22 +436,6 @@ export async function POST(req: NextRequest): Promise<Response> {
   for (const [chave, linhas] of grupos) {
     const novoSemColunaDeEstoque = chave === "novo" && linhas[0]?.controla_estoque === false;
     await gravarEmLotes(linhas, chave === "novo+foto" || novoSemColunaDeEstoque ? "insert" : "upsert");
-  }
-
-  // A descrição vem num passo À PARTE, e só onde a célula trouxe texto: o
-  // upsert acima não a carrega de propósito (ver o topo do arquivo) — uma
-  // descrição escrita na tela não pode ser apagada por uma planilha que nem
-  // tem a coluna. Célula vazia também não apaga.
-  let descricoes = 0;
-  for (const p of aceitos) {
-    if (!p.descricao) continue;
-    const { error } = await supabase
-      .from("catalog_products")
-      .update({ descricao: p.descricao })
-      .eq("organization_id", orgId)
-      .eq("codigo", p.codigo);
-    if (error) erros.push({ linha: p.linha, motivo: `"${p.nome}": ${error.message}` });
-    else descricoes += 1;
   }
 
   // A foto que a planilha substituiu sai do bucket — a mesma limpeza que o PUT

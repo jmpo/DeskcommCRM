@@ -72,6 +72,7 @@ export function ConexoesShell({
    * outro existia (QA de 26/10/2026).
    */
   abaInicial?: "numeros" | "parceiro";
+  /**
    * O robô de mensagens (#3486) é MÓDULO OPCIONAL da instalação (`canal_bot`,
    * doc 216): desligado = `null`, e a aba nem é montada, nem por `?aba=`.
    */
@@ -108,7 +109,7 @@ export function ConexoesShell({
 
   const irPara = (proximaAba: string, proximaSub?: string): void => {
     const q = new URLSearchParams();
-    if (proximaAba !== abaPadrao) q.set("aba", proximaAba);
+    if (proximaAba !== (abaInicial ?? "numeros")) q.set("aba", proximaAba);
     if (proximaSub && proximaSub !== "conexao") q.set("sub", proximaSub);
     const qs = q.toString();
     // `scroll: false`: trocar de aba não é navegar para outra página; jogar o

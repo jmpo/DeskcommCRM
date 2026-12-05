@@ -13,7 +13,6 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { umCliqueDisponivel } from "@/lib/channels/conexao-um-clique";
 import { listSelectableChannels } from "@/lib/channels/selectable";
-import { createAdminClient } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Conexões" };

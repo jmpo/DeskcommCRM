@@ -2,13 +2,6 @@ import { createHash, randomBytes } from "node:crypto";
 
 import { createAdminClient } from "@/lib/supabase/admin";
 import { audit } from "@/lib/audit";
-import {
-  CHAVE_FUSO_DO_CADASTRO,
-  CHAVE_IDIOMA_DO_CADASTRO,
-  perfilDaEmpresaNova,
-  type PistasDoCadastro,
-} from "@/lib/auth/perfil-da-empresa-nova";
-import { localizarSemeadura } from "@/lib/onboarding/semeadura-no-idioma";
 import { lerIntencaoDoCadastro } from "@/lib/cobranca/contratacao";
 import { invalidarUsuario } from "@/lib/auth/cache-curto";
 import { logger } from "@/lib/logger";
@@ -18,6 +11,7 @@ import {
   perfilDaEmpresaNova,
   type PistasDoCadastro,
 } from "@/lib/auth/perfil-da-empresa-nova";
+import { localizarSemeadura } from "@/lib/onboarding/semeadura-no-idioma";
 
 /** Normaliza o nome da empresa para um slug candidato (citext unique no DB). */
 export function slugify(name: string): string {
@@ -149,22 +143,6 @@ export async function ensureTenantForUser(
     acceptLanguage: options.pistas?.acceptLanguage ?? null,
   });
 
-  // Idioma, fuso e moeda de quem está chegando. Em `pt-BR` o perfil é só
-  // `{ locale: "pt-BR" }`, o mesmo valor do default da coluna: a empresa
-  // brasileira nasce exatamente como nascia.
-  const meta = user.user_metadata ?? {};
-  const perfil = perfilDaEmpresaNova({
-    idioma:
-      (typeof meta[CHAVE_IDIOMA_DO_CADASTRO] === "string" ? (meta[CHAVE_IDIOMA_DO_CADASTRO] as string) : null) ??
-      options.pistas?.idioma ??
-      null,
-    fuso:
-      (typeof meta[CHAVE_FUSO_DO_CADASTRO] === "string" ? (meta[CHAVE_FUSO_DO_CADASTRO] as string) : null) ??
-      options.pistas?.fuso ??
-      null,
-    acceptLanguage: options.pistas?.acceptLanguage ?? null,
-  });
-
   // ponytail: check-then-insert tem janela de corrida se o mesmo link for
   // confirmado 2x em paralelo (pior caso: org duplicada órfã). Advisory lock
   // por user_id se isso aparecer na prática.
@@ -213,12 +191,13 @@ export async function ensureTenantForUser(
     throw new Error(`signup provisioning: membership insert failed: ${memberError.message}`);
   }
 
-  // Os nomes que os gatilhos semearam (funil "Pedidos", tipos de agendamento)
-  // estão em português no banco. Fora do `pt-BR` eles são trocados aqui, logo
-  // depois do nascimento — nunca lança, e nunca toca nome que alguém mudou.
+  // Fork (#117): os nomes que os gatilhos semearam (funil "Pedidos", tipos de
+  // agendamento) estão em português no banco. Fora do `pt-BR` eles são trocados
+  // aqui, logo depois do nascimento — nunca lança, e nunca toca nome que alguém mudou.
   if (perfil.locale !== "pt-BR") {
     await localizarSemeadura(admin, org.id, perfil.locale);
   }
+
   // #3696: vínculo novo não pode conviver com um snapshot em cache que diz
   // "sem organização" (a tela de cadastro já chamou `loadAuthUser` antes).
   invalidarUsuario(user.id);
