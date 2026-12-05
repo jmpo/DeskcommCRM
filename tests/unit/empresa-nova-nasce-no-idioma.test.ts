@@ -1,74 +1,83 @@
 /**
  * A EMPRESA NOVA NASCE NO IDIOMA DE QUEM SE CADASTROU.
  *
- * ─── O defeito, medido em produção (QA de 26/10/2026) ──────────────────────
+ * ─── O defeito ─────────────────────────────────────────────────────────────
  *
- * Uma pessoa de Assunção se cadastrava numa tela em espanhol, confirmava o
- * e-mail e caía num wizard inteiro em português: a organização nascia com os
- * defaults da coluna (`pt-BR`, `America/Sao_Paulo`, `BRL`), e o funil semeado,
- * o prompt do agente e as palavras de passagem vinham junto, em português.
+ * Quem se cadastrava numa tela em espanhol, confirmava o e-mail e caía num
+ * onboarding inteiro em português: a organização nascia com os defaults da
+ * coluna (`pt-BR`, `America/Sao_Paulo`, `BRL`), e a interface de quem não
+ * escolheu idioma próprio segue o da organização.
  *
  * Este arquivo cobra as três metades:
  *   1. a REGRA (`perfilDaEmpresaNova`): idioma da tela, fuso do navegador,
- *      moeda do país — e o caminho `pt-BR` INTACTO, porque a instalação da
- *      upstream é brasileira;
- *   2. o PROVISIONAMENTO grava a regra no INSERT e põe os nomes semeados no
- *      idioma da empresa;
+ *      moeda do país — e o caminho `pt-BR` INTACTO;
+ *   2. o PROVISIONAMENTO grava a regra no INSERT da organização;
  *   3. a entrada com Google leva as mesmas pistas pela URL de volta.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { perfilDaEmpresaNova, pistasParaGuardar } from "@/lib/auth/perfil-da-empresa-nova";
 import { urlDeRetornoDoGoogle } from "@/lib/auth/entrada-com-google";
+import { MOEDAS_SERVIDAS } from "@/lib/money";
+import { FUSOS_OFERECIDOS } from "@/lib/tempo/fusos";
+
+const FUSOS_DO_BRASIL = [
+  "America/Sao_Paulo",
+  "America/Manaus",
+  "America/Belem",
+  "America/Recife",
+  "America/Fortaleza",
+  "America/Cuiaba",
+  "America/Rio_Branco",
+];
 
 describe("perfilDaEmpresaNova — a regra", () => {
-  it("⭐ espanhol + fuso de Assunção: es, America/Asuncion e guarani", () => {
-    expect(perfilDaEmpresaNova({ idioma: "es", fuso: "America/Asuncion" })).toEqual({
+  it("⭐ espanhol + fuso da Cidade do México: es, America/Mexico_City e peso mexicano", () => {
+    expect(perfilDaEmpresaNova({ idioma: "es", fuso: "America/Mexico_City" })).toEqual({
       locale: "es",
-      timezone: "America/Asuncion",
-      currency: "PYG",
+      timezone: "America/Mexico_City",
+      currency: "MXN",
     });
   });
 
-  it("⭐ o país NÃO é gravado enquanto não há perfil legal revisado do Paraguai", () => {
-    // Gravar `PY` sem perfil faria Configurações › Empresa recusar o salvar
-    // ("País sem perfil revisado: PY") — a empresa sem conseguir editar o
-    // próprio cadastro. Quando o perfil existir, esta linha muda sozinha.
-    expect(perfilDaEmpresaNova({ idioma: "es", fuso: "America/Asuncion" })).not.toHaveProperty(
-      "country",
-    );
+  it("⭐ o país NÃO é gravado sem perfil legal revisado", () => {
+    // Gravar `MX` sem perfil faria Configurações › Empresa recusar o salvar —
+    // a empresa sem conseguir editar o próprio cadastro. Quando o perfil
+    // existir (`paisesOferecidos`), esta linha muda sozinha.
+    expect(perfilDaEmpresaNova({ idioma: "es", fuso: "America/Mexico_City" })).not.toHaveProperty("country");
   });
 
-  it("sem fuso do navegador, a região do Accept-Language decide (es-PY → Paraguai)", () => {
-    expect(
-      perfilDaEmpresaNova({ idioma: "es", acceptLanguage: "es-PY,es;q=0.9,en;q=0.8" }),
-    ).toEqual({
+  it("com perfil revisado, o país entra (Lisboa → PT)", () => {
+    expect(perfilDaEmpresaNova({ idioma: "es", fuso: "Europe/Lisbon" })).toEqual({
       locale: "es",
-      timezone: "America/Asuncion",
-      currency: "PYG",
+      timezone: "Europe/Lisbon",
+      currency: "EUR",
+      country: "PT",
+    });
+  });
+
+  it("sem fuso do navegador, a região do Accept-Language decide (es-MX → México)", () => {
+    expect(perfilDaEmpresaNova({ idioma: "es", acceptLanguage: "es-MX,es;q=0.9,en;q=0.8" })).toEqual({
+      locale: "es",
+      timezone: "America/Mexico_City",
+      currency: "MXN",
     });
   });
 
   it("⭐ pt-BR nasce como sempre nasceu: só o idioma, os defaults da coluna para o resto", () => {
-    // Mesmo com o navegador em Assunção: a instalação brasileira não muda.
-    expect(perfilDaEmpresaNova({ idioma: "pt-BR", fuso: "America/Asuncion" })).toEqual({
-      locale: "pt-BR",
-    });
+    // Mesmo com o navegador fora do Brasil: o cadastro em português não muda.
+    expect(perfilDaEmpresaNova({ idioma: "pt-BR", fuso: "Europe/Madrid" })).toEqual({ locale: "pt-BR" });
     expect(perfilDaEmpresaNova({})).toEqual({ locale: "pt-BR" });
   });
 
   it("idioma da tela vence o cabeçalho; idioma desconhecido cai no cabeçalho", () => {
-    expect(perfilDaEmpresaNova({ idioma: "pt-BR", acceptLanguage: "es-PY" }).locale).toBe("pt-BR");
-    expect(perfilDaEmpresaNova({ idioma: "xx", acceptLanguage: "es-PY" }).locale).toBe("es");
+    expect(perfilDaEmpresaNova({ idioma: "pt-BR", acceptLanguage: "es-MX" }).locale).toBe("pt-BR");
+    expect(perfilDaEmpresaNova({ idioma: "xx", acceptLanguage: "es-MX" }).locale).toBe("es");
   });
 
-  it("fuso que o Intl recusa (o acento de quem escreve à mão) é ignorado, não gravado", () => {
-    const perfil = perfilDaEmpresaNova({
-      idioma: "es",
-      fuso: "America/Asunción",
-      acceptLanguage: "es-PY",
-    });
-    expect(perfil.timezone).toBe("America/Asuncion");
+  it("fuso que o Intl recusa (escrito à mão) é ignorado, e a região do cabeçalho decide", () => {
+    const perfil = perfilDaEmpresaNova({ idioma: "es", fuso: "America/Ciudad de México", acceptLanguage: "es-MX" });
+    expect(perfil.timezone).toBe("America/Mexico_City");
   });
 
   it("fuso válido mas fora das opções de Configurações não é gravado (o <select> mostraria outro)", () => {
@@ -84,12 +93,23 @@ describe("perfilDaEmpresaNova — a regra", () => {
     expect(perfilDaEmpresaNova({ idioma: "es", fuso: "Europe/Madrid" }).currency).toBe("EUR");
   });
 
+  it("toda moeda da tabela é servida, e todo fuso da tabela é oferecido", () => {
+    // Fuso de Configurações fora do Brasil e de UTC sem país ficaria sem moeda e
+    // sem fuso de reserva; moeda não servida gravaria um código que a tela não mostra.
+    for (const codigo of FUSOS_OFERECIDOS.map((f) => f.codigo)) {
+      if (codigo === "UTC" || FUSOS_DO_BRASIL.includes(codigo)) continue;
+      const perfil = perfilDaEmpresaNova({ idioma: "es", fuso: codigo });
+      expect(perfil.timezone, codigo).toBe(codigo);
+      if (perfil.currency) expect(MOEDAS_SERVIDAS as readonly string[], codigo).toContain(perfil.currency);
+    }
+  });
+
   it("pistasParaGuardar: só idioma servido e fuso que existe", () => {
-    expect(pistasParaGuardar({ idioma: "es", fuso: "America/Asuncion" })).toEqual({
+    expect(pistasParaGuardar({ idioma: "es", fuso: "America/Mexico_City" })).toEqual({
       idioma: "es",
-      fuso: "America/Asuncion",
+      fuso: "America/Mexico_City",
     });
-    expect(pistasParaGuardar({ idioma: "zh-CN", fuso: "Lua/Base" })).toEqual({});
+    expect(pistasParaGuardar({ idioma: "xx-YY", fuso: "Lua/Base" })).toEqual({});
     expect(pistasParaGuardar({ idioma: 42, fuso: "x".repeat(200) })).toEqual({});
   });
 });
@@ -97,10 +117,10 @@ describe("perfilDaEmpresaNova — a regra", () => {
 describe("urlDeRetornoDoGoogle — as pistas atravessam o Google", () => {
   it("⭐ idioma e fuso vão na URL de volta, saneados", () => {
     const url = new URL(
-      urlDeRetornoDoGoogle("https://crm.exemplo", { idioma: "es", fuso: "America/Asuncion" }),
+      urlDeRetornoDoGoogle("https://crm.exemplo", { idioma: "es", fuso: "America/Mexico_City" }),
     );
     expect(url.searchParams.get("idioma")).toBe("es");
-    expect(url.searchParams.get("fuso")).toBe("America/Asuncion");
+    expect(url.searchParams.get("fuso")).toBe("America/Mexico_City");
   });
 
   it("sem pistas (ou adulteradas), a URL é a de sempre", () => {
@@ -180,38 +200,28 @@ describe("ensureTenantForUser — a empresa nasce com o perfil", () => {
     escritas.length = 0;
   });
 
-  it("⭐ cadastro em espanhol: o INSERT leva es, Assunção e guarani, e as etapas semeadas viram espanhol", async () => {
+  it("⭐ cadastro em espanhol: o INSERT da organização leva es, o fuso e a moeda do país", async () => {
     const { ensureTenantForUser } = await import("@/lib/auth/provision");
     await ensureTenantForUser({
       id: "u-1",
-      email: "dueno@ferreteria.py",
+      email: "dueno@ferreteria.test",
       user_metadata: {
         org_name: "Ferretería",
         idioma_do_cadastro: "es",
-        fuso_do_cadastro: "America/Asuncion",
+        fuso_do_cadastro: "America/Mexico_City",
       },
     });
 
     const org = escritas.find((e) => e.tabela === "organizations" && e.op === "insert");
     expect(org?.payload).toMatchObject({
       locale: "es",
-      timezone: "America/Asuncion",
-      currency: "PYG",
+      timezone: "America/Mexico_City",
+      currency: "MXN",
     });
-
-    const etapas = escritas.filter((e) => e.tabela === "crm_stages" && e.op === "update");
-    const pago = etapas.find((e) => e.filtros.slug === "pago");
-    expect(pago?.payload).toEqual({ name: "Pagado" });
-    // Só a etapa que AINDA tem o nome semeado: renomeada por alguém, nunca é tocada.
-    expect(pago?.filtros["in:name"]).toEqual(["Pago"]);
-    // O slug é a chave da 0621 (funil pulado) — não muda.
-    expect(etapas.every((e) => !("slug" in (e.payload ?? {})))).toBe(true);
-
-    const tipos = escritas.filter((e) => e.tabela === "calendar_event_types" && e.op === "update");
-    expect(tipos.find((e) => e.filtros.slug === "reuniao")?.payload).toEqual({ name: "Reunión" });
+    expect(org?.payload).not.toHaveProperty("country");
   });
 
-  it("⭐ cadastro em português: o INSERT é o de sempre e nada é renomeado", async () => {
+  it("⭐ cadastro em português: o INSERT é o de sempre", async () => {
     const { ensureTenantForUser } = await import("@/lib/auth/provision");
     await ensureTenantForUser({
       id: "u-2",
@@ -219,7 +229,7 @@ describe("ensureTenantForUser — a empresa nasce com o perfil", () => {
       user_metadata: {
         org_name: "Loja",
         idioma_do_cadastro: "pt-BR",
-        fuso_do_cadastro: "America/Asuncion",
+        fuso_do_cadastro: "Europe/Madrid",
       },
     });
 
@@ -227,18 +237,49 @@ describe("ensureTenantForUser — a empresa nasce com o perfil", () => {
     expect(org?.payload).toMatchObject({ locale: "pt-BR" });
     expect(org?.payload).not.toHaveProperty("timezone");
     expect(org?.payload).not.toHaveProperty("currency");
-    expect(escritas.some((e) => e.op === "update")).toBe(false);
+    expect(org?.payload).not.toHaveProperty("country");
   });
 
   it("conta antiga, sem pistas no metadado: o Accept-Language da confirmação decide", async () => {
     const { ensureTenantForUser } = await import("@/lib/auth/provision");
     await ensureTenantForUser(
-      { id: "u-3", email: "x@y.py", user_metadata: { org_name: "X" } },
-      { pistas: { acceptLanguage: "es-PY,es;q=0.9" } },
+      { id: "u-3", email: "x@y.test", user_metadata: { org_name: "X" } },
+      { pistas: { acceptLanguage: "es-MX,es;q=0.9" } },
     );
     const org = escritas.find((e) => e.tabela === "organizations" && e.op === "insert");
     expect(org?.payload).toMatchObject({
       locale: "es",
+      timezone: "America/Mexico_City",
+      currency: "MXN",
+    });
+  });
+
+  it("a URL de volta do Google vale como pista, e o metadado do cadastro vence ela", async () => {
+    const { ensureTenantForUser } = await import("@/lib/auth/provision");
+    await ensureTenantForUser(
+      { id: "u-4", email: "g@y.test", user_metadata: { org_name: "G", idioma_do_cadastro: "es" } },
+      { source: "signup", pistas: { idioma: "pt-BR", fuso: "Europe/Madrid" } },
+    );
+    const org = escritas.find((e) => e.tabela === "organizations" && e.op === "insert");
+    // O idioma do metadado (gravado quando a pessoa leu a tela) vence o da URL;
+    // o fuso, que o metadado não trouxe, vem da URL.
+    expect(org?.payload).toMatchObject({ locale: "es", timezone: "Europe/Madrid", currency: "EUR" });
+  });
+});
+
+// Fork (Paraguai): o guarani é servido neste fork, então quem se cadastra em
+// espanhol com o navegador em Assunção nasce com a moeda do país.
+describe("perfilDaEmpresaNova — Paraguai (fork)", () => {
+  it("⭐ espanhol + fuso de Assunção: es, America/Asuncion e guarani", () => {
+    expect(perfilDaEmpresaNova({ idioma: "es", fuso: "America/Asuncion" })).toMatchObject({
+      locale: "es",
+      timezone: "America/Asuncion",
+      currency: "PYG",
+    });
+  });
+
+  it("só pela região do cabeçalho (es-PY): o fuso e a moeda do Paraguai", () => {
+    expect(perfilDaEmpresaNova({ idioma: "es", acceptLanguage: "es-PY" })).toMatchObject({
       timezone: "America/Asuncion",
       currency: "PYG",
     });

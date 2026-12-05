@@ -2,7 +2,7 @@
  * O MOLDE DE IA DAS EMPRESAS NOVAS — a regra do que se copia, num lugar só.
  *
  * O dono da instalação escolhe UMA empresa como molde
- * (`platform_settings.molde_de_ia_org_id`, migration 0780) e toda empresa que
+ * (`platform_settings.molde_de_ia_org_id`, migration 9096) e toda empresa que
  * nascer depois disso recebe a mesma escolha de modelo por função. Quem COPIA é
  * o banco, num gatilho de `organizations`: é o único lugar que alcança todos os
  * caminhos de criação ao mesmo tempo — o cadastro (`lib/auth/provision.ts`),

@@ -35,13 +35,18 @@ export function WelcomeForm({
   const [timezone, setTimezone] = useState(fusoInicial ?? FUSO_PADRAO);
 
   // Sem fuso da empresa entre as opções, o do NAVEGADOR (se for um oferecido)
-  // vem marcado no lugar de São Paulo: quem está em Assunção não precisa
-  // procurar a própria cidade. Num efeito, e não no estado inicial, porque o
-  // servidor não sabe o fuso do navegador — e a hidratação divergiria.
+  // vem marcado no lugar de São Paulo: é o mesmo com que a empresa nasceu
+  // (`lib/auth/perfil-da-empresa-nova.ts`), e este passo regrava o fuso da
+  // empresa com o que estiver marcado. Num efeito, e não no estado inicial,
+  // porque o servidor não sabe o fuso do navegador — e a hidratação divergiria.
   useEffect(() => {
     if (fusoInicial) return;
     const doNavegador = fusoDoNavegador();
-    if (doNavegador && FUSOS_DO_ONBOARDING.some((f) => f.id === doNavegador)) setTimezone(doNavegador);
+    // Uma leitura só, depois da hidratação, de um valor que só o navegador
+    // tem: não há prop nem estado anterior de onde derivar no render.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (doNavegador && FUSOS_DO_ONBOARDING.some((f) => f.id === doNavegador))
+      setTimezone(doNavegador);
   }, [fusoInicial]);
   const [accepted, setAccepted] = useState(false);
   const [pending, startTransition] = useTransition();
@@ -57,7 +62,11 @@ export function WelcomeForm({
         startTransition(async () => {
           const res = await acceptWelcome(formData);
           if (res && !res.ok) {
-            toast.error(`Falha: ${res.error}`);
+            toast.error(
+              res.error === "organization_changed"
+                ? t("A empresa ativa mudou. Recarregue a página antes de continuar.")
+                : `Falha: ${res.error}`,
+            );
           }
         });
       }}
@@ -74,7 +83,9 @@ export function WelcomeForm({
           required
         />
         <p className="text-xs text-muted-foreground">
-          {t("É o nome que aparece para o seu time e nos relatórios. Pode ser clínica, loja, escritório — o que for seu.")}
+          {t(
+            "É o nome que aparece para o seu time e nos relatórios. Pode ser clínica, loja, escritório — o que for seu.",
+          )}
         </p>
       </div>
 

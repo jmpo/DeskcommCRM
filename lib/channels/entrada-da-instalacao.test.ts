@@ -51,7 +51,7 @@ function banco(linhas: Record<string, unknown>[]) {
   return { admin: admin as never, consultas };
 }
 
-const sessao = (id: string, telefone: string | null = "+595981000001") => ({
+const sessao = (id: string, telefone: string | null = "+5511987650001") => ({
   id,
   organization_id: `org-${id}`,
   provider: "zernio",
@@ -131,12 +131,12 @@ describe("roteamento", () => {
 
   it("evento de número sem conta: a sessão daquele número", async () => {
     const { admin, consultas } = banco([
-      sessao("a", "+595981000001"),
-      sessao("b", "+595981000002"),
+      sessao("a", "+5511987650001"),
+      sessao("b", "+5511987650002"),
     ]);
     const { corpo, headers } = assinado({
       event: "whatsapp.number.suspended",
-      number: { phoneNumber: "595981000002" },
+      number: { phoneNumber: "5511987650002" },
     });
     expect(await resolverEntradaDaInstalacao(admin, corpo, headers)).toMatchObject({
       tipo: "sessao",
@@ -146,10 +146,10 @@ describe("roteamento", () => {
   });
 
   it("número que não é de nenhuma conexão: descartado", async () => {
-    const { admin } = banco([sessao("a", "+595981000001")]);
+    const { admin } = banco([sessao("a", "+5511987650001")]);
     const { corpo, headers } = assinado({
       event: "whatsapp.number.suspended",
-      number: { phoneNumber: "+595981999999" },
+      number: { phoneNumber: "+5511987659999" },
     });
     expect(await resolverEntradaDaInstalacao(admin, corpo, headers)).toEqual({
       tipo: "ignorar",

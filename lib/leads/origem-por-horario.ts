@@ -10,9 +10,10 @@
  *
  * ─── A inferência ───────────────────────────────────────────────────────────
  *
- * Contato NOVO (primeira mensagem de entrada), ainda sem origem nenhuma (nem
- * anúncio, nem site), e um clique de link rastreável sem dono nos últimos
- * `JANELA_DO_CLIQUE_MINUTOS`, para o MESMO número que recebeu a mensagem:
+ * Contato NOVO (primeira mensagem de entrada, e nascido DEPOIS do clique),
+ * ainda sem origem nenhuma (nem anúncio, nem site), e um clique de link
+ * rastreável sem dono nos últimos `JANELA_DO_CLIQUE_MINUTOS`, para o MESMO
+ * número que recebeu a mensagem:
  * quase certamente é quem clicou. A origem é estampada com
  * `origem_inferida_por: "horario"`, porque é inferência e quem lê a ficha
  * precisa saber disso.
@@ -21,13 +22,26 @@
  * UTMs em que TODOS concordam: "veio do site" é certo; "de qual campanha", só
  * quando não há dúvida.
  *
+ * ─── Opção da empresa, DESLIGADA de fábrica (doc de decisão 259) ────────────
+ *
+ * A "Origem" com prova é a resposta da #924. A dedução muda o que o número
+ * significa — passa a ser prova OU palpite —, e esse número vai para relatório
+ * e regra de webhook. Então só deduz quem pediu:
+ * `organizations.settings.conversions.site_origin_by_click_time === true`.
+ * Ausente é desligado, e desligada a dedução não consulta clique nenhum.
+ *
  * ─── O código sempre vence ──────────────────────────────────────────────────
  *
  * A inferência grava `contact_id` no clique e deixa `matched_at` NULO. O
  * consumo pelo código (`casarClickRef`) exige `matched_at is null`, então quem
  * chegar depois COM o `[ref:]` daquele clique ainda o reivindica: a prova
  * vence a inferência. E a inferência só considera cliques com `contact_id`
- * nulo, então um clique nunca é inferido para dois contatos.
+ * nulo, então dois contatos novos não deduzem o mesmo clique.
+ *
+ * Quando a prova chega para OUTRO contato, o palpite estava errado: o
+ * `casarClickRef` chama `desfazerOrigemDeduzida` para quem tinha reservado o
+ * clique. Sem isso, o mesmo clique ficava como origem de dois contatos — e a
+ * do palpite, travada pelo primeiro toque, nunca mais saía.
  *
  * ─── O que fica de fora, de propósito ───────────────────────────────────────
  *
@@ -38,10 +52,18 @@
  *     a inferência nunca disputa com ele — é o dado que vira conversão na Meta.
  *   - A reentrega (`messageId` nulo): sem a linha nova, não há como saber se é
  *     a primeira mensagem.
+ *   - O contato que JÁ EXISTIA quando o clique aconteceu (base importada,
+ *     cadastro manual, criado pela API). A primeira mensagem dele também é "a
+ *     primeira", mas ele não nasceu daquele clique: a estampa trocaria o
+ *     `source` que ele já tinha ("importação", "indicação") por "site" (#5190).
+ *     Com o código no texto ele ainda ganha a origem, porque aí é prova.
  *
  * Falha aqui é LOG, nunca exceção — mesma postura de `pos-entrada.ts`: a
  * mensagem do cliente já está gravada quando este código roda.
  */
+import type { SupabaseClient } from "@supabase/supabase-js";
+
+import { ORIGEM_DO_WHATSAPP } from "@/lib/channels/origem-do-negocio";
 import { logger } from "@/lib/logger";
 import type { createAdminClient } from "@/lib/supabase/admin";
 
@@ -64,6 +86,41 @@ export const JANELA_DO_CLIQUE_MINUTOS = 10;
 /** Mais que isso numa janela de minutos é tráfego que a inferência não resolve. */
 const MAXIMO_DE_CANDIDATOS = 20;
 
+/** A chave da empresa. AUSENTE É DESLIGADO, e isso é a decisão (doc 259). */
+export function origemPorHorarioLigada(settings: unknown): boolean {
+  if (!settings || typeof settings !== "object") return false;
+  const conversions = (settings as Record<string, unknown>).conversions;
+  if (!conversions || typeof conversions !== "object") return false;
+  return (conversions as Record<string, unknown>).site_origin_by_click_time === true;
+}
+
+/**
+ * A chave é lida por mensagem sem código; o memo faz disso uma leitura a cada
+ * 30 s por organização, e não uma por mensagem. Ligar na tela vale em até 30 s.
+ */
+const TTL_DA_CHAVE_MS = 30_000;
+const memoDaChave = new Map<string, { at: number; ligada: boolean }>();
+
+/** Esvazia o memo. Usado pelos testes. */
+export function esquecerChaveDaOrigemPorHorario(): void {
+  memoDaChave.clear();
+}
+
+/** LANÇA quando a leitura falha: quem chama trata como desligada (não deduz). */
+async function chaveLigada(admin: Admin, organizationId: string): Promise<boolean> {
+  const emMemo = memoDaChave.get(organizationId);
+  if (emMemo && Date.now() - emMemo.at < TTL_DA_CHAVE_MS) return emMemo.ligada;
+  const { data, error } = await admin
+    .from("organizations")
+    .select("settings")
+    .eq("id", organizationId)
+    .maybeSingle();
+  if (error) throw new Error(`leitura da chave falhou: ${error.message}`);
+  const ligada = origemPorHorarioLigada((data as { settings?: unknown } | null)?.settings);
+  memoDaChave.set(organizationId, { at: Date.now(), ligada });
+  return ligada;
+}
+
 export interface CliqueCandidato {
   id: string;
   utm: Record<string, string>;
@@ -80,6 +137,28 @@ export interface CliqueEscolhido {
 }
 
 const soDigitos = (valor: string | null | undefined) => (valor ?? "").replace(/\D/g, "");
+
+/**
+ * Puro: o clique só pode ser de quem acabou de escrever se aconteceu ANTES de o
+ * contato existir.
+ *
+ * A ordem real é clique → WhatsApp abre → mensagem → a ingestão cria o contato.
+ * Contato mais velho que o clique já estava na base (importação, cadastro
+ * manual, API) e não nasceu dele. Não dá para barrar por `source` preenchido:
+ * todo contato novo do WhatsApp já chega com `source = "whatsapp"`.
+ *
+ * Os dois horários saem do relógio do banco (`created_at default now()`). Data
+ * ilegível devolve `false`: na dúvida não se deduz.
+ */
+export function cliquePrecedeOContato(
+  cliqueCriadoEm: string | null | undefined,
+  contatoCriadoEm: string | null | undefined,
+): boolean {
+  const doClique = Date.parse(cliqueCriadoEm ?? "");
+  const doContato = Date.parse(contatoCriadoEm ?? "");
+  if (Number.isNaN(doClique) || Number.isNaN(doContato)) return false;
+  return doClique <= doContato;
+}
 
 /**
  * Puro: decide qual clique é de quem acabou de escrever, ou nenhum.
@@ -120,8 +199,9 @@ export interface EntradaParaHorario {
 /**
  * Tenta dar ao contato a origem de um clique cujo código não veio no texto.
  *
- * O caso comum — nenhum clique pendente na janela — custa UMA consulta, e é a
- * primeira: as outras só rodam quando há o que casar.
+ * Desligada (o padrão), não consulta clique nenhum. Ligada, o caso comum —
+ * nenhum clique pendente na janela — custa UMA consulta: as outras só rodam
+ * quando há o que casar.
  */
 export async function casarOrigemPorHorario(
   admin: Admin,
@@ -131,6 +211,8 @@ export async function casarOrigemPorHorario(
   if (!messageId) return;
 
   try {
+    if (!(await chaveLigada(admin, organizationId))) return;
+
     const desde = new Date(Date.now() - JANELA_DO_CLIQUE_MINUTOS * 60_000).toISOString();
     const { data: cliques, error } = await admin
       .from("meta_ads_click_refs")
@@ -151,20 +233,27 @@ export async function casarOrigemPorHorario(
     // ingestão, ou o contato veio do site por outro caminho.
     const { data: contato, error: erroDoContato } = await admin
       .from("contacts")
-      .select("source_metadata")
+      .select("source, source_metadata, created_at")
       .eq("organization_id", organizationId)
       .eq("id", contactId)
       .maybeSingle();
     if (erroDoContato) throw new Error(erroDoContato.message);
+    const sourceAnterior = (contato as { source?: string | null } | null)?.source ?? null;
     const metadata = (contato?.source_metadata ?? {}) as Record<string, unknown>;
     if (!contato || metadata.ad_platform != null) return;
 
-    const linhas = cliques as Array<{
-      id: string;
-      utm: unknown;
-      created_at: string;
-      tracking_link_id: string;
-    }>;
+    // Só os cliques ANTERIORES ao contato: quem já estava na base antes do
+    // clique não nasceu dele, e fica com o `source` que tinha.
+    const contatoCriadoEm = (contato as { created_at?: string | null }).created_at;
+    const linhas = (
+      cliques as Array<{
+        id: string;
+        utm: unknown;
+        created_at: string;
+        tracking_link_id: string;
+      }>
+    ).filter((c) => cliquePrecedeOContato(c.created_at, contatoCriadoEm));
+    if (linhas.length === 0) return;
     const idsDosLinks = [...new Set(linhas.map((c) => c.tracking_link_id))];
     const [links, sessao] = await Promise.all([
       admin
@@ -217,7 +306,7 @@ export async function casarOrigemPorHorario(
       organizationId,
       contactId,
       { utm: escolha.utm, capturadaEm: new Date().toISOString() },
-      { inferidaPor: "horario" },
+      { inferidaPor: "horario", sourceAnterior },
     );
     if (!gravou) {
       // Sem a origem no contato, o clique volta a ser órfão em vez de contar
@@ -242,6 +331,112 @@ export async function casarOrigemPorHorario(
     });
   } catch (erro) {
     logger.error("origem-por-horario: falhou (a mensagem entra assim mesmo)", {
+      contactId,
+      error: erro instanceof Error ? erro.message.slice(0, 160) : String(erro).slice(0, 160),
+    });
+  }
+}
+
+/**
+ * A etiqueta que o card ganha ao nascer de contato com `source = "site"`
+ * (`ROTULO_DE_ANUNCIO.site` em `nascimento-do-lead.ts`, que não é importado
+ * aqui para este arquivo não puxar o nascimento do card inteiro).
+ */
+const ETIQUETA_DO_SITE = "Site";
+
+/** O que a estampa do site grava, e que a dedução desfeita tem de tirar. */
+const CHAVES_DA_ORIGEM_DO_SITE = new Set([
+  "ad_platform",
+  "ad_source_id",
+  "origem",
+  "origem_capturada_em",
+  "origem_inferida_por",
+  "origem_inferida_source_anterior",
+]);
+
+/**
+ * As UTMs saem todas: a dedução só roda em contato SEM `ad_platform`, e nada
+ * grava `utm_*` no contato sem gravar `ad_platform` junto — então toda UTM ali
+ * veio do palpite.
+ */
+function semAOrigemDeduzida(metadata: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(metadata).filter(
+      ([chave]) => !CHAVES_DA_ORIGEM_DO_SITE.has(chave) && !chave.startsWith("utm_"),
+    ),
+  );
+}
+
+/**
+ * O `[ref:]` provou que o clique é de OUTRO contato: a origem que este ganhou
+ * pelo horário era palpite errado, e sai — do contato e do card que a copiou
+ * ao nascer (`nascimento-do-lead.ts` copia `source`, metadata e a etiqueta).
+ *
+ * Só desfaz o que é DEDUÇÃO (`origem_inferida_por = 'horario'`, também no
+ * filtro da escrita): uma origem provada nunca é tocada aqui. Falha é LOG.
+ *
+ * ponytail: o que já SAIU por causa do palpite (webhook do card que nasceu,
+ * conversão) não volta; só o estado do contato e do card é corrigido.
+ */
+export async function desfazerOrigemDeduzida(
+  admin: SupabaseClient,
+  organizationId: string,
+  contactId: string,
+): Promise<void> {
+  try {
+    const { data: contato, error } = await admin
+      .from("contacts")
+      .select("source_metadata")
+      .eq("organization_id", organizationId)
+      .eq("id", contactId)
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    const metadata = ((contato as { source_metadata?: unknown } | null)?.source_metadata ??
+      {}) as Record<string, unknown>;
+    if (metadata.origem_inferida_por !== "horario") return;
+
+    const sourceAnterior =
+      typeof metadata.origem_inferida_source_anterior === "string"
+        ? metadata.origem_inferida_source_anterior
+        : ORIGEM_DO_WHATSAPP.source;
+
+    const { error: erroDoContato } = await admin
+      .from("contacts")
+      .update({ source: sourceAnterior, source_metadata: semAOrigemDeduzida(metadata) })
+      .eq("organization_id", organizationId)
+      .eq("id", contactId)
+      .eq("source_metadata->>origem_inferida_por", "horario");
+    if (erroDoContato) throw new Error(erroDoContato.message);
+
+    const { data: cards, error: erroDosCards } = await admin
+      .from("crm_leads")
+      .select("id, tags, source_metadata")
+      .eq("organization_id", organizationId)
+      .eq("contact_id", contactId)
+      .eq("source_metadata->>origem_inferida_por", "horario");
+    if (erroDosCards) throw new Error(erroDosCards.message);
+    for (const card of (cards ?? []) as Array<{
+      id: string;
+      tags: string[] | null;
+      source_metadata: Record<string, unknown> | null;
+    }>) {
+      const { error: erroDoCard } = await admin
+        .from("crm_leads")
+        .update({
+          source: sourceAnterior,
+          source_metadata: semAOrigemDeduzida(card.source_metadata ?? {}),
+          tags: (card.tags ?? []).filter((tag) => tag !== ETIQUETA_DO_SITE),
+        })
+        .eq("organization_id", organizationId)
+        .eq("id", card.id);
+      if (erroDoCard) throw new Error(erroDoCard.message);
+    }
+    logger.info("origem-por-horario: origem deduzida desfeita (o código provou outro dono)", {
+      contactId,
+      cards: (cards ?? []).length,
+    });
+  } catch (erro) {
+    logger.error("origem-por-horario: desfazer a origem deduzida falhou", {
       contactId,
       error: erro instanceof Error ? erro.message.slice(0, 160) : String(erro).slice(0, 160),
     });

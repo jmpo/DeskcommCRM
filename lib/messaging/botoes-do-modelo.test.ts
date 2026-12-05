@@ -5,16 +5,16 @@ import { botoesDoModelo, CHAVE_DOS_BOTOES_DO_MODELO, lerBotoesDoModelo } from ".
 describe("os botões de um modelo", () => {
   it("lê os textos do componente BUTTONS, na ordem, em maiúscula ou minúscula", () => {
     const maiuscula = [
-      { type: "BODY", text: "Hola" },
-      { type: "BUTTONS", buttons: [{ type: "QUICK_REPLY", text: "Sí" }, { type: "URL", text: "Ver pedido", url: "https://x" }] },
+      { type: "BODY", text: "Olá" },
+      { type: "BUTTONS", buttons: [{ type: "QUICK_REPLY", text: "Sim" }, { type: "URL", text: "Ver pedido", url: "https://x" }] },
     ];
-    expect(botoesDoModelo(maiuscula)).toEqual(["Sí", "Ver pedido"]);
-    const minuscula = [{ type: "buttons", buttons: [{ type: "quick_reply", text: " No " }] }];
-    expect(botoesDoModelo(minuscula)).toEqual(["No"]);
+    expect(botoesDoModelo(maiuscula)).toEqual(["Sim", "Ver pedido"]);
+    const minuscula = [{ type: "buttons", buttons: [{ type: "quick_reply", text: " Não " }] }];
+    expect(botoesDoModelo(minuscula)).toEqual(["Não"]);
   });
 
   it("sem BUTTONS, forma estranha ou texto vazio: nada", () => {
-    expect(botoesDoModelo([{ type: "BODY", text: "Hola" }])).toEqual([]);
+    expect(botoesDoModelo([{ type: "BODY", text: "Olá" }])).toEqual([]);
     expect(botoesDoModelo(null)).toEqual([]);
     expect(botoesDoModelo([{ type: "BUTTONS", buttons: "x" }])).toEqual([]);
     expect(botoesDoModelo([{ type: "BUTTONS", buttons: [{ text: "" }, null, { text: 3 }] }])).toEqual([]);

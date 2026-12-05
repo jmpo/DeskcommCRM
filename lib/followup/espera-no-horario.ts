@@ -10,7 +10,7 @@ import { fusoUtilizavel } from "@/lib/tempo/fusos";
  *
  * ─── O defeito ─────────────────────────────────────────────────────────────
  *
- * Uma espera fixa conta a partir do passo anterior. Num fluxo "bienvenida → 24 h
+ * Uma espera fixa conta a partir do passo anterior. Num fluxo "boas-vindas → 24 h
  * → lembrete → 48 h → último toque", o lembrete sai à MESMA hora do formulário:
  * quem se cadastrou às 2h da manhã recebe o lembrete às 2h da manhã do dia
  * seguinte. As duas réguas de horário que o envio conhece não resolvem isso sem

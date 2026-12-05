@@ -38,7 +38,12 @@ vi.mock("@/lib/channels/zernio/credentials", async (orig) => ({
 
 import { sendMessageHandler } from "@/app/api/v1/messages/_handler";
 import { zernioAdapter } from "@/lib/channels/adapters/zernio";
-import { esperaPedidaPeloCanal, segundosDoRetryAfter } from "@/lib/channels/erro-da-plataforma";
+import {
+  codigoDaPlataforma,
+  ehLimiteDeVelocidade,
+  esperaPedidaPeloCanal,
+  segundosDoRetryAfter,
+} from "@/lib/channels/erro-da-plataforma";
 import type { HandlerCtx } from "@/lib/api/handlers/types";
 import { ApiError } from "@/lib/api/types";
 import { getRegisteredHandlers } from "@/lib/event-log/dispatcher";
@@ -54,7 +59,7 @@ import {
   reenvioDesaceleradoHandler,
   tratarReenvioDesacelerado,
 } from "@/lib/messaging/reenvio-desacelerado.handler";
-import { EVENTO_REENVIO_DESACELERADO } from "@/lib/messaging/reenvio-desacelerado";
+import { EVENTO_REENVIO_DESACELERADO, reenvioDesaceleradoAtende } from "@/lib/messaging/reenvio-desacelerado";
 import { reenvioDaMensagem } from "@/lib/messaging/reenvio";
 import type { SendMessageInput } from "@/lib/schemas";
 import { criarDubleDoHandler } from "@/tests/helpers/duble-do-handler";
@@ -66,7 +71,7 @@ function resposta(status: number, body: unknown, headers: Record<string, string>
 const ENVELOPE = {
   organizationId: "org-1",
   sessionRef: "acc_1",
-  to: "595991000000",
+  to: "5511900000001",
   providerConversationId: "conv_1",
   kind: "text" as const,
   body: "olá",
@@ -146,7 +151,7 @@ function conversa() {
     bot_silenced_until: null,
     provider_conversation_id: "6a76a2dc4b8fe115e5f6c300",
     last_inbound_at: new Date(Date.now() - 3_600_000).toISOString(),
-    contacts: { phone_number: "+595991000000", wa_identity: null, wa_lid: null, is_blocked: false },
+    contacts: { phone_number: "+5511900000001", wa_identity: null, wa_lid: null, is_blocked: false },
     channel_sessions: {
       id: SESSION,
       organization_id: ORG,
@@ -181,6 +186,31 @@ describe("o envio grava `queued` e PEDE a nova tentativa", () => {
     });
     // Não é falha: nada de `message.failed` para o integrador.
     expect(capturas.rpcs.some((r) => r.args.p_event_type === "message.failed")).toBe(false);
+  });
+
+  it("⭐ campanha (laço próprio): o 429 segue `failed`, com o texto que a campanha reconhece, e nenhum pedido sai", async () => {
+    // A campanha lê `failed` e devolve a pessoa à fila pelo `ehLimiteDeVelocidade`
+    // (`lib/campanhas/rodada.ts`). Gravar `queued` aqui deixaria a linha sem dono
+    // — o consumidor pula `automation` — e o destinatário contado como enviado.
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => resposta(429, { error: "Rate limited", code: "rate_limited" }, { "retry-after": "120" })),
+    );
+    const { supabase, capturas } = criarDubleDoHandler({ conversation: conversa() });
+    const ctx: HandlerCtx = {
+      organization_id: ORG,
+      actor: { type: "webhook_source", id: "campaign:c-1" },
+      requestId: "req-2",
+    };
+
+    const msg = await sendMessageHandler(supabase, ctx, { conversation_id: CONV, type: "text", body: "oi" } as SendMessageInput);
+
+    expect((msg as { status: string }).status).toBe("failed");
+    const erro = String((msg as { error_message?: string }).error_message ?? "");
+    expect(ehLimiteDeVelocidade(codigoDaPlataforma(null, erro), erro), "a campanha precisa ler o 429").toBe(true);
+    expect(capturas.rpcs.some((r) => r.args.p_event_type === EVENTO_REENVIO_DESACELERADO)).toBe(false);
+    expect(reenvioDesaceleradoAtende("automation")).toBe(false);
+    expect(reenvioDesaceleradoAtende("system")).toBe(false);
   });
 
   it("o consumidor do pedido está no barramento — sem ele o pedido fica `pending` para sempre", () => {
@@ -288,7 +318,7 @@ function linha(over: Record<string, unknown> = {}): Record<string, unknown> {
     direction: "outbound",
     status: "queued",
     type: "text",
-    body: "Hola, ¿de qué ciudad sos?",
+    body: "Oi, de qual cidade você é?",
     media_storage_path: null,
     media_mime: null,
     media_size_bytes: null,
@@ -339,7 +369,7 @@ describe("o consumidor manda de novo — uma vez, na mesma linha", () => {
       internalMessageId: "msg-1",
       actor: { type: "ai_agent", id: "agente-1" },
     });
-    expect(corpo).toMatchObject({ conversation_id: CONV, type: "text", body: "Hola, ¿de qué ciudad sos?" });
+    expect(corpo).toMatchObject({ conversation_id: CONV, type: "text", body: "Oi, de qual cidade você é?" });
     // A trava tirou o motivo e contou a tentativa — antes de enviar.
     const trava = banco.updates[0]!;
     expect(trava.filtros).toMatchObject({ status: "queued", updated_at: "v1" });

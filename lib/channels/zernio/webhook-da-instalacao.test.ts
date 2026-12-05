@@ -123,7 +123,7 @@ function banco(...leituras: string[][]) {
 }
 
 const URL_DA_ENTRADA = "https://crm.exemplo.com/api/v1/webhooks/canal-da-instalacao";
-const alvo = { url: URL_DA_ENTRADA, nome: "Chatea APP · um clique" };
+const alvo = { url: URL_DA_ENTRADA, nome: "Marca Exemplo · um clique" };
 const escritas = () => chamadas.filter((c) => c.metodo !== "GET");
 
 describe("perfisDaInstalacao", () => {
@@ -148,7 +148,7 @@ describe("sincronizarWebhookDaInstalacao", () => {
     expect(resto).toEqual([]);
     expect(criacao).toMatchObject({ metodo: "POST", caminho: "webhooks/settings" });
     expect(criacao?.corpo).toMatchObject({
-      name: "Chatea APP · um clique",
+      name: "Marca Exemplo · um clique",
       url: URL_DA_ENTRADA,
       profileIds: ["p1"],
       isActive: true,

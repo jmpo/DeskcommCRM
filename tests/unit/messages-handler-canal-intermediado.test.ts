@@ -638,17 +638,17 @@ describe("o MODELO do canal oficial sai pela credencial da sessão, não pelo .e
  */
 describe("o modelo enviado grava os botões que o cliente recebeu", () => {
   const espelhoComBotoes: Row = {
-    name: "entrega_programada_pedilo",
-    language: "es",
+    name: "confirmacao_de_entrega",
+    language: "pt_BR",
     status: "APPROVED",
     contract_hash: "",
     components: [
-      { type: "BODY", text: "¡Hola! Tu pedido programado sale hoy." },
+      { type: "BODY", text: "Olá! Seu pedido sai hoje para entrega." },
       {
         type: "BUTTONS",
         buttons: [
-          { type: "QUICK_REPLY", text: "Sí, confirmo" },
-          { type: "QUICK_REPLY", text: "Quiero cambiar algo" },
+          { type: "QUICK_REPLY", text: "Sim, confirmo" },
+          { type: "QUICK_REPLY", text: "Quero mudar algo" },
         ],
       },
     ],
@@ -656,9 +656,9 @@ describe("o modelo enviado grava os botões que o cliente recebeu", () => {
   const modelo = (over: Partial<SendMessageInput> = {}) =>
     texto({
       type: "template",
-      body: "¡Hola! Tu pedido programado sale hoy.",
-      template_name: "entrega_programada_pedilo",
-      template_language: "es",
+      body: "Olá! Seu pedido sai hoje para entrega.",
+      template_name: "confirmacao_de_entrega",
+      template_language: "pt_BR",
       ...over,
     });
 
@@ -673,8 +673,8 @@ describe("o modelo enviado grava os botões que o cliente recebeu", () => {
     const { supabase, estado } = dubleDe(conversaCompleta({ providerConversationId: THREAD }), espelhoComBotoes);
     await sendMessageHandler(supabase, ctx, modelo());
     expect((estado.message?.metadata as Record<string, unknown>).template_buttons).toEqual([
-      "Sí, confirmo",
-      "Quiero cambiar algo",
+      "Sim, confirmo",
+      "Quero mudar algo",
     ]);
   });
 
@@ -683,7 +683,7 @@ describe("o modelo enviado grava os botões que o cliente recebeu", () => {
     const { supabase, estado } = dubleDe(conversaCompleta({ providerConversationId: THREAD }), espelhoComBotoes);
     await sendMessageHandler(supabase, ctx, modelo({ metadata: { template_buttons: ["Botão forjado"], origem: "x" } }));
     const metadata = estado.message?.metadata as Record<string, unknown>;
-    expect(metadata.template_buttons).toEqual(["Sí, confirmo", "Quiero cambiar algo"]);
+    expect(metadata.template_buttons).toEqual(["Sim, confirmo", "Quero mudar algo"]);
     expect(metadata.origem).toBe("x");
   });
 
@@ -695,7 +695,7 @@ describe("o modelo enviado grava os botões que o cliente recebeu", () => {
     expect(estado.message?.metadata).not.toHaveProperty("template_buttons");
   });
 
-  it("texto comum não lê o espelho nem grava botões — nem os que o cliente mandou", async () => {
+  it("texto comum não grava botões — nem os que o cliente da API mandou", async () => {
     prepararCanal();
     const { supabase, estado } = dubleDe(conversaCompleta({ providerConversationId: THREAD }), espelhoComBotoes);
     await sendMessageHandler(supabase, ctx, texto({ metadata: { template_buttons: ["Botão forjado"] } }));

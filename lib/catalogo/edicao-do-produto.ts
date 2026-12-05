@@ -1,4 +1,3 @@
-import { casasDaMoeda } from "@/lib/money";
 import { precoParaCentavos, type Produto } from "@/lib/schemas/produtos";
 
 /**
@@ -35,6 +34,7 @@ export interface RascunhoDaEdicao {
   descricao: string;
   marca: string;
   categoria: string;
+  capacidade: string;
   preco: string;
   custo: string;
   quantidade: string;
@@ -59,17 +59,9 @@ export function sincronizadoDeOrigem(origem: string): boolean {
   return !ORIGENS_DO_CRM.has(valor);
 }
 
-/**
- * Centavos do banco → o texto que a pessoa digita (24990 → "249,90").
- *
- * Fork: `casas` é a subunidade da moeda (`casasDaMoeda`), a mesma régua da
- * criação. No guarani (0 casas) o banco guarda o valor inteiro: 135000 é
- * «135.000», nunca «1.350,00» — e quem corrigisse o preço digitando «135.000»
- * gravaria ₲13.500.000.
- */
-export function centavosParaTexto(centavos: number | null, casas = 2): string {
+/** Centavos do banco → o texto que a pessoa digita (24990 → "249,90"). */
+export function centavosParaTexto(centavos: number | null): string {
   if (centavos === null) return "";
-  if (casas === 0) return Math.round(centavos).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".");
   const inteiro = Math.floor(centavos / 100)
     .toString()
     .replace(/\B(?=(\d{3})+(?!\d))/g, ".");
@@ -79,15 +71,15 @@ export function centavosParaTexto(centavos: number | null, casas = 2): string {
 
 /** O formulário já preenchido com a linha que está na tela. */
 export function rascunhoDaEdicao(produto: Produto): RascunhoDaEdicao {
-  const casas = casasDaMoeda(produto.moeda);
   return {
     codigo: produto.codigo,
     nome: produto.nome,
     descricao: produto.descricao ?? "",
     marca: produto.marca ?? "",
     categoria: produto.categoria ?? "",
-    preco: centavosParaTexto(produto.preco_cents, casas),
-    custo: centavosParaTexto(produto.custo_cents, casas),
+    capacidade: produto.capacidade ?? "",
+    preco: centavosParaTexto(produto.preco_cents),
+    custo: centavosParaTexto(produto.custo_cents),
     quantidade: String(produto.quantidade),
     controla_estoque: produto.controla_estoque,
   };
@@ -114,15 +106,9 @@ export function corpoDaEdicao(
 ): ResultadoDaEdicao {
   // Preço e custo falham FECHADO, como na criação: texto que não dá pra ler é
   // erro com motivo, não um número chutado.
-  const casas = casasDaMoeda(produto.moeda);
-  const preco = precoParaCentavos(rascunho.preco, casas);
-  if (preco === null) {
-    return {
-      corpo: {},
-      erro: casas === 0 ? t("Preço inválido. Escreva assim: 125.000") : t("Preço inválido. Escreva assim: 5.499,00"),
-    };
-  }
-  const custo = rascunho.custo.trim() === "" ? null : precoParaCentavos(rascunho.custo, casas);
+  const preco = precoParaCentavos(rascunho.preco);
+  if (preco === null) return { corpo: {}, erro: t("Preço inválido. Escreva assim: 5.499,00") };
+  const custo = rascunho.custo.trim() === "" ? null : precoParaCentavos(rascunho.custo);
   if (rascunho.custo.trim() !== "" && custo === null) {
     return { corpo: {}, erro: t("Custo inválido.") };
   }
@@ -134,6 +120,7 @@ export function corpoDaEdicao(
   const descricao = rascunho.descricao.trim();
   const marca = rascunho.marca.trim();
   const categoria = rascunho.categoria.trim();
+  const capacidade = rascunho.capacidade.trim();
   const quantidade = Math.max(0, Math.trunc(Number(rascunho.quantidade.replace(",", ".")) || 0));
 
   const corpo: Record<string, unknown> = {};
@@ -142,6 +129,7 @@ export function corpoDaEdicao(
   if (descricao !== (produto.descricao ?? "")) corpo.descricao = descricao;
   if (marca !== (produto.marca ?? "")) corpo.marca = marca;
   if (categoria !== (produto.categoria ?? "")) corpo.categoria = categoria;
+  if (capacidade !== (produto.capacidade ?? "")) corpo.capacidade = capacidade;
   if (preco !== produto.preco_cents) corpo.preco_cents = preco;
   if (custo !== produto.custo_cents) corpo.custo_cents = custo;
   if (rascunho.controla_estoque !== produto.controla_estoque) {

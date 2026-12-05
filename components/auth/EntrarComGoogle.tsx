@@ -34,7 +34,7 @@ export function EntrarComGoogle({ next, convite }: { next?: string; convite?: st
   const onClick = () => {
     setErro(null);
     // O idioma desta tela e o fuso do navegador vão junto: se a volta for um
-    // primeiro acesso, a empresa nasce com eles (`perfil-da-empresa-nova.ts`).
+    // primeiro acesso, a empresa nasce com eles (`lib/auth/perfil-da-empresa-nova.ts`).
     void enviar(() => signInWithGoogle({ next, convite, idioma, fuso: fusoDoNavegador() }), (res) => {
       if (res.ok) {
         setSaindo(true);

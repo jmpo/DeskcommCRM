@@ -1,5 +1,5 @@
 /**
- * AVISO À EQUIPE PELO NÚMERO OFICIAL, COM MODELO APROVADO (migration 0783) — pela tela.
+ * AVISO À EQUIPE PELO NÚMERO OFICIAL, COM MODELO APROVADO (migration 9094) — pela tela.
  *
  * O caso que esta spec prova é o de quem só tem o número oficial estável: antes,
  * a tela "Aviso no WhatsApp" nem oferecia esse número, e o aviso à equipe nunca
@@ -35,7 +35,7 @@ const NOME_DA_CONEXAO = `Número oficial E2E ${SUFIXO}`;
 const NOME_DO_MODELO = `aviso_equipe_e2e_${SUFIXO}`;
 const CORPO_DO_MODELO = "🔔 Aviso da equipe\n\n{{1}}\n\nAbra o CRM para ver o detalhe.";
 /** Um número que não é contato nem conexão desta organização. */
-const NUMERO_DA_EQUIPE = `+5959900${SUFIXO.slice(-5)}`;
+const NUMERO_DA_EQUIPE = `+55319000${SUFIXO.slice(-5)}`;
 
 type Creds = CredsE2E & { org_id: string };
 

@@ -65,12 +65,12 @@ beforeEach(() => {
 describe("verificarWhatsappPendentes", () => {
   it("grava o veredito de cada número e tira da seleção só quem NÃO tem WhatsApp", async () => {
     const { db, gravacoes } = banco([
-      { id: "a", phone: "+595981000001" },
-      { id: "b", phone: "+59521000002" },
-      { id: "c", phone: "+595217000003" },
+      { id: "a", phone: "+5511987650001" },
+      { id: "b", phone: "+551130000002" },
+      { id: "c", phone: "+551132000003" },
     ]);
     // O fixo `c` TEM WhatsApp Business: o prefixo não decide nada.
-    const respostas: Record<string, boolean> = { "+595981000001": true, "+59521000002": false, "+595217000003": true };
+    const respostas: Record<string, boolean> = { "+5511987650001": true, "+551130000002": false, "+551132000003": true };
     const r = await rodar(db, async (tel) => respostas[tel]!);
 
     expect(r).toEqual({ verificados: 3, semWhatsapp: 1, interrompida: false });
@@ -91,9 +91,9 @@ describe("verificarWhatsappPendentes", () => {
 
   it("servidor fora ('não deu para saber') não descarta ninguém: para a rodada sem gravar", async () => {
     const { db, gravacoes } = banco([
-      { id: "a", phone: "+595981000001" },
-      { id: "b", phone: "+595981000002" },
-      { id: "c", phone: "+595981000003" },
+      { id: "a", phone: "+5511987650001" },
+      { id: "b", phone: "+5511987650002" },
+      { id: "c", phone: "+5511987650003" },
     ]);
     const consultar = vi.fn<ConsultaWhatsapp>().mockResolvedValueOnce(true).mockResolvedValueOnce(null);
     const r = await rodar(db, consultar);
@@ -103,7 +103,7 @@ describe("verificarWhatsappPendentes", () => {
   });
 
   it("respeita o teto da rodada e espaça as consultas (nada de rajada pelo número do cliente)", async () => {
-    const lista = Array.from({ length: 20 }, (_, i) => ({ id: `p${i}`, phone: `+5959810000${String(i).padStart(2, "0")}` }));
+    const lista = Array.from({ length: 20 }, (_, i) => ({ id: `p${i}`, phone: `+55119876500${String(i).padStart(2, "0")}` }));
     const { db, sqls } = banco(lista);
     const consultar = vi.fn<ConsultaWhatsapp>().mockResolvedValue(true);
     await rodar(db, consultar, 5);
@@ -115,7 +115,7 @@ describe("verificarWhatsappPendentes", () => {
   });
 
   it("prazo vencido não consulta; teto zero nem lê o banco", async () => {
-    const { db } = banco([{ id: "a", phone: "+595981000001" }]);
+    const { db } = banco([{ id: "a", phone: "+5511987650001" }]);
     const consultar = vi.fn<ConsultaWhatsapp>().mockResolvedValue(true);
     expect(await rodar(db, consultar, 15, Date.now() - 1)).toMatchObject({ verificados: 0 });
     expect(consultar).not.toHaveBeenCalled();
@@ -128,8 +128,8 @@ describe("verificarWhatsappPendentes", () => {
     await rodar(vazio.db, async () => true);
     expect(mocks.audit).not.toHaveBeenCalled();
 
-    const { db } = banco([{ id: "a", phone: "+595981000001" }, { id: "b", phone: "+59521000002" }]);
-    await rodar(db, async (tel) => tel.startsWith("+5959"));
+    const { db } = banco([{ id: "a", phone: "+5511987650001" }, { id: "b", phone: "+551130000002" }]);
+    await rodar(db, async (tel) => tel.startsWith("+55119"));
     expect(mocks.audit).toHaveBeenCalledTimes(1);
     const arg = mocks.audit.mock.calls[0]![0];
     expect(arg).toMatchObject({
@@ -137,12 +137,12 @@ describe("verificarWhatsappPendentes", () => {
       resourceId: CAMP,
       metadata: { verificados: 2, sem_whatsapp: 1 },
     });
-    expect(JSON.stringify(arg)).not.toContain("+595");
+    expect(JSON.stringify(arg)).not.toContain("+5511");
   });
 });
 
 describe("consultaPelaConexao", () => {
-  const canal = { id: "c1", provider: "canal-pareado", ref: "sessao-685" };
+  const canal = { id: "c1", provider: "canal-pareado", ref: "sessao-1" };
   const dbCom = (rows: unknown[]) => ({ query: vi.fn(async (_sql: string, _params: unknown[]) => ({ rows })) });
 
   it("nenhum canal sabe perguntar, ou nenhuma conexão capaz conectada: não há consulta (nada muda)", async () => {
@@ -161,23 +161,32 @@ describe("consultaPelaConexao", () => {
     const db = dbCom([canal]);
     const consultar = await consultaPelaConexao(db as never, ORG, "c1");
     const [sql, params] = db.query.mock.calls[0]!;
-    expect(sql).toContain("provider = any($3::text[])");
+    expect(sql).toContain("provider = any($2::text[])");
     expect(sql).toContain("status='WORKING'");
-    expect(params).toEqual([ORG, "c1", ["canal-pareado"]]);
-    expect(await consultar!("+595981000001")).toBe(true);
+    expect(params).toEqual([ORG, ["canal-pareado"]]);
+    expect(await consultar!("+5511987650001")).toBe(true);
     expect(mocks.numeroTemConta).toHaveBeenCalledWith({
       organizationId: ORG,
-      sessionRef: "sessao-685",
-      phone: "+595981000001",
+      sessionRef: "sessao-1",
+      phone: "+5511987650001",
     });
+  });
+
+  it("campanha que escolheu uma conexão que não sabe perguntar (o canal oficial) não consulta por outro número", async () => {
+    // A consulta só devolve as capazes conectadas — a da campanha (oficial) não está entre elas.
+    const outraPorQr = { id: "qr-1", provider: "canal-pareado", ref: "sessao-qr" };
+    expect(await consultaPelaConexao(dbCom([outraPorQr]) as never, ORG, "oficial-1")).toBeNull();
+    expect(mocks.numeroTemConta).not.toHaveBeenCalled();
+    // Controle: sem conexão escolhida, a mesma conexão por QR serve.
+    expect(await consultaPelaConexao(dbCom([outraPorQr]) as never, ORG, null)).not.toBeNull();
   });
 
   it("repassa o 'não' e o 'não deu para saber' do canal; exceção do canal também é 'não deu para saber'", async () => {
     const consultar = (await consultaPelaConexao(dbCom([canal]) as never, ORG, null))!;
     mocks.numeroTemConta.mockResolvedValueOnce(false).mockResolvedValueOnce(null).mockRejectedValueOnce(new Error("http_502"));
-    expect(await consultar("+595981000001")).toBe(false);
-    expect(await consultar("+595981000001")).toBeNull();
-    expect(await consultar("+595981000001")).toBeNull();
+    expect(await consultar("+5511987650001")).toBe(false);
+    expect(await consultar("+5511987650001")).toBeNull();
+    expect(await consultar("+5511987650001")).toBeNull();
   });
 });
 

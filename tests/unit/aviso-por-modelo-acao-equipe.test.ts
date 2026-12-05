@@ -1,5 +1,5 @@
 /**
- * "MENSAGEM PARA A EQUIPE" PELO NÚMERO QUE SÓ MANDA MODELO (migration 0783).
+ * "MENSAGEM PARA A EQUIPE" PELO NÚMERO QUE SÓ MANDA MODELO (migration 9094).
  *
  * O caso real que motivou: uma organização cujo único número estável é o
  * oficial quer, a cada lead novo do formulário, um WhatsApp no celular da
@@ -48,14 +48,14 @@ const LEAD = "33333333-3333-4333-8333-333333333333";
 const CONTATO = "44444444-4444-4444-8444-444444444444";
 const CANAL = "55555555-5555-4555-8555-555555555555";
 const MODELO_ID = "66666666-6666-4666-8666-666666666666";
-const DESTINO = "+595990000001";
+const DESTINO = "+5531900000001";
 
 const MODELO: ModeloDoAviso = {
   id: MODELO_ID,
   name: "aviso_da_equipe",
-  language: "es",
+  language: "pt_BR",
   chave: "1",
-  corpo: "🔔 Aviso\n\n{{1}}\n\nAbrí el CRM.",
+  corpo: "🔔 Aviso\n\n{{1}}\n\nAbra o CRM.",
 };
 
 function adminFake(tabelas: Record<string, Array<Record<string, unknown>>>): ActionCtx["admin"] {
@@ -85,7 +85,7 @@ function adminFake(tabelas: Record<string, Array<Record<string, unknown>>>): Act
 
 function tabelas(config: Record<string, unknown>) {
   return {
-    organizations: [{ id: ORG, locale: "es" }],
+    organizations: [{ id: ORG, locale: "pt-BR" }],
     config_aviso_de_caso: [
       { organization_id: ORG, channel_session_id: CANAL, telefone_destino: DESTINO, ligado: true, ...config },
     ],
@@ -100,11 +100,11 @@ function ctx(admin: ActionCtx["admin"]): ActionCtx {
     admin,
     organizationId: ORG,
     ruleId: "rule-1",
-    ruleName: "Formulario: aviso al equipo",
+    ruleName: "Formulário: aviso à equipe",
     event: {} as ActionCtx["event"],
     context: {
-      lead: { id: LEAD, title: "Prueba", status: "open", contact_id: CONTATO },
-      contact: { name: "Ana Prueba", display_name: "Ana Prueba", phone_number: "+595990000002" },
+      lead: { id: LEAD, title: "Teste", status: "open", contact_id: CONTATO },
+      contact: { name: "Ana Teste", display_name: "Ana Teste", phone_number: "+5531900000002" },
     },
     requestId: "req-1",
   };

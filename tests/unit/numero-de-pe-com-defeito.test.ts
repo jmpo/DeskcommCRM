@@ -18,12 +18,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
  *
  * ─── O que este arquivo prende ──────────────────────────────────────────────
  *
- * - a leitura dos dois campos, na forma MEDIDA nesta instalação (cfg/297,
- *   27/10/2026: `inboundWebhookSubscribed` booleano dentro de
+ * - a leitura dos dois campos, na forma MEDIDA numa instalação real
+ *   (27/10/2026: `inboundWebhookSubscribed` booleano dentro de
  *   `platformConnection`; `messagingRestriction` na RAIZ, `null` sem restrição);
  * - que o status continua `WORKING` — barrar o envio seria pior (a restrição só
- *   se desfaz quando uma mensagem volta a ser entregue) — e que o anti-pisco não
- *   conta o defeito como queda;
+ *   se desfaz quando uma mensagem volta a ser entregue);
  * - o aviso na Central (crítico, no idioma da organização, uma vez por episódio,
  *   fechado quando a sonda volta limpa) e o motivo em `status_reason`, que a
  *   tela de Conexões mostra.
@@ -49,7 +48,6 @@ import {
   PREFIXO_ENVIO_RESTRITO,
   avisoDaConexao,
   defeitoDoNumero,
-  julgarQueda,
   motivoParaGravar,
   sincronizarSaudeDaConexao,
 } from "@/lib/channels/health";
@@ -73,7 +71,7 @@ async function saude() {
   return zernioAdapter.checkHealth!({ organizationId: ORG, sessionRef: "conta-1" });
 }
 
-/** A forma MEDIDA nesta instalação em 27/10/2026 (cfg/297), com os valores de um número inteiro. */
+/** A forma MEDIDA numa instalação real em 27/10/2026, com os valores de um número inteiro. */
 const MEDIDA = {
   status: "healthy",
   messagingRestriction: null,
@@ -108,7 +106,20 @@ describe("a sonda lê os dois campos", () => {
       ...MEDIDA,
       platformConnection: { ...MEDIDA.platformConnection, inboundWebhookSubscribed: null },
     });
-    expect((await saude()).detail).toBeNull();
+    const r = await saude();
+    expect(r.detail).toBeNull();
+    expect(r.defeitosSemMedida, "`null` não pode contar como recebimento medido").toEqual(["nao_recebe"]);
+  });
+
+  it("chave de restrição ausente não é restrição limpa; `null` é", async () => {
+    const { messagingRestriction: _fora, ...semAChave } = MEDIDA;
+    globalThis.fetch = respondeCom(semAChave);
+    expect((await saude()).defeitosSemMedida).toEqual(["envio_restrito"]);
+  });
+
+  it("corpo ilegível não mede nada", async () => {
+    globalThis.fetch = vi.fn(async () => new Response("<html>", { status: 200 })) as never;
+    expect((await saude()).defeitosSemMedida).toEqual(["nao_recebe", "envio_restrito"]);
   });
 
   it.each([131042, 131031, 368])(
@@ -151,13 +162,10 @@ describe("a sonda lê os dois campos", () => {
 const NAO_RECEBE = { reachable: true, status: "WORKING", detail: DETALHE_NAO_RECEBE };
 const RESTRITO = { reachable: true, status: "WORKING", detail: `${PREFIXO_ENVIO_RESTRITO}131042` };
 const INTEIRO = { reachable: true, status: "WORKING", detail: null };
+/** De pé, sem defeito à vista, e a sonda não informou o recebimento. */
+const SEM_MEDIDA = { ...INTEIRO, defeitosSemMedida: ["nao_recebe" as const] };
 
-describe("de pé com defeito não é queda", () => {
-  it("o anti-pisco NÃO conta o defeito — senão o número seria derrubado na segunda rodada", () => {
-    expect(julgarQueda(NAO_RECEBE, 1)).toEqual({ confirmada: false, contador: 0 });
-    expect(julgarQueda(RESTRITO, 1)).toEqual({ confirmada: false, contador: 0 });
-  });
-
+describe("o vocabulário do defeito", () => {
   it("o vocabulário do defeito é fechado: código fora do formato vira `desconhecido`", () => {
     expect(defeitoDoNumero(`${PREFIXO_ENVIO_RESTRITO}131042`)).toEqual({ tipo: "envio_restrito", codigo: "131042" });
     expect(defeitoDoNumero(`${PREFIXO_ENVIO_RESTRITO}<script>`)).toEqual({ tipo: "envio_restrito", codigo: "desconhecido" });
@@ -168,19 +176,19 @@ describe("de pé com defeito não é queda", () => {
 
 describe("o aviso na Central", () => {
   it("⭐ não recebe: crítico, de número, com QUAL conexão no título", () => {
-    const a = avisoDaConexao(NAO_RECEBE, "Mia Costa");
+    const a = avisoDaConexao(NAO_RECEBE, "Loja Centro");
     expect(a).toMatchObject({ kind: "channel_number_alert", severity: "critical", episodio: "NAO_RECEBE" });
-    expect(a?.title).toBe('O número "Mia Costa" não recebe mensagens');
+    expect(a?.title).toBe('O número "Loja Centro" não recebe mensagens');
     expect(a?.body).toContain("Reconecte o número em Conexões");
   });
 
-  it("⭐ no idioma da organização — espanhol com usted", () => {
-    const a = avisoDaConexao(NAO_RECEBE, "Mia Costa", "es");
-    expect(a?.title).toBe('Su número "Mia Costa" no recibe mensajes');
-    expect(a?.body).toContain("Vuelva a conectar el número en Conexiones");
-    const r = avisoDaConexao(RESTRITO, "Mia Costa", "es");
-    expect(r?.title).toBe('Meta restringió el envío de su número "Mia Costa"');
-    expect(r?.body).toContain("Revise el método de pago");
+  it("⭐ no idioma da organização — espanhol", () => {
+    const a = avisoDaConexao(NAO_RECEBE, "Loja Centro", "es");
+    expect(a?.title).toBe('El número "Loja Centro" no recibe mensajes');
+    expect(a?.body).toContain("Vuelve a conectar el número en Conexiones");
+    const r = avisoDaConexao(RESTRITO, "Loja Centro", "es");
+    expect(r?.title).toBe('Meta restringió el envío del número "Loja Centro"');
+    expect(r?.body).toContain("Revisa el método de pago");
   });
 
   it("envio restrito: o porquê pelo código, e que o aviso fecha sozinho", () => {
@@ -246,7 +254,7 @@ describe("uma vez por episódio, e fecha quando a sonda volta limpa", () => {
       severity: "critical",
       ref_kind: "channel_session",
       ref_id: "sess-1",
-      title: 'Su número "Vendas" no recibe mensajes',
+      title: 'El número "Vendas" no recibe mensajes',
     });
     expect(ops.find((o) => o.tabela === "channel_session_health" && o.op === "upsert")?.payload).toMatchObject({
       escalated_status: "NAO_RECEBE",
@@ -264,6 +272,25 @@ describe("uma vez por episódio, e fecha quando a sonda volta limpa", () => {
     expect(await sincronizarSaudeDaConexao(admin, sessao, INTEIRO, "Vendas")).toBe("resolvido");
     expect(ops.find((o) => o.tabela === "agent_inbox_items" && o.op === "update")?.payload).toMatchObject({ status: "resolved" });
   });
+
+  it("⭐ a sonda não informou o recebimento: o crítico de quem não recebe continua aberto", async () => {
+    escalado = "NAO_RECEBE";
+    const aberta = { ...sessao, status_reason: DETALHE_NAO_RECEBE };
+    expect(await sincronizarSaudeDaConexao(admin, aberta, SEM_MEDIDA, "Vendas")).toBe("sem_mudanca");
+    expect(ops.some((o) => o.op === "update" || o.op === "upsert"), "fechou sem medir").toBe(false);
+  });
+
+  it("um soluço da sonda no meio não muda isso: o motivo gravado é quem diz o que segue aberto", async () => {
+    escalado = "UNREACHABLE";
+    const aberta = { ...sessao, status_reason: DETALHE_NAO_RECEBE };
+    expect(await sincronizarSaudeDaConexao(admin, aberta, SEM_MEDIDA, "Vendas")).toBe("sem_mudanca");
+  });
+
+  it("não informar o recebimento não prende a restrição, que foi medida limpa", async () => {
+    escalado = "ENVIO_RESTRITO_131042";
+    const aberta = { ...sessao, status_reason: `${PREFIXO_ENVIO_RESTRITO}131042` };
+    expect(await sincronizarSaudeDaConexao(admin, aberta, SEM_MEDIDA, "Vendas")).toBe("resolvido");
+  });
 });
 
 describe("o motivo que a tela de Conexões mostra (`status_reason`)", () => {
@@ -278,6 +305,12 @@ describe("o motivo que a tela de Conexões mostra (`status_reason`)", () => {
 
   it("⭐ limpa o defeito que ela mesma gravou quando a sonda volta limpa", () => {
     expect(motivoParaGravar(INTEIRO, DETALHE_NAO_RECEBE)).toBeNull();
+  });
+
+  it("⭐ sem medida, o motivo fica: o cartão não volta a «Conectado» por falta de informação", () => {
+    expect(motivoParaGravar(SEM_MEDIDA, DETALHE_NAO_RECEBE)).toBeUndefined();
+    // O que foi medido limpo fecha mesmo com o outro lado sem medida.
+    expect(motivoParaGravar(SEM_MEDIDA, `${PREFIXO_ENVIO_RESTRITO}131042`)).toBeNull();
   });
 
   it("não toca no motivo de outro dono, nem quando não deu para perguntar ou o número caiu", () => {

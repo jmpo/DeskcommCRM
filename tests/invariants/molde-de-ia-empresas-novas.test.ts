@@ -1,5 +1,5 @@
 /**
- * O MOLDE DE IA DAS EMPRESAS NOVAS — contra o Postgres nascido do baseline (migration 0780).
+ * O MOLDE DE IA DAS EMPRESAS NOVAS — contra o Postgres nascido do baseline (migration 9096).
  *
  * O dono da instalação escolhe uma empresa como molde
  * (`platform_settings.molde_de_ia_org_id`) e toda empresa que nasce depois
@@ -38,7 +38,7 @@ import { IDS_COM_CHAVE, PROVEDOR_POR_ASSINATURA } from "@/lib/ai/pontos/provedor
 import { comoServidor, criarUsuarios, numero, tornarPlatformAdmin, uuid, valor } from "./cobranca-helpers";
 import { sql } from "./gov-helpers";
 
-const P = "a0de0780-0000-4000-8000";
+const P = "a0de9096-0000-4000-8000";
 const MOLDE = uuid(P, 1);
 const OUTRA = uuid(P, 2);
 const CRED = uuid(P, 3);
@@ -105,7 +105,7 @@ const ESPERADO = [
 ];
 
 beforeAll(() => {
-  criarUsuarios([[DONO, "dono-molde-0780@invariant.test"]]);
+  criarUsuarios([[DONO, "dono-molde-9096@invariant.test"]]);
   tornarPlatformAdmin(DONO, "full", DONO);
 });
 
@@ -116,18 +116,18 @@ beforeEach(() => {
     delete from public.ai_purpose_bindings where organization_id in ('${MOLDE}', '${OUTRA}', '${MOLDE_VAZIO}');
     delete from public.ai_provider_credentials where id = '${CRED}';
     insert into public.organizations (id, slug, legal_name, display_name, status, settings) values
-      ('${MOLDE}', 'molde-0780', 'Molde LTDA', 'Molde', 'active',
+      ('${MOLDE}', 'molde-9096', 'Molde LTDA', 'Molde', 'active',
         '{"llm": {"provider": "openai", "default_model": "gpt-5.6-luna", "enabled_models": ["gpt-5.6-luna"]},
           "jev": {"ligado": true, "aceite": true}}'::jsonb),
-      ('${OUTRA}', 'outra-0780', 'Outra LTDA', 'Outra', 'active', '{}'::jsonb),
-      ('${MOLDE_VAZIO}', 'molde-vazio-0780', 'Molde Vazio LTDA', 'Molde Vazio', 'active',
+      ('${OUTRA}', 'outra-9096', 'Outra LTDA', 'Outra', 'active', '{}'::jsonb),
+      ('${MOLDE_VAZIO}', 'molde-vazio-9096', 'Molde Vazio LTDA', 'Molde Vazio', 'active',
         '{"llm": {"provider": "google", "default_model": "gemini-2.5-flash"}}'::jsonb)
     on conflict (id) do update set settings = excluded.settings;
     insert into public.ai_provider_credentials
       (id, organization_id, provider, label, api_key_encrypted, api_key_iv, api_key_tag, api_key_last4, is_active, validated_at)
       values ('${CRED}', '${MOLDE}', 'openai', 'chave do molde', '\\x00', '\\x00', '\\x00', '1234', true, now());
     insert into public.ai_agents (id, organization_id, name, system_prompt) values
-      ('${AGENTE}', '${MOLDE}', 'Mia do molde', 'prompt do molde');
+      ('${AGENTE}', '${MOLDE}', 'Agente do molde', 'prompt do molde');
     insert into public.ai_purpose_bindings (organization_id, purpose, provider, credential_id, model_id, base_url, is_enabled) values
       -- vão para a empresa nova
       ('${MOLDE}', 'stage_classifier',  'anthropic',  null,      'claude-haiku-4-5',   null, true),
@@ -146,7 +146,7 @@ beforeEach(() => {
   `);
 });
 
-describe("molde de IA das empresas novas (0780)", () => {
+describe("molde de IA das empresas novas (9096)", () => {
   it("controle: o molde montado existe — sem ele, 'nada copiado' seria verdade vazia", () => {
     expect(numero(`select count(*) from public.ai_purpose_bindings where organization_id = '${MOLDE}';`)).toBe(9);
     expect(llm(MOLDE)).toBe("openai|gpt-5.6-luna");
@@ -261,7 +261,7 @@ describe("molde de IA das empresas novas (0780)", () => {
   it("⭐ molde excluído: a coluna volta a nulo e criar empresa não falha", () => {
     const efemero = uuid(P, 7);
     sql(`insert into public.organizations (id, slug, legal_name, display_name, status, settings)
-           values ('${efemero}', 'molde-efemero-0780', 'Efêmero', 'Efêmero', 'active',
+           values ('${efemero}', 'molde-efemero-9096', 'Efêmero', 'Efêmero', 'active',
                    '{"llm": {"provider": "openai", "default_model": "gpt-5.6-luna"}}'::jsonb);
          insert into public.ai_purpose_bindings (organization_id, purpose, provider, model_id)
            values ('${efemero}', 'compaction', 'openai', 'gpt-5.6-luna');`);
@@ -279,8 +279,8 @@ describe("molde de IA das empresas novas (0780)", () => {
     escolherMolde(MOLDE);
     const corpo = JSON.stringify({
       display_name: "Nova pela RPC",
-      slug: "nova-pela-rpc-0780",
-      owner_email: "dono-molde-0780@invariant.test",
+      slug: "nova-pela-rpc-9096",
+      owner_email: "dono-molde-9096@invariant.test",
     });
     const id = valor(
       comoServidor(

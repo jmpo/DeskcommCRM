@@ -64,10 +64,9 @@ function sessao(over: Record<string, unknown> = {}): Record<string, unknown> {
     organization_id: "org-1",
     status: "WORKING",
     status_reason: null,
-    display_name: "Mia Costa",
+    display_name: "Loja Centro",
     phone_number: null,
     archived_at: null,
-    consecutive_health_fails: 0,
     provider: "zernio",
     waha_session_name: null,
     meta_phone_number_id: null,
@@ -126,6 +125,18 @@ describe("o vigia e o motivo do número de pé", () => {
     await rodar();
 
     expect(motivosGravados()).toEqual([null]);
+  });
+
+  it("⭐ a sonda não informa o recebimento: o motivo fica, e a regra do aviso recebe o que está aberto", async () => {
+    linhas = [sessao({ status_reason: "numero_nao_recebe_mensagens" })];
+    vi.stubGlobal("fetch", sonda({ status: "connected", phoneStatus: "CONNECTED", metaError: null, inboundWebhookSubscribed: null }));
+
+    await rodar();
+
+    expect(motivosGravados()).toEqual([]);
+    const args = sincronizou.mock.calls[0]!;
+    expect(args[1]).toMatchObject({ status_reason: "numero_nao_recebe_mensagens" });
+    expect(args[2]).toMatchObject({ defeitosSemMedida: ["nao_recebe"] });
   });
 
   it("controle: número inteiro sem motivo gravado — nenhuma escrita de motivo", async () => {

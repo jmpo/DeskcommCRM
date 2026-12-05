@@ -206,9 +206,11 @@ async function book(page: Page, f: Fixture) {
 const meet = (page: Page) => page.locator('section[aria-label="Google Meet"]');
 async function detail(page: Page, id: string) {
   await page.goto(`/app/agenda?compromisso=${id}`);
+  // O painel abre em "Carregando…" e só depois traz o título. No primeiro caso da parte, os 5 s
+  // padrão não bastaram para essa primeira leitura.
   await expect(
     page.getByRole("dialog").getByRole("heading", { name: "Consulta Meet", exact: true }),
-  ).toBeVisible();
+  ).toBeVisible({ timeout: 20_000 });
   await expect(meet(page)).toBeVisible();
 }
 async function action(page: Page, label: string, kind: "retry" | "deliver") {
@@ -357,6 +359,15 @@ async function deliveryReceiver() {
   const target = new URL(process.env.WAHA_API_BASE_URL!);
   expect(["127.0.0.1", "localhost"]).toContain(target.hostname);
   const server = createServer(async (req, res) => {
+    const url = new URL(req.url ?? "/", target);
+    if (url.pathname === "/api/contacts/check-exists") {
+      res.setHeader("content-type", "application/json");
+      res.end(JSON.stringify({
+        numberExists: true,
+        chatId: `${url.searchParams.get("phone")}@c.us`,
+      }));
+      return;
+    }
     if (ehVistoAzul(req.url)) {
       res.end("{}");
       return;

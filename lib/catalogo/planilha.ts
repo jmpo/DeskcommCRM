@@ -34,7 +34,8 @@ const COLUNAS: Record<string, readonly string[]> = {
   custo: ["custo", "preco de custo", "preço de custo", "compra", "costo", "coste", "precio de costo", "precio de coste", "precio de compra"],
   marca: ["marca", "fabricante"],
   categoria: ["categoria", "tipo", "departamento", "categoría", "rubro"],
-  quantidade: ["quantidade", "estoque", "qtd", "qtde", "qty", "cantidad", "stock", "existencia", "existencias"],
+  capacidade: ["capacidade", "armazenamento", "capacidad", "almacenamiento"],
+  quantidade: ["quantidade", "estoque", "qtd", "qtde", "qty", "cantidad", "existencias", "stock", "existencia"],
   /**
    * A FOTO POR URL (#3587). Uma coluna só, com um link — ou até 5 separados por
    * `|`, na ordem em que o agente deve mandá-los (o primeiro é a capa).
@@ -67,6 +68,9 @@ function normalizarCabecalho(texto: string): string {
     .trim();
 }
 
+/** Os cabeçalhos que DESCREVEM o produto — e que só nomeiam quando estão sozinhos. */
+const DESCREVEM = new Set(["descricao", "descrição", "descripcion", "descripción"].map(normalizarCabecalho));
+
 /** Qual campo do produto esta coluna da planilha representa? */
 function campoDaColuna(cabecalho: string): string | null {
   const alvo = normalizarCabecalho(cabecalho);
@@ -88,6 +92,9 @@ function campoDaColuna(cabecalho: string): string | null {
  * `lib/webhooks/respondi.ts`.
  */
 const LIMITE_DO_CODIGO = 60;
+
+/** O mesmo teto da coluna e do schema (`lib/schemas/produtos.ts`). */
+const LIMITE_DA_CAPACIDADE = 60;
 
 /** 32 bits em hex, zero à esquerda: o tamanho não varia com o valor. */
 const TAMANHO_DA_ASSINATURA = 8;
@@ -203,11 +210,19 @@ export interface LinhaImportada {
   custo_cents: number | null;
   marca?: string;
   categoria?: string;
+  /**
+   * Só existe quando a planilha TEM a coluna e a empresa ligou o campo (célula
+   * vazia vira null). Sem isso a chave some, e reimportar uma planilha antiga
+   * não apaga a capacidade.
+   */
+  capacidade?: string | null;
   quantidade: number;
   controla_estoque: boolean;
   /**
    * O texto da coluna de descrição, quando a planilha traz uma AO LADO da de
-   * nome. Ausente = a planilha não falou de descrição, e a gravada fica.
+   * nome (ver "quem nomeia ganha de quem descreve" em `lerPlanilha`). Ausente =
+   * a planilha não falou de descrição, ou a célula veio vazia: a descrição já
+   * gravada fica — a rota só escreve onde há texto.
    */
   descricao?: string;
   /**
@@ -234,9 +249,10 @@ export interface ResultadoDaLeitura {
 export function lerPlanilha(
   conteudo: string,
   t?: (text: string) => string,
-  /** Casas decimais da moeda da organização (`casasDaMoeda`): 0 no guarani. */
-  casas = 2,
+  /** `casas`: casas decimais da moeda da organização (`casasDaMoeda`) — 0 no guarani (fork). */
+  opcoes: { capacidade?: boolean; casas?: number } = {},
 ): ResultadoDaLeitura | { erro: string } {
+  const casas = opcoes.casas ?? 2;
   const _t = t || ((x) => x);
   const linhas = parseCsv(conteudo).filter((l) => l.some((c) => c.trim() !== ""));
   if (linhas.length === 0) return { erro: _t("A planilha está vazia.") };
@@ -245,7 +261,9 @@ export function lerPlanilha(
   const mapa = new Map<number, string>();
   const colunasIgnoradas: string[] = [];
   cabecalho.forEach((titulo, i) => {
-    const campo = campoDaColuna(titulo);
+    const coluna = campoDaColuna(titulo);
+    // Campo desligado na empresa: a coluna cai no aviso de colunas não usadas.
+    const campo = coluna === "capacidade" && !opcoes.capacidade ? null : coluna;
     if (campo) mapa.set(i, campo);
     else if (titulo.trim() !== "") colunasIgnoradas.push(titulo.trim());
   });
@@ -253,34 +271,25 @@ export function lerPlanilha(
   // ─── QUEM NOMEIA GANHA DE QUEM DESCREVE, EM QUALQUER ORDEM ────────────────
   //
   // `descricao`/`descripcion` caem em `nome` de propósito: a planilha que traz
-  // só essa coluna tem de entrar, e recusá-la seria pior. Mas o arquivo em
-  // espanhol costuma trazer as DUAS — `nombre` E `descripcion` —, e aí o
-  // vencedor não pode ser o acaso da ordem das colunas.
+  // só essa coluna tem de entrar, e recusá-la seria pior. Mas a planilha que
+  // traz as DUAS — `nome` E `descricao` (ou `nombre` E `descripcion`) — tinha
+  // duas colunas no posto de nome, e o vencedor era o acaso da ordem:
   //
-  // Medido antes desta guarda, com a mesma planilha e só as colunas trocadas:
-  //
-  //   nombre;descripcion;precio  → nome = "Masajeador"                     ✔
-  //   descripcion;nombre;precio  → nome = "Con calor infrarrojo y 3 vel…"  ✘
+  //   nome;descricao;preco  → nome = "Massageador"                       ✔
+  //   descricao;nome;preco  → nome = "Com calor infravermelho e 3 vel…"  ✘
   //
   // O segundo é o catálogo inteiro com o título errado, sem erro nenhum na
-  // tela. Ordem de coluna é coisa de quem exportou o arquivo; qual coluna é o
-  // NOME é decisão deste mapa.
-  const DESCREVEM = new Set(["descricao", "descrição", "descripcion", "descripción"]);
+  // tela — e o texto da descrição, que é o que o atendente de IA conta ao
+  // cliente, não entrava em lugar nenhum. A coluna que descreve, quando há
+  // outra que nomeia, vira o que ela é: a DESCRIÇÃO do produto.
+  //
+  // Só age com um vencedor claro: com duas colunas que nomeiam (ou duas que
+  // descrevem), não há regra a aplicar e a primeira segue valendo.
   const indicesDeNome = [...mapa.entries()].filter(([, campo]) => campo === "nome").map(([i]) => i);
   if (indicesDeNome.length > 1) {
-    const nomeiaDeVerdade = indicesDeNome.filter(
-      (i) => !DESCREVEM.has(normalizarCabecalho(cabecalho[i] ?? "")),
-    );
-    // Só age quando há um vencedor claro: com duas colunas que NOMEIAM (ou duas
-    // que descrevem) não há regra a aplicar, e a primeira segue valendo.
-    // A coluna que descreve, quando perde o posto de nome, vira o que ela é:
-    // a DESCRIÇÃO do produto — que é o texto que o atendente de IA conta ao
-    // cliente. Antes ela era ignorada, e um catálogo de 50 produtos em espanhol
-    // entrava sem uma linha de descrição.
-    if (nomeiaDeVerdade.length > 0) {
-      for (const i of indicesDeNome) {
-        if (!nomeiaDeVerdade.includes(i)) mapa.set(i, "descricao");
-      }
+    const descreve = (i: number) => DESCREVEM.has(normalizarCabecalho(cabecalho[i] ?? ""));
+    if (indicesDeNome.some((i) => !descreve(i))) {
+      for (const i of indicesDeNome) if (descreve(i)) mapa.set(i, "descricao");
     }
   }
 
@@ -347,7 +356,9 @@ export function lerPlanilha(
       continue;
     }
 
-    // Sem coluna, a loja não controla estoque; célula vazia continua sendo zero.
+    // Sem coluna, o produto NOVO nasce sem controle de estoque e o que já existe
+    // guarda o saldo cadastrado (ver a rota de importação); célula vazia continua
+    // sendo zero.
     const temColunaEstoque = campos.has("quantidade");
     const qtdTexto = valor("quantidade");
     const quantidade = quantidadeDaPlanilha(qtdTexto);
@@ -357,6 +368,14 @@ export function lerPlanilha(
         motivo: _t('quantidade inválida ("{valor}") — use um inteiro de 0 a 2147483647')
           .replace("{valor}", () => qtdTexto),
       });
+      continue;
+    }
+
+    // Recusa com motivo, como o preço: cortar em silêncio gravaria uma capacidade
+    // que a planilha não disse, e o agente a repetiria ao cliente.
+    const capacidade = valor("capacidade");
+    if (capacidade.length > LIMITE_DA_CAPACIDADE) {
+      erros.push({ linha: numeroNaPlanilha, motivo: _t("capacidade com mais de 60 caracteres") });
       continue;
     }
 
@@ -374,6 +393,7 @@ export function lerPlanilha(
     // loja quando o preço muda. O corte em 60 caracteres fica em
     // `codigoDoProduto`: cortar AQUI, antes de colapsar os espaços, fazia dois
     // nomes longos chegarem ao banco com o mesmo código.
+    // 2000 é o teto de `descricao` no schema do produto (`lib/schemas/produtos.ts`).
     const descricao = valor("descricao").slice(0, 2000).trim();
     const codigo = codigoDoProduto(valor("codigo") || nome);
     const anterior = codigosVistos.get(chaveDoCodigo(codigo));
@@ -411,6 +431,7 @@ export function lerPlanilha(
       custo_cents,
       ...(valor("marca") ? { marca: valor("marca") } : {}),
       ...(valor("categoria") ? { categoria: valor("categoria") } : {}),
+      ...(campos.has("capacidade") ? { capacidade: capacidade || null } : {}),
       quantidade,
       controla_estoque: temColunaEstoque,
       ...(descricao ? { descricao } : {}),

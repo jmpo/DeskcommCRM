@@ -1,8 +1,8 @@
 /**
  * A FAIXA FECHADA NA GRADE — "Dias fora da rotina" desenhado onde se olha.
  *
- * Pedido real (02/11/2026): o dono fechou 14h–15h numa tarde e perguntou se
- * aquilo "aparecería marcado con algún color" na Agenda. Não aparecia: o
+ * Pedido real numa instalação em 02/11/2026: o dono fechou 14h–15h numa tarde e
+ * perguntou se aquilo apareceria marcado com alguma cor na Agenda. Não aparecia: o
  * fechamento só existia na lista das configurações e na AUSÊNCIA de horários, e
  * a grade mostrava o mesmo vazio de sempre.
  *
@@ -106,7 +106,7 @@ describe("a faixa fechada na semana", () => {
   it("não intercepta o ponteiro e fica ABAIXO do card que já estava marcado ali", () => {
     const card: Agendamento = {
       id: "c1",
-      titulo: "Demo",
+      titulo: "Consulta",
       responsavelId: "ana",
       comeca: "2026-11-03T17:00:00.000Z",
       termina: "2026-11-03T17:45:00.000Z",

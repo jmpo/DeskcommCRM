@@ -19,17 +19,23 @@ export default async function NewTenantPage() {
   if (ligada) {
     const { data, error } = await admin
       .from("cobranca_planos")
-      .select("id, nome, preco_cents, intervalo, trial_dias")
+      .select("id, nome, preco_cents, moeda, intervalo, trial_dias")
       .is("arquivado_em", null)
       .order("nome");
     if (error) throw new Error(`planos de cobrança: leitura falhou (${error.code})`);
     planos = (data ?? []) as PlanoParaEscolher[];
   }
-  return <NewTenantForm cobranca={{ ligada, planos }} moldeDeIa={await nomeDoMoldeDeIa(admin)} />;
+  return (
+    <NewTenantForm
+      cobranca={{ ligada, planos }}
+      moldeDeIa={await nomeDoMoldeDeIa(admin)}
+      agenciasLigado={await moduloLigado(admin, "agencias")}
+    />
+  );
 }
 
 /**
- * O molde de IA em vigor (migration 0780), pelo nome — ou `null` quando não há
+ * O molde de IA em vigor (migration 9096), pelo nome — ou `null` quando não há
  * molde ou a leitura falhou. Falhar aqui NÃO lança, ao contrário dos planos: o
  * aviso é informação, e sem ele o formulário cria a empresa do mesmo jeito.
  */

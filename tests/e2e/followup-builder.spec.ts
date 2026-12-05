@@ -12,6 +12,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 
 import { test, expect, type Page } from "./helpers/test";
+import { abrirConfiguracoesAvancadas } from "./helpers/editor-do-agente";
 
 import { zoomAte } from "./utils/canvas-do-fluxo";
 
@@ -982,6 +983,8 @@ test.describe("followup flow selector no editor do agente (Task 7.2)", () => {
     // --- 3. abre o editor, habilita o toggle e seleciona o fluxo publicado ---
     await page.goto(`/app/ai/agents/${agentId}`);
     await expect(page.getByRole("heading", { name: agentName })).toBeVisible();
+    // Agente sem ajuste avançado abre no modo simples (doc 434); o campo medido é do avançado.
+    await abrirConfiguracoesAvancadas(page);
 
     const followupHeading = page.getByRole("heading", { name: "Follow-up", exact: true });
     await followupHeading.scrollIntoViewIfNeeded();
@@ -1147,7 +1150,7 @@ test.describe("followup flow builder — espera só termina em horário comercia
    */
   test("liga o horário na espera, salva, recarrega e muda a duração sem perder o horário", async ({ page }) => {
     await login(page, creds.users.manager!.email);
-    const evidencia = path.join(process.cwd(), "evidence", "espera-ate-o-horario");
+    const evidencia = path.join(process.cwd(), "evidence", "espera-so-em-horario-comercial");
     fs.mkdirSync(evidencia, { recursive: true });
 
     const createRes = await page.request.post("/api/v1/ai/followup-flows", {
@@ -1177,8 +1180,8 @@ test.describe("followup flow builder — espera só termina em horário comercia
       await expect(chave).not.toBeChecked();
       await chave.click();
       await expect(chave).toBeChecked();
-      await panel.getByLabel("Início").fill("08:00");
-      await panel.getByLabel("Fim").fill("20:00");
+      await panel.getByLabel("Início").fill("10:00");
+      await panel.getByLabel("Fim").fill("16:00");
       // O padrão é segunda a sexta; o sábado entra com um clique.
       const sabado = panel.getByRole("button", { name: "Sáb", exact: true });
       await expect(sabado).toHaveAttribute("aria-pressed", "false");
@@ -1201,8 +1204,8 @@ test.describe("followup flow builder — espera só termina em horário comercia
       await page.locator('[data-testid^="node-card-wait-"]').click();
       const painel2 = page.getByTestId("node-config-panel");
       await expect(painel2.getByRole("switch", { name: "Só terminar a espera em horário comercial" })).toBeChecked();
-      await expect(painel2.getByLabel("Início")).toHaveValue("08:00");
-      await expect(painel2.getByLabel("Fim")).toHaveValue("20:00");
+      await expect(painel2.getByLabel("Início")).toHaveValue("10:00");
+      await expect(painel2.getByLabel("Fim")).toHaveValue("16:00");
       await expect(painel2.getByRole("button", { name: "Sáb", exact: true })).toHaveAttribute("aria-pressed", "true");
       await page.screenshot({ path: path.join(evidencia, "02-recarregado.png"), fullPage: true });
 
@@ -1222,7 +1225,7 @@ test.describe("followup flow builder — espera só termina em horário comercia
       expect(espera?.config).toEqual({
         mode: "fixed",
         duration_ms: 2880 * 60_000,
-        ate_o_horario: { start: "08:00", end: "20:00", weekdays: [1, 2, 3, 4, 5, 6] },
+        ate_o_horario: { start: "10:00", end: "16:00", weekdays: [1, 2, 3, 4, 5, 6] },
       });
     } finally {
       await page.request.post(`/api/v1/ai/followup-flows/${flow.id}/disable`, { data: {} });

@@ -3,7 +3,7 @@
   "diagram_type": "architecture",
   "meta": {
     "title": "Número oficial pelo provedor associado",
-    "subtitle": "Saúde do número, nova tentativa quando o provedor pede calma, pino pelo webhook e eventos de etapa pela conversa (27/10/2026)",
+    "subtitle": "Saúde do número, nova tentativa quando o provedor pede calma, pino pelo webhook e eventos de etapa pela conversa",
     "output": "numero-oficial-do-provedor.html",
     "quality_profile": "standard"
   },
@@ -40,7 +40,7 @@
     { "id": "e4", "from": "motivo", "to": "cartao", "label": "GET /channel-sessions e /channels/partner" },
     { "id": "e5", "from": "aviso", "to": "central", "label": "crítico, com o que fazer" },
     { "id": "e6", "from": "handler", "to": "envio", "label": "envio livre" },
-    { "id": "e7", "from": "handler", "to": "pedido", "label": "zernio_throttled → pede nova tentativa" },
+    { "id": "e7", "from": "handler", "to": "pedido", "label": "zernio_throttled → pede nova tentativa (só a mensagem da pessoa ou do agente; campanha e automação seguem failed)" },
     { "id": "e8", "from": "pedido", "to": "reenvio", "label": "dreno do worker" },
     { "id": "e9", "from": "reenvio", "to": "handler", "label": "sendMessageHandler com internalMessageId" },
     { "id": "e10", "from": "webhook", "to": "ingestao", "label": "resposta < 5 s" },

@@ -225,6 +225,9 @@ describe("inline prospecting agent setup", () => {
     expect(state.router!.config.classifier_model).toBe("unchanged");
     expect(state.version!.pipeline_ids).toEqual([org]);
     expect(state.version!.tool_ids).toContain("crm_move_lead_stage");
+    // D7: o qualificador grava o diagnóstico na ficha — ligado por nome, fora do
+    // pacote do onboarding (que o mock acima nem traz).
+    expect(state.version!.tool_ids).toContain("crm_save_lead_diagnosis");
     expect(state.version!.tool_ids).not.toContain("crm_create_lead");
     expect(state.version!.handoff_tool_enabled).toBe(true);
     expect(state.agent!.paused_at).toBeNull();
@@ -439,12 +442,12 @@ describe("o agente da campanha conversa no idioma da organização (idioma.ts)",
     expect(prospectingAgentPrompt(input)).toContain("Converse em português do Brasil");
   });
 
-  it("organização em espanhol (es-PY): a versão criada manda conversar em espanhol, não em português", async () => {
+  it("organização em espanhol (es-MX): a versão criada manda conversar em espanhol, não em português", async () => {
     const { pool, db } = database();
     const original = db.query.getMockImplementation()!;
     db.query.mockImplementation(async (sql: string, params: unknown[] = []) =>
       sql.startsWith("select locale from organizations")
-        ? { rows: [{ locale: "es-PY" }] }
+        ? { rows: [{ locale: "es-MX" }] }
         : original(sql, params),
     );
     await setupProspectingAgent(pool, admin, context, input);

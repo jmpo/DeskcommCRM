@@ -160,8 +160,8 @@ export function TemplatesParceiroClient({
    * DE QUAL NÚMERO SÃO ESTES MODELOS.
    *
    * A frase dizia "este número" e não dizia qual — e numa instalação real isso
-   * custou caro (23/09): a conexão foi reapontada para outra conta, os modelos
-   * da anterior ficaram listados aqui, e não havia nada na tela que permitisse
+   * custou caro: a conexão foi reapontada para outra conta, os modelos da
+   * anterior ficaram listados aqui, e não havia nada na tela que permitisse
    * notar. Modelo aprovado pertence a uma conta de WhatsApp Business
    * específica; ver o número ao lado da lista é o que transforma "modelos
    * estranhos" em "modelos de outro número". Só na aba do parceiro por

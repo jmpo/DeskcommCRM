@@ -89,7 +89,7 @@ export async function transmissaoDoParceiro(
   }
 
   async function chamar<T extends Bruto>(
-    metodo: "GET" | "POST",
+    metodo: "GET" | "POST" | "DELETE",
     caminho: string,
     corpo?: unknown,
     consulta?: Record<string, string>,
@@ -179,11 +179,17 @@ export async function transmissaoDoParceiro(
         undefined,
         { limit: String(quantos), skip: String(pular) },
       );
-      const brutos = j.recipients ?? [];
+      // Sem lista ou sem `hasMore` não há leitura: tratar como página vazia daria
+      // por limpo um rascunho desconhecido e por falha quem o provedor entregou.
+      const brutos = j.recipients;
+      if (!Array.isArray(brutos) || typeof j.pagination?.hasMore !== "boolean") {
+        throw new ErroDaTransmissao(502, "relatorio_inesperado", "o relatório de destinatários veio em formato inesperado");
+      }
       return {
         itens: brutos.map(destinatarioDoParceiro).filter((d): d is DestinatarioDaTransmissao => d !== null),
         temMais: j.pagination?.hasMore === true && brutos.length > 0,
         lidos: brutos.length,
+        total: typeof j.pagination.total === "number" ? j.pagination.total : null,
       };
     },
 
@@ -194,6 +200,22 @@ export async function transmissaoDoParceiro(
         // 400 = "não dá para cancelar neste estado": já terminou, ou nem saiu do
         // rascunho. Nos dois casos não há o que parar, e não é falha de quem cancela.
         if (err instanceof ErroDaTransmissao && err.status === 400) return;
+        throw err;
+      }
+    },
+
+    async descartar(id) {
+      try {
+        await chamar("DELETE", `/v1/broadcasts/${encodeURIComponent(id)}`);
+        return true;
+      } catch (err) {
+        if (err instanceof ErroDaTransmissao) {
+          if (err.status === 404) return true;
+          // A especificação (1.507.1, lida em 06/11/2026) diz "only drafts can be
+          // deleted" sem dizer com que status recusa. Lido como o `cancelar` lê o 400; outro status lança, e a
+          // campanha pausa sem esquecer o id.
+          if (err.status === 400 || err.status === 409) return false;
+        }
         throw err;
       }
     },

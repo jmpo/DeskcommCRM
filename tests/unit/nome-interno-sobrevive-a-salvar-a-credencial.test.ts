@@ -53,9 +53,6 @@ vi.mock("@/lib/channels/connect", async (original) => ({
 vi.mock("@/lib/channels/graph-parceiro/credentials", () => ({
   canalGraphParceiroLigado: () => true,
   GRAPH_PARTNER_LABEL: "Parceiro",
-  // Fork: `savePartnerSession` apaga os modelos da conta anterior, e esse caminho importa
-  // os adaptadores — o de modelos do parceiro lê a base do Graph ao carregar o módulo.
-  graphPartnerGraphBase: () => "https://graph.exemplo.invalid",
 }));
 vi.mock("@/lib/channels/graph-parceiro/validate-credentials", () => ({
   validateGraphPartnerCredentials: h.validarEspelho,
@@ -84,10 +81,8 @@ function dubleDoBanco() {
       const casam = () =>
         h.linhas.filter((l) => filtros.every(([c, v]) => (l[c] ?? null) === v));
       const executar = () => {
-        // Fork: ao reconectar, `savePartnerSession` apaga os modelos da conta
-        // anterior (`meta_templates`). Este dublê só guarda `channel_sessions`,
-        // então o delete não tem linha a alcançar aqui.
-        if (op === "delete") return { data: null, error: null };
+        // A limpeza dos modelos de outra conta: este arquivo não semeia modelo.
+        if (op === "delete") return { error: null, count: 0 };
         if (op === "insert") {
           const nova = { id: CANAL, archived_at: null, ...corpo };
           h.linhas.push(nova);

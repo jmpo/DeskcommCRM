@@ -1,5 +1,16 @@
-/** O lembrete por MODELO aprovado quando a janela de 24 h do cliente fechou (migration 9500, fork).
- * Mesmo dublê de `lembrete-remetente-no-cron.test.ts`: caminho real do cron, transporte capturado. */
+/**
+ * O LEMBRETE POR MODELO APROVADO quando a janela de 24 h do cliente fechou (migration 9092).
+ *
+ * Num número oficial, texto livre só chega a quem escreveu nas últimas 24 h. A
+ * reserva feita dias antes cai fora da janela, e o cron PULAVA o lembrete (#2595):
+ * o cliente não era avisado. Com `reminder_meta_template_id` no tipo, ele sai pelo
+ * modelo aprovado DAQUELE número — e qualquer modelo que não sirva (de outro
+ * número, de outra organização, não aprovado, sem como preencher) mantém o
+ * comportamento de antes: não envia, não carimba, avisa a equipe.
+ *
+ * Mesmo dublê de `lembrete-remetente-no-cron.test.ts`: caminho real do cron,
+ * filtros aplicados, transporte capturado.
+ */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CHANNEL_PROVIDER_META } from "@/lib/channels/capabilities";
 
@@ -88,12 +99,20 @@ function linhas(tabela: string) {
   if (!rows) throw new Error(`Fixture ausente: ${tabela}`);
   return rows;
 }
+function linha(tabela: string, indice = 0) {
+  const row = linhas(tabela)[indice];
+  if (!row) throw new Error(`Linha de fixture ausente: ${tabela}[${indice}]`);
+  return row;
+}
 const rodar = () => GET(new Request("http://localhost/api/v1/cron/agenda-reminder") as never);
-const reserva = () => linhas("calendar_appointments")[0]!;
+const reserva = () => linha("calendar_appointments");
 const tipo = () => reserva().calendar_event_types as Record<string, unknown>;
-const modelo = () => linhas("meta_templates")[0]!;
+const modelo = () => linha("meta_templates");
 const enviado = () => m.enviar.mock.calls.at(0)?.[2] as Record<string, unknown> | undefined;
+const motivos = async (res: Response) =>
+  ((await res.json()) as { data: { motivos: Record<string, number> } }).data.motivos;
 const HORA = 60 * 60_000;
+
 beforeEach(() => {
   vi.clearAllMocks();
   m.erro = null;
@@ -104,28 +123,30 @@ beforeEach(() => {
   });
   m.conversa.mockImplementation(async (_a, _org, _contato, canal) => `conversa-${canal}`);
   m.rows = {
-    organizations: [{ id: "org", timezone: "America/Asuncion", locale: "es" }],
+    organizations: [{ id: "org", timezone: "America/Sao_Paulo", locale: "pt-BR" }],
     calendar_appointments: [
       {
         id: "reserva",
         organization_id: "org",
+        // `not null default 'local'` desde a 9392: o cron só lembra compromisso local.
+        authority: "local",
         contact_id: "cliente",
         conversation_id: "conversa-oficial",
-        title: "Demo de Chatea",
+        title: "Consulta de retorno",
         status: "confirmed",
         starts_at: new Date(Date.now() + 30 * 60_000).toISOString(),
         reminder_sent_offsets_minutes: [],
         calendar_event_types: {
-          name: "Demo de Chatea",
+          name: "Consulta de retorno",
           reminder_enabled: true,
           reminder_minutes_before: 60,
-          reminder_meta_template_id: "modelo-recordatorio",
+          reminder_meta_template_id: "modelo-lembrete",
         },
         organizations: { status: "active" },
       },
     ],
     contacts: [
-      { id: "cliente", organization_id: "org", name: "Ana Prueba", phone_number: "+595981000000", is_blocked: false },
+      { id: "cliente", organization_id: "org", name: "Ana Teste", phone_number: "+5511900000000", is_blocked: false },
     ],
     // O número oficial: fora da janela de 24 h só sai modelo aprovado.
     channel_sessions: [
@@ -143,13 +164,14 @@ beforeEach(() => {
     ],
     meta_templates: [
       {
-        id: "modelo-recordatorio",
+        id: "modelo-lembrete",
         organization_id: "org",
         channel_session_id: "oficial",
-        name: "recordatorio_demo_chatea",
-        language: "es",
+        name: "lembrete_da_consulta",
+        language: "pt_BR",
         status: "APPROVED",
-        components: [{ type: "BODY", text: "Hola {{1}}, te recuerdo nuestra demo de Chatea: {{2}}." }],
+        parameter_format: "POSITIONAL",
+        components: [{ type: "BODY", text: "Oi {{1}}, lembrando da sua consulta: {{2}}." }],
       },
     ],
     agent_inbox_items: [],
@@ -162,31 +184,37 @@ describe("fora da janela de 24 h, o lembrete sai pelo modelo aprovado do número
     expect(m.enviar).toHaveBeenCalledTimes(1);
     expect(enviado()).toMatchObject({
       type: "template",
-      template_name: "recordatorio_demo_chatea",
-      template_language: "es",
+      template_name: "lembrete_da_consulta",
+      template_language: "pt_BR",
       template_values: { "1": "Ana" },
     });
     const valores = enviado()?.template_values as Record<string, string>;
     expect(valores["2"]).toMatch(/\d{2}:\d{2}/);
-    expect(enviado()?.body).toBe(`Hola Ana, te recuerdo nuestra demo de Chatea: ${valores["2"]}.`);
+    // O texto que fica na conversa é o modelo preenchido — o que o cliente lê.
+    expect(enviado()?.body).toBe(`Oi Ana, lembrando da sua consulta: ${valores["2"]}.`);
     expect(m.conversa).toHaveBeenCalledWith(expect.anything(), "org", "cliente", "oficial");
     expect(m.ordem.indexOf("update:calendar_appointments")).toBeLessThan(m.ordem.indexOf("enviar"));
     expect(reserva().reminder_sent_offsets_minutes).toEqual([60]);
+    // Saiu: nenhum aviso de remetente aberto para a equipe.
     expect(linhas("agent_inbox_items")).toHaveLength(0);
+    expect(m.audit).toHaveBeenCalledWith(
+      expect.objectContaining({ metadata: expect.objectContaining({ enviados: 1, por_modelo: 1 }) }),
+    );
   });
 
   it("com a janela aberta segue o texto livre de sempre", async () => {
-    linhas("conversations")[0]!.last_inbound_at = new Date(Date.now() - HORA).toISOString();
+    linha("conversations").last_inbound_at = new Date(Date.now() - HORA).toISOString();
     await rodar();
     expect(enviado()).toMatchObject({ type: "text" });
   });
 
-  it("sem modelo configurado, fora da janela não envia nem carimba (como antes)", async () => {
+  it("sem modelo configurado, fora da janela não envia nem carimba, e avisa a equipe (como antes)", async () => {
     tipo().reminder_meta_template_id = null;
-    await rodar();
+    const res = await rodar();
     expect(m.enviar).not.toHaveBeenCalled();
     expect(reserva().reminder_sent_offsets_minutes).toEqual([]);
     expect(linhas("agent_inbox_items")).toHaveLength(1);
+    expect(await motivos(res)).toMatchObject({ canal_fora_da_janela_24h: 1 });
   });
 
   it.each([
@@ -194,22 +222,32 @@ describe("fora da janela de 24 h, o lembrete sai pelo modelo aprovado do número
     ["de outro número", () => (modelo().channel_session_id = "outro")],
     ["de outra organização", () => (modelo().organization_id = "outra")],
     ["sem corpo", () => (modelo().components = [])],
-  ])("modelo %s não é usado: não envia nem carimba", async (_caso, estragar) => {
+    ["com variável nomeada", () => {
+      modelo().parameter_format = "NAMED";
+      modelo().components = [{ type: "BODY", text: "Oi {{nome_do_cliente}}" }];
+    }],
+  ])("modelo %s não é usado: não envia, não carimba, avisa a equipe e diz o motivo", async (_caso, estragar) => {
     estragar();
-    await rodar();
+    const res = await rodar();
     expect(m.enviar).not.toHaveBeenCalled();
     expect(reserva().reminder_sent_offsets_minutes).toEqual([]);
+    expect(linhas("agent_inbox_items")).toHaveLength(1);
+    expect(await motivos(res)).toMatchObject({ modelo_do_lembrete_indisponivel: 1 });
   });
 
-  it("modelo com valor que não fecha não consome o degrau", async () => {
-    modelo().components = [{ type: "BODY", text: "{{1}} {{2}} {{3}} {{4}}" }]; // sem endereço
-    await rodar();
+  it("modelo com valor que não fecha não consome o degrau, e a equipe é avisada", async () => {
+    modelo().components = [{ type: "BODY", text: "{{1}} {{2}} {{3}} {{4}}" }]; // a reserva não tem endereço
+    const res = await rodar();
     expect(m.enviar).not.toHaveBeenCalled();
     expect(reserva().reminder_sent_offsets_minutes).toEqual([]);
+    expect(await motivos(res)).toMatchObject({ modelo_do_lembrete_sem_valores: 1 });
+    // Sem isto o cliente ficaria sem lembrete e ninguém saberia.
+    expect(linhas("agent_inbox_items")).toHaveLength(1);
+    expect(linha("agent_inbox_items").status).toBe("open");
   });
 
   it("contato sem nome: o {{1}} sai com o substituto, nunca vazio", async () => {
-    linhas("contacts")[0]!.name = null;
+    linha("contacts").name = null;
     await rodar();
     expect((enviado()?.template_values as Record<string, string>)["1"]).toBe("cliente");
   });

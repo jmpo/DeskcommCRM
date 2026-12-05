@@ -59,6 +59,8 @@ import type { EventRow } from "@/lib/event-log/dispatcher";
 import type { Idioma } from "@/lib/i18n/idiomas";
 import { logger } from "@/lib/logger";
 
+import type { DestinoDoAviso } from "./destino-do-aviso";
+import { resolveDestinoDoEnvio, type MundoDoAviso } from "./membros-do-aviso";
 import type { AvaliacaoDoModelo, ModeloDoAviso } from "./modelo-do-aviso";
 import { montarAvisoDeCaso } from "./texto-do-aviso";
 import { linkDoCaso, urlPublicaUsavel } from "./url-publica";
@@ -71,6 +73,7 @@ import {
 /** Os dois eventos deste consumidor — os MESMOS literais de `gatilho-caso.ts`. */
 export const EVENTO_CASO_ABERTO = "ai.case_opened";
 export const EVENTO_CASO_FECHADO = "ai.case_closed";
+export const EVENTO_CASO_ATUALIZADO = "ai.case_updated";
 
 /**
  * Teto de idade do EVENTO: 30 minutos.
@@ -134,8 +137,15 @@ export interface ConfigDoAviso {
   ligado: boolean;
   resposta_whatsapp_habilitada: boolean;
   /**
+   * `fixo` (o `default` da coluna, e o valor de toda linha gravada antes do
+   * #3803) ou `responsavel`. Opcional no TIPO porque dezenas de fixtures
+   * montam esta configuração: ausente é lido como `fixo`, que é o
+   * comportamento que a instalação já tinha.
+   */
+  destino_modo?: string | null;
+  /**
    * O modelo aprovado que leva o aviso quando a conexão só manda modelo
-   * (migration 0783). Ausente/`null` = texto livre, e a conexão precisa aceitar.
+   * (migration 9094). Ausente/`null` = texto livre, e a conexão precisa aceitar.
    */
   modelo_id?: string | null;
 }
@@ -171,6 +181,8 @@ export interface CanalDoAviso {
   aceitaMensagemLivre: boolean;
   /** Pausado pelo operador (`metadata.disabled`). Ausente = ligado, a leitura estrita de `canalDesativado`. */
   desativado?: boolean;
+  /** A ingestão desta conexão lê a resposta que CITA o aviso (#5257). Ausente = não lê. */
+  leCitacao?: boolean;
 }
 
 export interface PatchDaEntrega {
@@ -185,6 +197,9 @@ export interface PatchDaEntrega {
 
 export interface AvisoDb {
   carregaConfig(orgId: string): Promise<ConfigDoAviso | null>;
+  cancelaAtualizacao?(orgId: string, caseId: string, eventId: string, erro?: ErroDaEntregaDeAviso): Promise<void>;
+  /** Relê o fato/ciclo/configuração/fronteira canônicos; nunca usa texto do payload. */
+  carregaAtualizacao?(orgId: string, caseId: string, eventId: string, configRevision: string): Promise<{ info: string; ask: string; contactId: string; conversationId: string } | null>;
   carregaCaso(orgId: string, caseId: string): Promise<CasoDoAviso | null>;
   contatoAnonimizado(orgId: string, contactId: string): Promise<boolean>;
   /** INSERT com a `unique`; `criada:false` = outro processo chegou primeiro. */
@@ -193,10 +208,19 @@ export interface AvisoDb {
     caseId: string;
     destino: string;
     channelSessionId: string | null;
-  }): Promise<{ criada: boolean; entrega: EntregaDoAviso | null }>;
+    caseEventId?: string;
+  }): Promise<{ criada: boolean; reivindicada?: boolean; entrega: EntregaDoAviso | null }>;
   atualizaEntrega(orgId: string, entregaId: string, patch: PatchDaEntrega): Promise<void>;
   /** Devolve quantas entregas `pendente` daquele caso viraram `cancelado`. */
   cancelaPendentesDoCaso(orgId: string, caseId: string): Promise<number>;
+  /**
+   * Cancela a entrega `pendente` da ABERTURA do caso (`update_event_id` nulo)
+   * — a que ficou represada (espaçamento, canal fora) e cuja vez agora é de
+   * alguém com "Não enviar aviso de caso" (#4989). Sem isto ela ficaria
+   * "Tentando enviar" para sempre: o evento já foi consumido. Opcional pelos
+   * dublês anteriores.
+   */
+  cancelaAberturaPendente?(orgId: string, caseId: string): Promise<void>;
   carregaCanal(orgId: string, channelSessionId: string): Promise<CanalDoAviso | null>;
   /**
    * O número de destino é de uma conexão ATIVA desta organização AGORA?
@@ -207,6 +231,20 @@ export interface AvisoDb {
    * `channel_sessions`, a MESMA que `fn_definir_aviso_de_caso` faz.
    */
   destinoEhDaPropriaOrganizacao(orgId: string, telefone: string): Promise<boolean>;
+  /**
+   * O MUNDO do destino dinâmico (#3803): a conversa do caso, o negócio aberto
+   * do contato, a carteira e o WhatsApp de cada um deles. Só é chamado no modo
+   * `responsavel` — no modo `fixo` não há uma única consulta a mais.
+   *
+   * Opcional na interface pelo mesmo motivo do `destino_modo`: os dublês que
+   * existem antes desta entrega não o têm e continuam no número fixo. O
+   * adapter de produção, abaixo, o implementa.
+   */
+  carregaMundoDoAviso?(entrada: {
+    organizationId: string;
+    conversationId: string | null;
+    contactId: string | null;
+  }): Promise<MundoDoAviso>;
   avisaNaCentral(entrada: {
     organizationId: string;
     caseId: string;
@@ -227,7 +265,7 @@ export interface AvisoDb {
    * O modelo `modeloId` ainda serve para avisar por esta conexão AGORA
    * (`lib/escalacao/modelo-do-aviso.ts`)? `motivo: "indeterminado"` é a leitura
    * que falhou — não o modelo que não serve. Opcional: quem não o implementa é
-   * tratado como "sem modelo", o comportamento de antes da 0783.
+   * tratado como "sem modelo", o comportamento de antes da 9094.
    */
   carregaModeloDoAviso?(
     orgId: string,
@@ -260,7 +298,7 @@ export interface TransporteDoAviso {
   ): Promise<string | null>;
   /**
    * Sem `opcoes.modelo`, o aviso sai como texto livre — o de sempre. Com ele, o
-   * texto vai DENTRO do modelo aprovado, na variável única (migration 0783):
+   * texto vai DENTRO do modelo aprovado, na variável única (migration 9094):
    * é o único jeito de a conexão que só manda modelo avisar alguém.
    */
   envia(
@@ -325,6 +363,36 @@ function textoOuNulo(v: unknown): string | null {
 }
 
 /**
+ * PARA QUEM vai este aviso (#3803) — a decisão, com o mundo só quando ele é
+ * necessário.
+ *
+ * No modo `fixo` (o `default`, e o de toda linha gravada antes desta entrega)
+ * isto é o número da empresa e ZERO consulta: o caminho de quem nunca abriu a
+ * opção não muda de custo. No modo `responsavel` o adapter lê a conversa, o
+ * negócio aberto, a carteira e os telefones dos três, e a regra pura decide.
+ *
+ * Dublê sem `carregaMundoDoAviso` (os testes anteriores a esta entrega) cai no
+ * número da empresa — declarado, não silencioso: o adapter de produção o tem, e
+ * é ele que `criaAvisoDeps` monta.
+ */
+async function destinoDoEnvio(
+  deps: AvisoDeps,
+  orgId: string,
+  cfg: ConfigDoAviso,
+  conversationId: string | null,
+  contactId: string | null,
+): Promise<DestinoDoAviso> {
+  return resolveDestinoDoEnvio({
+    config: { destino_modo: cfg.destino_modo, telefone_destino: cfg.telefone_destino },
+    organizationId: orgId,
+    conversationId,
+    contactId,
+    carregaMundo: deps.db.carregaMundoDoAviso,
+    aviso: "caso",
+  });
+}
+
+/**
  * `true` quando dá para AFIRMAR que o evento passou do teto.
  *
  * Sem `created_at` devolve `false` — falhar ABERTO na informação: sem a idade
@@ -339,13 +407,19 @@ function passouDoTeto(row: EventRow, agora: Date): boolean {
   return agora.getTime() - emitido > IDADE_MAXIMA_DO_EVENTO_MS;
 }
 
+/** `nao_avisar:<elo>` — o desfecho de quando a cadeia parou na marca (#4989). */
+function motivoDoNaoAvisar(destino: DestinoDoAviso): string {
+  const parou = destino.descartes.find((d) => d.motivo === "nao_avisar")?.elo ?? "responsavel";
+  return `nao_avisar:${parou}`;
+}
+
 /** A frase de gente do erro, para o corpo do item da Central. */
 function fraseDoErro(codigo: ErroDaEntregaDeAviso): string {
   return FRASE_DO_ERRO_DO_AVISO[codigo];
 }
 
 /**
- * Aplica UMA linha de `ai.case_opened` ou `ai.case_closed`.
+ * Aplica UMA linha de `ai.case_opened`, `ai.case_updated` ou `ai.case_closed`.
  *
  * A ordem dos passos não é estética: cada um só roda depois do que pode
  * dispensá-lo, e o mais barato vem primeiro. O caminho de TODA instalação que
@@ -367,7 +441,11 @@ export async function aplicaAvisoDeCaso(
       ? { status: "ok", detail: `cancelado=${canceladas}` }
       : skipped("nada_pendente");
   }
-  if (row.event_type !== EVENTO_CASO_ABERTO) return skipped("evento_ignorado");
+  const atualizacao = row.event_type === EVENTO_CASO_ATUALIZADO;
+  if (row.event_type !== EVENTO_CASO_ABERTO && !atualizacao) return skipped("evento_ignorado");
+  const caseEventId = atualizacao ? textoOuNulo(row.payload.case_event_id) : null;
+  const configRevision = atualizacao ? textoOuNulo(row.payload.config_revision) : null;
+  if (atualizacao && (!caseEventId || !configRevision)) return skipped("atualizacao_sem_vinculo");
 
   // ── 0. Dreno DENTRO da requisição: adia sem tocar a rede ─────────────────
   //
@@ -389,11 +467,17 @@ export async function aplicaAvisoDeCaso(
 
   // ── 2. Configuração — o caminho de toda instalação que nunca ligou ───────
   const cfg = await deps.db.carregaConfig(orgId);
-  if (!cfg || !cfg.ligado || !cfg.channel_session_id) return skipped("sem_configuracao");
+  if (!cfg || !cfg.ligado || !cfg.channel_session_id) {
+    if (atualizacao) await deps.db.cancelaAtualizacao?.(orgId, caseId, caseEventId!);
+    return skipped("sem_configuracao");
+  }
   const channelSessionId = cfg.channel_session_id;
 
   // ── 3. Teto de idade do EVENTO ───────────────────────────────────────────
-  if (passouDoTeto(row, agora)) return skipped("evento_velho");
+  if (passouDoTeto(row, agora)) {
+    if (atualizacao) await deps.db.cancelaAtualizacao?.(orgId, caseId, caseEventId!, "expirou");
+    return skipped("evento_velho");
+  }
 
   // ── 4. O caso ainda merece aviso? ────────────────────────────────────────
   const caso = await deps.db.carregaCaso(orgId, caseId);
@@ -401,12 +485,50 @@ export async function aplicaAvisoDeCaso(
   if (!ORIGENS_ACEITAS.has(caso.source ?? "")) return skipped(`origem_nao_aceita:${caso.source}`);
   if (!STATUS_ABERTOS.has(caso.status)) return skipped(`caso_fechado:${caso.status}`);
 
+  const fato = atualizacao && caseEventId && configRevision
+    ? await deps.db.carregaAtualizacao?.(orgId, caseId, caseEventId, configRevision)
+    : null;
+  if (atualizacao && (!fato || fato.conversationId !== caso.conversation_id ||
+      fato.conversationId !== row.payload.conversation_id || fato.contactId !== row.payload.contact_id)) {
+    await deps.db.cancelaAtualizacao?.(orgId, caseId, caseEventId!);
+    return skipped("atualizacao_superada");
+  }
+
+  // ── 4b. PARA QUEM vai o aviso (#3803) ────────────────────────────────────
+  //
+  // Antes da reivindicação e por uma razão de chave: `destino` faz parte da
+  // chave de entrega (`entregas_de_aviso_abertura_unica` na abertura,
+  // `entregas_de_aviso_atualizacao_unica` em cada resposta do cliente), então ele precisa estar
+  // decidido quando a linha nasce. No modo `fixo` isto é o número da empresa e
+  // nenhuma consulta a mais é feita; no modo `responsavel` são quatro leituras
+  // (conversa, negócio aberto, carteira e os telefones dos três) e a decisão da
+  // função única `resolverDestinoDoAviso`.
+  const contactId = textoOuNulo(row.payload.contact_id);
+  const destino: DestinoDoAviso = await destinoDoEnvio(deps, orgId, cfg, caso.conversation_id, contactId);
+  // "Não enviar aviso de caso" (#4989): a cadeia parou em alguém marcado. Nada
+  // sai e nenhuma entrega nasce — o caso segue no painel Casos. O motivo vai no
+  // desfecho do evento, separado de `sem_destino`, com o elo em que parou.
+  if (destino.origem === "nao_avisar") {
+    if (atualizacao) await deps.db.cancelaAtualizacao?.(orgId, caseId, caseEventId!);
+    else await deps.db.cancelaAberturaPendente?.(orgId, caseId);
+    return skipped(motivoDoNaoAvisar(destino));
+  }
+  // Sem número não há aviso: `sem_destino` é a resposta honesta (a coluna é
+  // `not null` com CHECK, então este ramo só existe para uma linha torta — e
+  // mandar para `""` faria o transporte recusar com um erro que ninguém lê).
+  if (!destino.telefone) {
+    if (atualizacao) await deps.db.cancelaAtualizacao?.(orgId, caseId, caseEventId!);
+    return skipped("sem_destino");
+  }
+  const numeroDoAviso = destino.telefone;
+
   // ── 5. REIVINDICA antes de tocar a rede ──────────────────────────────────
-  const { criada, entrega } = await deps.db.reivindicaEntrega({
+  const { criada, reivindicada, entrega } = await deps.db.reivindicaEntrega({
     organizationId: orgId,
     caseId,
-    destino: cfg.telefone_destino,
+    destino: numeroDoAviso,
     channelSessionId,
+    ...(caseEventId ? { caseEventId } : {}),
   });
   if (!entrega) return skipped("reivindicacao_sem_linha");
 
@@ -417,7 +539,7 @@ export async function aplicaAvisoDeCaso(
       return await condena(deps, orgId, caso, entrega, "indeterminado", null, agora);
     }
     const desdeOToque = agora.getTime() - Date.parse(entrega.updated_at);
-    if (desdeOToque >= 0 && desdeOToque < JANELA_DE_REIVINDICACAO_MS) {
+    if (!reivindicada && desdeOToque >= 0 && desdeOToque < JANELA_DE_REIVINDICACAO_MS) {
       return retry(
         new Date(agora.getTime() + JANELA_DE_REIVINDICACAO_MS),
         "outra rodada está enviando este aviso",
@@ -436,7 +558,6 @@ export async function aplicaAvisoDeCaso(
   // Vem DEPOIS da reivindicação de propósito: o cancelamento precisa de uma
   // linha para morar. Sem item na Central — não há nada a fazer, e um aviso
   // pedindo ação sobre um contato anonimizado convidaria alguém a procurá-lo.
-  const contactId = textoOuNulo(row.payload.contact_id);
   if (contactId && (await deps.db.contatoAnonimizado(orgId, contactId))) {
     await deps.db.atualizaEntrega(orgId, entrega.id, {
       status: "cancelado",
@@ -457,7 +578,7 @@ export async function aplicaAvisoDeCaso(
     return await condena(deps, orgId, caso, entrega, "canal_desativado", null, agora);
   }
   // A conexão que só manda modelo serve quando a configuração escolheu um
-  // modelo aprovado DELA, com uma variável (migration 0783). A pergunta é
+  // modelo aprovado DELA, com uma variável (migration 9094). A pergunta é
   // feita aqui, no envio, e não só ao salvar: o status do modelo muda na
   // plataforma sem passar pela tela.
   let modelo: ModeloDoAviso | null = null;
@@ -529,7 +650,7 @@ export async function aplicaAvisoDeCaso(
   // volta (canal oficial, pareamento do onboarding, conclusão do pareamento
   // por QR) em vez de uma guarda por caminho — a próxima forma de reativar
   // nasceria sem ela.
-  if (await deps.db.destinoEhDaPropriaOrganizacao(orgId, cfg.telefone_destino)) {
+  if (await deps.db.destinoEhDaPropriaOrganizacao(orgId, numeroDoAviso)) {
     return await condena(
       deps,
       orgId,
@@ -542,7 +663,7 @@ export async function aplicaAvisoDeCaso(
   }
 
   // ── 12. O destino ────────────────────────────────────────────────────────
-  const to = await deps.transporte.resolveDestino(orgId, canal, cfg.telefone_destino);
+  const to = await deps.transporte.resolveDestino(orgId, canal, numeroDoAviso);
   if (!to) {
     return await condena(deps, orgId, caso, entrega, "destino_invalido", null, agora);
   }
@@ -561,8 +682,35 @@ export async function aplicaAvisoDeCaso(
     caseId: caso.id,
     nomeDoCliente: nome,
     link: linkDoCaso(deps.urlPublica, caso.id),
-    respostaWhatsappHabilitada: cfg.resposta_whatsapp_habilitada,
+    // RESPONDER/PERGUNTAR só é reconhecido quando chega do número interno de
+    // aviso (`resposta-whatsapp-ao-caso.ts`). O celular de um vendedor não é
+    // esse número: ensinar o comando a ele faria a resposta entrar no CRM como
+    // mensagem comum. Para ele, o aviso diz para abrir o link (#3803).
+    respostaWhatsappHabilitada: cfg.resposta_whatsapp_habilitada && destino.origem === "numero_da_empresa",
+    citacaoHabilitada: canal.leCitacao === true,
+    ...(fato && caseEventId ? { atualizacao: { ...fato, eventId: caseEventId } } : {}),
   });
+
+  // Última fotografia antes da rede. Nenhum lock permanece aberto no transporte.
+  const cfgAgora = await deps.db.carregaConfig(orgId);
+  const casoAgora = await deps.db.carregaCaso(orgId, caseId);
+  const destinoAgora = cfgAgora
+    ? await destinoDoEnvio(deps, orgId, cfgAgora, caso.conversation_id, contactId)
+    : null;
+  // A vez passou a ser de alguém com "Não enviar aviso de caso" enquanto este
+  // envio era preparado (#4989): cancela, e o motivo é o da marca.
+  if (destinoAgora?.origem === "nao_avisar") {
+    await deps.db.atualizaEntrega(orgId, entrega.id, { status: "cancelado", erro_codigo: null });
+    return skipped(motivoDoNaoAvisar(destinoAgora));
+  }
+  if (!cfgAgora?.ligado || cfgAgora.channel_session_id !== channelSessionId ||
+      destinoAgora?.telefone !== numeroDoAviso || destinoAgora.origem !== destino.origem ||
+      cfgAgora.resposta_whatsapp_habilitada !== cfg.resposta_whatsapp_habilitada ||
+      !casoAgora || !STATUS_ABERTOS.has(casoAgora.status) ||
+      (atualizacao && !(await deps.db.carregaAtualizacao?.(orgId, caseId, caseEventId!, configRevision!)))) {
+    await deps.db.atualizaEntrega(orgId, entrega.id, { status: "cancelado", erro_codigo: null });
+    return skipped("envio_superado");
+  }
 
   // ── 14. O transporte ─────────────────────────────────────────────────────
   let externalId: string | null = null;
@@ -600,7 +748,12 @@ export async function aplicaAvisoDeCaso(
     enviado_em: agora.toISOString(),
   });
 
-  await depoisDoEnvio(deps, orgId, channelSessionId, caso, entrega, to, agora);
+  await depoisDoEnvio(deps, orgId, channelSessionId, caso, entrega, to, agora, {
+    // O JID é a memória do corte da INGESTÃO do número da empresa. Registrar o
+    // JID de um celular de vendedor faria as mensagens DELE deixarem de virar
+    // atendimento — efeito que ninguém pediu ao escolher "avisar o responsável".
+    registraJid: destino.origem === "numero_da_empresa",
+  });
 
   deps.audita({
     action: "ai.case_alert_sent",
@@ -629,6 +782,7 @@ async function depoisDoEnvio(
   entrega: EntregaDoAviso,
   to: string,
   agora: Date,
+  opcoes: { registraJid: boolean },
 ): Promise<void> {
   try {
     await deps.pacing.registraEnvio(orgId, channelSessionId, agora);
@@ -639,13 +793,15 @@ async function depoisDoEnvio(
       causa: err instanceof Error ? err.message : String(err),
     });
   }
-  try {
-    await deps.db.registraJidDoAviso(orgId, to);
-  } catch (err) {
-    logger.warn("[aviso-de-caso] JID do destino não registrado", {
-      organizationId: orgId,
-      causa: err instanceof Error ? err.message : String(err),
-    });
+  if (opcoes.registraJid) {
+    try {
+      await deps.db.registraJidDoAviso(orgId, to);
+    } catch (err) {
+      logger.warn("[aviso-de-caso] JID do destino não registrado", {
+        organizationId: orgId,
+        causa: err instanceof Error ? err.message : String(err),
+      });
+    }
   }
   try {
     await deps.db.registraEventoDoCaso({
@@ -746,11 +902,24 @@ export function createSupabaseAvisoDb(admin: SupabaseClient): AvisoDb {
     async carregaConfig(orgId) {
       const { data, error } = await admin
         .from("config_aviso_de_caso")
-        .select("organization_id, channel_session_id, telefone_destino, destino_jid, ligado, resposta_whatsapp_habilitada, modelo_id")
+        .select(
+          "organization_id, channel_session_id, telefone_destino, destino_jid, ligado, resposta_whatsapp_habilitada, destino_modo, modelo_id",
+        )
         .eq("organization_id", orgId)
         .maybeSingle();
       if (error) throw new Error(error.message);
       return (data as ConfigDoAviso | null) ?? null;
+    },
+
+    /**
+     * O mundo do destino dinâmico (#3803) — a MESMA função que o aviso de
+     * proposta usa (`lib/escalacao/membros-do-aviso`), para que as duas rotas
+     * leiam os três elos e os telefones da mesma forma.
+     */
+    async carregaMundoDoAviso({ organizationId, conversationId, contactId }) {
+      const { carregaMundoDoAviso } = await import("@/lib/escalacao/membros-do-aviso");
+      // `comMarca`: só o aviso de CASO lê "Não enviar aviso de caso" (#4989).
+      return carregaMundoDoAviso(admin, { organizationId, conversationId, contactId }, { comMarca: true });
     },
 
     async carregaCaso(orgId, caseId) {
@@ -779,7 +948,31 @@ export function createSupabaseAvisoDb(admin: SupabaseClient): AvisoDb {
       return Boolean((data as { is_anonymized?: boolean } | null)?.is_anonymized);
     },
 
-    async reivindicaEntrega({ organizationId, caseId, destino, channelSessionId }) {
+    async cancelaAtualizacao(orgId, caseId, eventId, erro) {
+      const pendente = (patch: PatchDaEntrega) => admin.from("entregas_de_aviso_de_caso")
+        .update(patch)
+        .eq("organization_id", orgId).eq("case_id", caseId)
+        .eq("update_event_id", eventId).eq("status", "pendente");
+      // O código novo só entra onde não havia nenhum: `expirou` por cima de
+      // `teto_diario_do_numero` mandaria quem investiga procurar defeito onde há
+      // regra (a mesma razão do passo 11).
+      if (erro) {
+        const { error } = await pendente({ status: "cancelado", erro_codigo: erro }).is("erro_codigo", null);
+        if (error) throw new Error(error.message);
+      }
+      const { error } = await pendente({ status: "cancelado" });
+      if (error) throw new Error(error.message);
+    },
+
+    async carregaAtualizacao(orgId, caseId, eventId, configRevision) {
+      const { data, error } = await admin.rpc("fn_ler_retorno_de_caso", {
+        p_org: orgId, p_case: caseId, p_event: eventId, p_config_revision: configRevision,
+      });
+      if (error) throw new Error(error.message);
+      return data as { info: string; ask: string; contactId: string; conversationId: string } | null;
+    },
+
+    async reivindicaEntrega({ organizationId, caseId, destino, channelSessionId, caseEventId }) {
       const { data, error } = await admin
         .from("entregas_de_aviso_de_caso")
         .insert({
@@ -788,24 +981,39 @@ export function createSupabaseAvisoDb(admin: SupabaseClient): AvisoDb {
           destino,
           channel_session_id: channelSessionId,
           status: "pendente",
+          update_event_id: caseEventId ?? null,
         })
         .select("id, organization_id, case_id, destino, status, tentativas, created_at, updated_at")
         .maybeSingle();
 
       if (!error) return { criada: true, entrega: (data as EntregaDoAviso | null) ?? null };
-      // 23505 = a `unique (organization_id, case_id, destino)`. É o caminho
-      // NORMAL sob concorrência, não um erro.
+      // 23505 = um dos dois índices parciais: `entregas_de_aviso_abertura_unica`
+      // (caso + destino, `update_event_id` nulo) ou
+      // `entregas_de_aviso_atualizacao_unica` (caso + destino + atualização). É o
+      // caminho NORMAL sob concorrência, não um erro.
       if (error.code !== "23505") throw new Error(error.message);
 
-      const relida = await admin
+      const query = admin
         .from("entregas_de_aviso_de_caso")
         .select("id, organization_id, case_id, destino, status, tentativas, created_at, updated_at")
         .eq("organization_id", organizationId)
         .eq("case_id", caseId)
-        .eq("destino", destino)
-        .maybeSingle();
+        .eq("destino", destino);
+      const relida = await (caseEventId ? query.eq("update_event_id", caseEventId) : query.is("update_event_id", null)).maybeSingle();
       if (relida.error) throw new Error(relida.error.message);
-      return { criada: false, entrega: (relida.data as EntregaDoAviso | null) ?? null };
+      const anterior = (relida.data as EntregaDoAviso | null) ?? null;
+      // Lease vencido precisa de CAS: dois drenos não podem retomar a mesma linha.
+      if (anterior?.status === "pendente" && Date.now() - Date.parse(anterior.updated_at) >= JANELA_DE_REIVINDICACAO_MS) {
+        const retomada = await admin.from("entregas_de_aviso_de_caso")
+          .update({ updated_at: new Date().toISOString() })
+          .eq("organization_id", organizationId).eq("id", anterior.id)
+          .eq("status", "pendente").eq("updated_at", anterior.updated_at)
+          .select("id, organization_id, case_id, destino, status, tentativas, created_at, updated_at").maybeSingle();
+        if (retomada.error) throw new Error(retomada.error.message);
+        if (retomada.data) return { criada: false, reivindicada: true, entrega: retomada.data as EntregaDoAviso };
+        return { criada: false, entrega: { ...anterior, updated_at: new Date().toISOString() } };
+      }
+      return { criada: false, entrega: anterior };
     },
 
     async atualizaEntrega(orgId, entregaId, patch) {
@@ -814,6 +1022,17 @@ export function createSupabaseAvisoDb(admin: SupabaseClient): AvisoDb {
         .update(patch)
         .eq("organization_id", orgId)
         .eq("id", entregaId);
+      if (error) throw new Error(error.message);
+    },
+
+    async cancelaAberturaPendente(orgId, caseId) {
+      const { error } = await admin
+        .from("entregas_de_aviso_de_caso")
+        .update({ status: "cancelado", erro_codigo: null })
+        .eq("organization_id", orgId)
+        .eq("case_id", caseId)
+        .is("update_event_id", null)
+        .eq("status", "pendente");
       if (error) throw new Error(error.message);
     },
 
@@ -848,7 +1067,7 @@ export function createSupabaseAvisoDb(admin: SupabaseClient): AvisoDb {
       // A capacidade é resolvida em `lib/channels/` — este módulo nunca conhece
       // provedor. O import é TARDIO pelo mesmo motivo que `urlPublica` chega
       // pronta: o topo deste arquivo tem de carregar sem ambiente.
-      const { capabilitiesOf, transportaMensagem } = await import("@/lib/channels/capabilities");
+      const { capabilitiesOf, ingestaoLeCitacaoDoAviso, transportaMensagem } = await import("@/lib/channels/capabilities");
       let aceita = false;
       if (transportaMensagem(linha.provider)) {
         try {
@@ -863,6 +1082,7 @@ export function createSupabaseAvisoDb(admin: SupabaseClient): AvisoDb {
         archived_at: linha.archived_at,
         aceitaMensagemLivre: aceita,
         desativado: canalDesativado(linha.metadata),
+        leCitacao: ingestaoLeCitacaoDoAviso(linha.provider),
       };
     },
 

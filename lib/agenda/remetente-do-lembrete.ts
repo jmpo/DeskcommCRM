@@ -25,10 +25,11 @@ export type RemetenteDoLembrete =
       canal: null;
       motivo: MotivoSemRemetente;
       /**
-       * Só com `canal_fora_da_janela_24h`, e só quando o remetente seria UM número certo
-       * (o indicado, ou o único operante): é por ele que um modelo aprovado ainda pode sair
-       * (`reminder_meta_template_id` do tipo). Texto livre continua proibido — este campo
-       * não autoriza nada sozinho.
+       * Só com `canal_fora_da_janela_24h`, e só quando o remetente seria UM número
+       * certo (o indicado, ou o único que a preferência deixa): é por ele que um
+       * modelo aprovado ainda pode sair (`reminder_meta_template_id` do tipo,
+       * `lib/agenda/lembrete-por-modelo.ts`). Texto livre continua proibido — este
+       * campo não autoriza nada sozinho.
        */
       foraDaJanela?: CanalDoLembrete;
     };
@@ -53,29 +54,32 @@ export function decidirRemetenteDoLembrete(
       : { canal: null, motivo: "canal_fora_da_janela_24h", foraDaJanela: canal };
   }
 
-  const elegiveis = canais
-    .filter(operante)
-    .filter((c) => canalAceitaTextoLivreAgora(c.provider, c.lastInboundAt, agora));
-  // #2594: entre os ELEGÍVEIS, o canal do próprio contato — com telefone, o de
-  // telefone; sem, o social. A preferência só desempata: se nenhum elegível é do
-  // tipo preferido, os elegíveis valem como antes. Telefone não informado
-  // (undefined) não inventa preferência.
-  let candidatos = elegiveis;
-  if (telefoneDoContato !== undefined) {
+  // #2594: o canal do próprio contato — com telefone, o de telefone; sem, o
+  // social. A preferência só desempata: se nenhum da lista é do tipo preferido,
+  // a lista vale como antes. Telefone não informado (undefined) não inventa
+  // preferência.
+  const preferir = (lista: CanalDoLembrete[]) => {
+    if (telefoneDoContato === undefined) return lista;
     const temTelefone = Boolean(telefoneDoContato?.trim());
-    const preferidos = elegiveis.filter(
+    const preferidos = lista.filter(
       (c) => (PROVIDERS_DE_TELEFONE as readonly string[]).includes(c.provider ?? "") === temTelefone,
     );
-    if (preferidos.length > 0) candidatos = preferidos;
-  }
+    return preferidos.length > 0 ? preferidos : lista;
+  };
+  const operantes = canais.filter(operante);
+  const candidatos = preferir(
+    operantes.filter((c) => canalAceitaTextoLivreAgora(c.provider, c.lastInboundAt, agora)),
+  );
   if (candidatos.length > 1) return { canal: null, motivo: "remetente_ambiguo" };
   const unico = candidatos[0];
   if (candidatos.length === 1 && unico) return { canal: unico, motivo: null };
-  const operantes = canais.filter(operante);
-  if (!operantes.length) return { canal: null, motivo: "sem_canal" };
-  // Dois operantes fora da janela: nenhum é "o" remetente, e o modelo também não escolhe.
-  return operantes.length === 1
-    ? { canal: null, motivo: "canal_fora_da_janela_24h", foraDaJanela: operantes[0] }
+  if (operantes.length === 0) return { canal: null, motivo: "sem_canal" };
+  // Todos os operantes estão fora da janela. Se a mesma preferência deixa UM
+  // número, é por ele que um modelo aprovado ainda pode sair; com dois, nenhum é
+  // "o" remetente — e o modelo também não escolhe.
+  const foraDaJanela = preferir(operantes);
+  return foraDaJanela.length === 1 && foraDaJanela[0]
+    ? { canal: null, motivo: "canal_fora_da_janela_24h", foraDaJanela: foraDaJanela[0] }
     : { canal: null, motivo: "canal_fora_da_janela_24h" };
 }
 

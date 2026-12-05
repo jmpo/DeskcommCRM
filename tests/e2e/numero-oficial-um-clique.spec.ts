@@ -3,6 +3,7 @@ import * as fs from "node:fs";
 import * as http from "node:http";
 import * as path from "node:path";
 
+import type { Page } from "@playwright/test";
 import { createClient } from "@supabase/supabase-js";
 
 import { carregarEnvLocal } from "../../scripts/lib/env-de-teste";
@@ -41,11 +42,11 @@ const EVIDENCIA =
 const SUFIXO = String(Date.now()).slice(-7);
 const PERFIL = "6e2e0000000000000000ab01";
 const CONTA = "6e2e0000000000000000cd01";
-const TELEFONE = `+5959811${SUFIXO.slice(-5)}`;
+const TELEFONE = `+55119811${SUFIXO.slice(-5)}`;
 // A outra organização, conectada por um clique antes do caso.
 const PERFIL_B = "6e2e0000000000000000ab02";
 const CONTA_B = "6e2e0000000000000000cd02";
-const TELEFONE_B = `+5959813${SUFIXO.slice(-5)}`;
+const TELEFONE_B = `+55119813${SUFIXO.slice(-5)}`;
 const ENTRADA = "/api/v1/webhooks/canal-da-instalacao";
 const CHAVES_DO_WEBHOOK = ["ZERNIO_PLATFORM_WEBHOOK_SECRET", "ZERNIO_PLATFORM_WEBHOOK_ID"];
 
@@ -251,7 +252,7 @@ test.describe("Conexões — número oficial com um clique, pela conta do proved
       status: "WORKING",
     });
     if (sB.error) throw sB.error;
-    provedor.perfis.push({ _id: PERFIL_B, name: `Loja B · ${orgB.slice(0, 8)}` });
+    provedor.perfis.push({ _id: PERFIL_B, name: `Loja B · ${orgB}` });
     provedor.contas.push(contaB());
   });
 
@@ -263,7 +264,7 @@ test.describe("Conexões — número oficial com um clique, pela conta do proved
 
   /** Um evento de mensagem recebida da conta, assinado com o segredo do webhook. */
   async function entregar(
-    page: import("@playwright/test").Page,
+    page: Page,
     conta: string,
     wamid: string,
     segredo: string,
@@ -280,7 +281,7 @@ test.describe("Conexões — número oficial com um clique, pela conta do proved
         direction: "incoming",
         text: "hola, quiero info",
         attachments: [],
-        sender: { phoneNumber: `+5959822${SUFIXO.slice(-5)}`, name: "Cliente E2E" },
+        sender: { phoneNumber: `+55119822${SUFIXO.slice(-5)}`, name: "Cliente E2E" },
         sentAt: new Date().toISOString(),
         isRead: false,
       },
@@ -340,7 +341,7 @@ test.describe("Conexões — número oficial com um clique, pela conta do proved
       pedidos.every((p) => p.caminho === "/cadastro" || p.autorizacao === `Bearer ${CHAVE}`),
     ).toBe(true);
     const perfil = pedidos.find((p) => p.metodo === "POST" && p.caminho === "/v1/profiles");
-    expect(String(perfil?.corpo?.name).endsWith(` · ${creds.org_id.slice(0, 8)}`)).toBe(true);
+    expect(String(perfil?.corpo?.name).endsWith(` · ${creds.org_id}`)).toBe(true);
     const conexao = pedidos.find((p) => p.caminho === "/v1/connect/whatsapp");
     expect(conexao?.query).toMatchObject({
       profileId: PERFIL,

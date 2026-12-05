@@ -7,8 +7,8 @@
  *
  * A condição `tag` do grafo de acompanhamento lê `crm_leads.tags`. Quem punha a
  * etiqueta era o modelo, com a ferramenta de etiquetas — quando lembrava. Não é
- * confiável nem medível. O envio com `produto_codigo` é determinístico: medido
- * numa loja com dois produtos, as fotos do catálogo saem em 56 de 59 conversas.
+ * confiável nem medível. O envio com `produto_codigo` é determinístico: o código
+ * resolveu um produto ativo do catálogo e o canal devolveu "enviada".
  *
  * ─── O que se prova aqui ─────────────────────────────────────────────────────
  *
@@ -39,7 +39,7 @@ import {
 
 const ORG = "org-1";
 const CONTATO = "contato-1";
-const CODIGO = "PARASOL-AUTO-01";
+const CODIGO = "TENIS-CORRIDA-01";
 
 interface Negocio {
   id: string;
@@ -121,20 +121,20 @@ describe("a regra — o produto apresentado vira etiqueta do negócio", () => {
     const b = banco([negocio({ tags: ["cliente-novo"] })]);
     const r = await etiquetarNegocioComProdutoApresentado(b.pool as never, ENTRADA);
 
-    expect(r).toEqual({ etiquetou: true, leadId: "negocio-1", etiqueta: "parasol-auto-01", falhasDoRastro: [] });
-    expect(b.negocios[0]!.tags).toEqual(["cliente-novo", "parasol-auto-01"]);
+    expect(r).toEqual({ etiquetou: true, leadId: "negocio-1", etiqueta: "tenis-corrida-01", falhasDoRastro: [] });
+    expect(b.negocios[0]!.tags).toEqual(["cliente-novo", "tenis-corrida-01"]);
     // O mesmo evento do PATCH do negócio e da automação — é o que webhook e
     // automação escutam.
     expect(b.eventos).toEqual([
       {
         tipo: "lead.tag_added",
         entidade: "crm_lead",
-        payload: { added_tags: ["parasol-auto-01"], tags: ["cliente-novo", "parasol-auto-01"] },
+        payload: { added_tags: ["tenis-corrida-01"], tags: ["cliente-novo", "tenis-corrida-01"] },
       },
     ]);
     expect(b.atividades).toHaveLength(1);
     expect(b.atividades[0]).toMatchObject({ lead_id: "negocio-1", type: "lead_edited" });
-    expect(b.atividades[0]!.reason).toContain("parasol-auto-01");
+    expect(b.atividades[0]!.reason).toContain("tenis-corrida-01");
   });
 
   it("toda leitura e escrita vai filtrada pela organização", async () => {
@@ -149,10 +149,10 @@ describe("a regra — o produto apresentado vira etiqueta do negócio", () => {
   });
 
   it("não duplica: o negócio que já tem a etiqueta não é tocado nem gera evento", async () => {
-    const b = banco([negocio({ tags: ["parasol-auto-01"] })]);
+    const b = banco([negocio({ tags: ["tenis-corrida-01"] })]);
     const r = await etiquetarNegocioComProdutoApresentado(b.pool as never, ENTRADA);
     expect(r).toMatchObject({ etiquetou: false, motivo: "ja_tinha" });
-    expect(b.negocios[0]!.tags).toEqual(["parasol-auto-01"]);
+    expect(b.negocios[0]!.tags).toEqual(["tenis-corrida-01"]);
     expect(b.consultas.some((c) => c.sql.includes("update crm_leads"))).toBe(false);
     expect(b.eventos).toHaveLength(0);
   });
@@ -162,7 +162,7 @@ describe("a regra — o produto apresentado vira etiqueta do negócio", () => {
     await etiquetarNegocioComProdutoApresentado(b.pool as never, ENTRADA);
     const segunda = await etiquetarNegocioComProdutoApresentado(b.pool as never, ENTRADA);
     expect(segunda).toMatchObject({ etiquetou: false, motivo: "ja_tinha" });
-    expect(b.negocios[0]!.tags).toEqual(["parasol-auto-01"]);
+    expect(b.negocios[0]!.tags).toEqual(["tenis-corrida-01"]);
     expect(b.eventos).toHaveLength(1);
   });
 
@@ -204,12 +204,12 @@ describe("a regra — o produto apresentado vira etiqueta do negócio", () => {
     const r = await etiquetarNegocioComProdutoApresentado(b.pool as never, ENTRADA);
     expect(r.etiquetou).toBe(true);
     if (r.etiquetou) expect(r.falhasDoRastro[0]).toMatch(/^evento: emit_event indisponível/);
-    expect(b.negocios[0]!.tags).toEqual(["parasol-auto-01"]);
+    expect(b.negocios[0]!.tags).toEqual(["tenis-corrida-01"]);
     expect(b.atividades).toHaveLength(1);
   });
 
   it("código que não cabe numa etiqueta (40) não vira etiqueta cortada", () => {
-    expect(etiquetaDoCodigo("  PARASOL-AUTO-01 ")).toBe("parasol-auto-01");
+    expect(etiquetaDoCodigo("  TENIS-CORRIDA-01 ")).toBe("tenis-corrida-01");
     expect(etiquetaDoCodigo("X".repeat(41))).toBeNull();
     expect(etiquetaDoCodigo("   ")).toBeNull();
   });
@@ -233,10 +233,10 @@ describe("o portão depois do envio", () => {
     const b = banco([negocio()]);
     const l = log();
     await etiquetarProdutoAposEnvio(b.pool as never, l, PORTAO);
-    expect(b.negocios[0]!.tags).toEqual(["parasol-auto-01"]);
+    expect(b.negocios[0]!.tags).toEqual(["tenis-corrida-01"]);
     expect(l.info).toHaveBeenCalledWith(
       "negócio etiquetado com o produto apresentado",
-      expect.objectContaining({ lead_id: "negocio-1", etiqueta: "parasol-auto-01" }),
+      expect.objectContaining({ lead_id: "negocio-1", etiqueta: "tenis-corrida-01" }),
     );
   });
 

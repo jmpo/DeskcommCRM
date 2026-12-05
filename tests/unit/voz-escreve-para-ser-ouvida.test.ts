@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 /**
  * A RESPOSTA QUE VAI VIRAR ÁUDIO É ESCRITA PARA SER OUVIDA.
  *
- * Medido em produção (03/11/2026, número oficial): o cliente mandou um áudio,
+ * Medido numa instalação real (03/11/2026, número oficial): o cliente mandou um áudio,
  * o agente respondeu por nota de voz — e a nota tinha 35 segundos, com lista e
  * sigla, porque o modelo escrevia como sempre (para a tela) e a síntese só lia.
  * O conserto é o modelo SABER, no turno, que vai ser ouvido.
@@ -58,6 +58,9 @@ describe("no turno, a voz é resolvida antes do `system` — e o bloco entra nel
   });
 
   it("o bloco vai para os blocos do `system`, não só é calculado", () => {
-    expect(fonte).toMatch(/const blocoDaVoz = blocoDaRespostaFalada\(vozParaEsteTurno\);\s*if \(blocoDaVoz\) blocosResidentes\.push\(blocoDaVoz\);/);
+    // #4668: a montagem passou a receber `blocoDaVoz` — ele é o último bloco
+    // antes da diretiva de idioma, que fecha o `system`.
+    expect(fonte).toMatch(/const blocoDaVoz = blocoDaRespostaFalada\(vozParaEsteTurno\);/);
+    expect(fonte).toMatch(/const blocosResidentes = blocosDoSistemaDoTurno\(\{[\s\S]*?blocoDaVoz,/);
   });
 });

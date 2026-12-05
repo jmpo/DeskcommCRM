@@ -53,9 +53,17 @@ export interface OpsDeTransmissao {
     temMais: boolean;
     /** Quantos vieram nesta página, legíveis ou não — é o que avança `pular`. */
     lidos: number;
+    /** Quantos a transmissão tem no total, ou `null` se o provedor não disse. */
+    total: number | null;
   }>;
   /** Cancela o que ainda não saiu. O que já saiu fica (é o que a plataforma faz). */
   cancelar(id: string): Promise<void>;
+  /**
+   * Apaga um rascunho e os telefones dele — é a única forma de tirar alguém: o
+   * provedor só acrescenta destinatário. `false` = já não é rascunho, nada foi
+   * apagado; quem chama relê o estado.
+   */
+  descartar(id: string): Promise<boolean>;
 }
 
 /**

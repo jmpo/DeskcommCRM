@@ -277,6 +277,7 @@ export function parseZernioInbound(payload: unknown): ZernioInboundMessage | nul
     // veio e nenhuma venda chegava à Meta. As outras duas ficam como fallback
     // (forma documentada da Cloud API).
     referral: obj(p.metadata)?.referral ?? m.referral ?? p.referral ?? null,
+    ...pinoDoEvento(p, m, Boolean(deStatus)),
     ...(saida ? { sentVia: str(m.sentVia), broadcastId: str(m.broadcastId) } : {}),
     ...pinoDoEvento(p, m, Boolean(deStatus)),
   };
