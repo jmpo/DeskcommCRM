@@ -311,7 +311,7 @@ test('aviso e recibo seguem o idioma da organização (es) sem alterar pt-BR', a
   assert.ok(textoEs);
   assert.match(textoEs, /^Una conversación necesita atención de una persona del equipo\./);
   assert.match(textoEs, /\n\nCliente: Izabella\n\nAbrir conversación:/);
-  assert.match(textoEs, /Responde desde el CRM; responder a este aviso no le llega al cliente\.$/);
+  assert.match(textoEs, /Responda desde el CRM; responder a este aviso no le llega al cliente\.$/);
 
   const reciboEs = corpoComResultadoHandoff('Pasaje', EVENT, { estado: 'enviado', em: NOW }, 'es');
   assert.match(reciboEs, /Aviso al equipo \(.+\): aceptado por el canal de WhatsApp\.$/);

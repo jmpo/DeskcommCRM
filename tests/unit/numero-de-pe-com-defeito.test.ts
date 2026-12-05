@@ -185,10 +185,10 @@ describe("o aviso na Central", () => {
   it("⭐ no idioma da organização — espanhol", () => {
     const a = avisoDaConexao(NAO_RECEBE, "Loja Centro", "es");
     expect(a?.title).toBe('El número "Loja Centro" no recibe mensajes');
-    expect(a?.body).toContain("Vuelve a conectar el número en Conexiones");
+    expect(a?.body).toContain("Vuelva a conectar el número en Conexiones");
     const r = avisoDaConexao(RESTRITO, "Loja Centro", "es");
     expect(r?.title).toBe('Meta restringió el envío del número "Loja Centro"');
-    expect(r?.body).toContain("Revisa el método de pago");
+    expect(r?.body).toContain("Revise el método de pago");
   });
 
   it("envio restrito: o porquê pelo código, e que o aviso fecha sozinho", () => {

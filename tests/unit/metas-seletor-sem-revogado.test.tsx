@@ -117,7 +117,7 @@ describe("Metas › De quem é a meta", () => {
 
   it.each([
     ["pt-BR", "Essa pessoa não faz mais parte da equipe. Escolha outra pessoa ou a empresa."],
-    ["es", "Esta persona ya no forma parte del equipo. Elige a otra persona o la empresa."],
+    ["es", "Esta persona ya no forma parte del equipo. Elija a otra persona o la empresa."],
   ] as const)("em %s, a recusa de vendedor fora da equipe diz isso, não 'confira os campos'", async (locale, frase) => {
     h.resposta = { ok: false, error: "vendedor_fora_da_equipe" };
     formulario(locale);

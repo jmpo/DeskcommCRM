@@ -106,7 +106,7 @@ describe("reactivate-bot e o dono da conversa (#3436)", () => {
 
     expect(res.status).toBe(403);
     expect(corpo.error.message).toBe(
-      "Esta conversación es de otro atendente. Pídele a un gerente o asume la conversación.",
+      "Esta conversación es de otro atendente. Pídale a un gerente o asuma la conversación.",
     );
   });
 

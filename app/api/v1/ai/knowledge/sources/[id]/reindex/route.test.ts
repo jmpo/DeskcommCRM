@@ -100,7 +100,7 @@ describe("manual knowledge reindexing", () => {
 
   it.each([
     ["pt-BR", "Não foi possível solicitar a preparação do material. Tente novamente."],
-    ["es", "No se pudo solicitar la preparación del material. Inténtalo de nuevo."],
+    ["es", "No se pudo solicitar la preparación del material. Inténtelo de nuevo."],
   ])(
     "reports a rejected event in %s without auditing success, and allows a retry",
     async (idioma, message) => {

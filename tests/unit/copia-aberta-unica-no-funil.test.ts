@@ -185,7 +185,7 @@ describe("#5281 — reabrir a cópia quando já existe outra aberta no funil", (
     expect(ehCopiaAbertaRepetida({ code: "23514", message: RECUSA.message })).toBe(false);
     expect(recusaDeCopiaAbertaPeloBanco(RECUSA, "es")).toEqual({
       codigo: "copia_aberta_no_funil",
-      mensagem: "Este negocio ya tiene una copia abierta en este embudo. Continúa la atención por ella.",
+      mensagem: "Este negocio ya tiene una copia abierta en este embudo. Continúe la atención por ella.",
     });
   });
 

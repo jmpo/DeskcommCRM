@@ -60,7 +60,7 @@ describe("o aviso de mass_identical diz o que fazer", () => {
       "se for um passo de follow-up com texto fixo, acrescente outras redações ao passo",
     );
     const es = retentionCopy("mass_identical", ctx, (texto) => traduzir(texto, "es")).description;
-    expect(es).toContain("si es un paso de seguimiento con texto fijo, agrega otras redacciones al paso");
+    expect(es).toContain("si es un paso de seguimiento con texto fijo, agregue otras redacciones al paso");
   });
 
   it("diz o que a trava NÃO conta — curtas e links de pagamento", () => {

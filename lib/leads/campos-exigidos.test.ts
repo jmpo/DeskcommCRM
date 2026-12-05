@@ -401,7 +401,7 @@ describe("recusaDeMotivoDoGanho — a lista do funil", () => {
       idioma: "es",
     });
     expect(recusa?.mensagem).toBe(
-      "Este motivo del negocio ganado no está en la lista del embudo. Usa uno de estos: Renovação.",
+      "Este motivo del negocio ganado no está en la lista del embudo. Use uno de estos: Renovação.",
     );
   });
 });

@@ -219,7 +219,7 @@ describe("POST /api/v1/avisos", () => {
 
     const corpo = (await resposta.json()) as ApiError;
     expect(resposta.status).toBe(400);
-    expect(corpo.error.message).toContain("Publica ahora");
+    expect(corpo.error.message).toContain("Publique ahora");
   });
 
   it("recusa quem não é admin", async () => {
