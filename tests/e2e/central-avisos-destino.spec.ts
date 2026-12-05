@@ -211,7 +211,7 @@ test("devolver ao automático recusa colega e respeita o CAS real do banco", asy
     const resposta = page.waitForResponse(r => r.url().endsWith(`/conversations/${conversa}/reactivate-bot`) && r.request().method() === "POST");
     await page.getByTestId("devolver-ao-automatico").click();
     expect((await resposta).status()).toBe(403);
-    await expect(page.getByText("Esta conversación es de otro atendente. Pídele a un gerente o asume la conversación.")).toBeVisible();
+    await expect(page.getByText("Esta conversación es de otro atendente. Pídale a un gerente o asuma la conversación.")).toBeVisible();
     expect(await estado()).toMatchObject({ assigned_to_user_id: colega.id, bot_silenced_until: "infinity" });
     await page.screenshot({ path: `${evidencia}/devolucao-colega-recusada.png`, fullPage: true });
 

@@ -283,9 +283,10 @@ test.describe("um cliente do Paraguai se cadastra e monta o atendente", () => {
     await page.setViewportSize(CEL);
     await entrar(page);
     await page.waitForURL(/\/onboarding\/setup-ai/, { timeout: 30_000 });
-    // O nome sugerido e o título da lista, no idioma da tela.
+    // O nome sugerido e o título da lista, no idioma da tela. Desde a 1.13x a
+    // lista de regras se chama "O que ele nunca faz" (era "E sempre segue estas regras").
     await expect(page.locator("#name")).toHaveValue("Asistente IA");
-    await expect(page.getByText("Y siempre cumple estas reglas")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Lo que nunca hace" })).toBeVisible();
     await foto(page, "06-cel-entrenar");
 
     await page.locator("#name").fill("Rocío");
