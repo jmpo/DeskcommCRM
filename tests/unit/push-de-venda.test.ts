@@ -509,7 +509,7 @@ describe("o push que chega ao celular", () => {
   });
 
   it.each([
-    ["lead.assigned", "Lead asignado a ti"],
+    ["lead.assigned", "Lead asignado a usted"],
     ["lead.lost", "Lead perdido"],
   ])("%s: o título sai no idioma da organização", async (tipo, titulo) => {
     vi.mocked(createAdminClient).mockReturnValue(
@@ -531,6 +531,6 @@ describe("o push que chega ao celular", () => {
       evento("message.group_received", { conversation_id: "c2", body_preview: "oi", type: "text" }, "message"),
     );
     const titulos = vi.mocked(enviarPushAQuemVeAConversa).mock.calls.map((c) => c[2].title);
-    expect(titulos).toEqual(["Te mencionaron", "Mensaje nuevo en el grupo"]);
+    expect(titulos).toEqual(["Recibió una mención", "Mensaje nuevo en el grupo"]);
   });
 });

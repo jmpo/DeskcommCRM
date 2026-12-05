@@ -94,9 +94,9 @@ describe("aviso da Central → celular", () => {
     const payload = textos.ampla;
     expect(payload).toEqual({
       title: "Negocio entró en «Pedido confirmado»",
-      body: "Abre el negocio para dar el siguiente paso. Este aviso se pidió en la configuración de la etapa.",
+      body: "Abra el negocio para dar el siguiente paso. Este aviso se pidió en la configuración de la etapa.",
       // Frase fixa, sem dado de cliente: pode aparecer no modo "só quem mandou".
-      corpoSemPrevia: "Abre el negocio para dar el siguiente paso. Este aviso se pidió en la configuración de la etapa.",
+      corpoSemPrevia: "Abra el negocio para dar el siguiente paso. Este aviso se pidió en la configuración de la etapa.",
       tag: "aviso:i1",
       href: "/app/pipelines/p1?lead=l1",
       // O tipo que o aparelho pode calar (`push_subscriptions.tipos_calados`).

@@ -80,7 +80,7 @@ describe("Enviar contato: o formulário manual segue o idioma da tela (#4806)", 
       expect(DICIONARIO[chave]?.es, `a chave "${chave}" perdeu o espanhol`).toBeTruthy();
     }
 
-    expect(screen.getByText("O indica un contacto")).toBeTruthy();
+    expect(screen.getByText("O indique un contacto")).toBeTruthy();
     expect(screen.getByText("Nombre (opcional)")).toBeTruthy();
     // O título do diálogo também é "Enviar contato", já traduzido antes desta
     // issue: o botão é achado por papel, para não casar com o título.

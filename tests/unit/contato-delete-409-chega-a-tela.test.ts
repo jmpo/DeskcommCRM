@@ -92,7 +92,7 @@ describe("mensagemDeBloqueioPorVinculo", () => {
       "Este contato tem 1 negócio aberto no funil. Feche ou mova o negócio antes de excluir.",
     );
     expect(mensagemDeBloqueioPorVinculo({ por_tabela: { crm_leads: 2 } }, es)).toBe(
-      "Este contacto tiene 2 negocios abiertos en el embudo. Cierra o mueve los negocios antes de eliminarlo.",
+      "Este contacto tiene 2 negocios abiertos en el embudo. Cierre o mueva los negocios antes de eliminarlo.",
     );
     expect(
       mensagemDeBloqueioPorVinculo({ por_tabela: { calendar_appointments: 1, crm_leads: 1 } }, pt),

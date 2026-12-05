@@ -81,15 +81,15 @@ describe("(a) acesso: assunto e corpo no mesmo idioma", () => {
     const idioma = idiomaDe("es-MX");
     const html = montarTemplateDeAcesso("confirmation", MARCA, idioma);
 
-    expect(assuntoDoModelo("confirmation", MARCA, idioma)).toBe("Confirma tu correo · Acme");
+    expect(assuntoDoModelo("confirmation", MARCA, idioma)).toBe("Confirme su correo · Acme");
     expect(html).toContain('<html lang="es">');
-    expect(html).toContain("Confirma tu correo");
+    expect(html).toContain("Confirme su correo");
     expect(html).toContain(
-      "Tu cuenta en Acme está casi lista. Haz clic en el botón de abajo para confirmar tu correo y activar tu cuenta.",
+      "Su cuenta en Acme está casi lista. Haga clic en el botón de abajo para confirmar su correo y activar su cuenta.",
     );
     expect(html).toContain("Confirmar correo");
-    expect(html).toContain("Si no creaste esta cuenta, ignora este correo.");
-    expect(html).toContain("O copia y pega este enlace en el navegador:");
+    expect(html).toContain("Si no creó esta cuenta, ignore este correo.");
+    expect(html).toContain("O copie y pegue este enlace en el navegador:");
 
     // O defeito do #4302 era este: o assunto mudava e o corpo ficava em PT (ou
     // o contrário). Nenhuma frase portuguesa pode sobrar neste e-mail.
@@ -102,14 +102,14 @@ describe("(a) acesso: assunto e corpo no mesmo idioma", () => {
     const idioma = idiomaDe("es-AR");
     const html = montarTemplateDeAcesso("recovery", MARCA, idioma);
 
-    expect(assuntoDoModelo("recovery", MARCA, idioma)).toBe("Restablecer tu contraseña · Acme");
-    expect(html).toContain("Restablecer tu contraseña");
+    expect(assuntoDoModelo("recovery", MARCA, idioma)).toBe("Restablecer su contraseña · Acme");
+    expect(html).toContain("Restablecer su contraseña");
     expect(html).toContain(
-      "Recibimos una solicitud para restablecer la contraseña de tu cuenta en Acme. Haz clic en el botón de abajo para elegir una nueva.",
+      "Recibimos una solicitud para restablecer la contraseña de su cuenta en Acme. Haga clic en el botón de abajo para elegir una nueva.",
     );
     expect(html).toContain("Definir nueva contraseña");
     expect(html).toContain(
-      "Si no fuiste tú quien lo pidió, ignora este correo — tu contraseña sigue siendo la misma.",
+      "Si no fue usted quien lo pidió, ignore este correo — su contraseña sigue siendo la misma.",
     );
 
     expect(html).not.toContain("Redefinir sua senha");
@@ -138,18 +138,18 @@ describe("(a) convite de time: assunto e corpo no mesmo idioma", () => {
     const idioma = idiomaDe("es");
     const { subject, html, text } = buildInviteEmail({ ...CONVITE, idioma });
 
-    expect(subject).toBe("Ana te invitó a Equipe Sintética en Acme");
+    expect(subject).toBe("Ana le invitó a Equipe Sintética en Acme");
     expect(html).toContain('<html lang="es">');
-    expect(html).toContain("Te invitaron a Equipe Sintética");
+    expect(html).toContain("Le invitaron a Equipe Sintética");
     // O papel vem do rótulo traduzido, não do código (`agent`).
     expect(html).toContain("<strong>Asesor</strong>");
-    expect(html).toContain("Ana te invitó como");
+    expect(html).toContain("Ana le invitó como");
     expect(html).toContain("Aceptar invitación");
     expect(html).toContain("Este enlace caduca el");
-    expect(html).toContain("Si no esperabas esta invitación, puedes ignorarla.");
-    expect(html).toContain("O copia y pega este enlace en el navegador:");
+    expect(html).toContain("Si no esperaba esta invitación, puede ignorarla.");
+    expect(html).toContain("O copie y pegue este enlace en el navegador:");
 
-    expect(text.split("\n")[0]).toBe("Te invitaron a Equipe Sintética como Asesor en Acme.");
+    expect(text.split("\n")[0]).toBe("Le invitaron a Equipe Sintética como Asesor en Acme.");
     expect(text).toContain("Aceptar: https://crm.exemplo.test/team/accept-invite/tok");
     expect(text).toContain("Caduca el");
 
