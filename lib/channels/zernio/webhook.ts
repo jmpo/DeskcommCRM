@@ -279,7 +279,6 @@ export function parseZernioInbound(payload: unknown): ZernioInboundMessage | nul
     referral: obj(p.metadata)?.referral ?? m.referral ?? p.referral ?? null,
     ...pinoDoEvento(p, m, Boolean(deStatus)),
     ...(saida ? { sentVia: str(m.sentVia), broadcastId: str(m.broadcastId) } : {}),
-    ...pinoDoEvento(p, m, Boolean(deStatus)),
   };
 }
 

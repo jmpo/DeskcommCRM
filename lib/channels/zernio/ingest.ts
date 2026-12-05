@@ -852,7 +852,7 @@ async function insertMessage(
   const primeiro = msg.attachments[0];
   // O anúncio DESTA mensagem, quando ela nasceu de um clique. O contato guarda
   // só o primeiro (primeiro toque, em `efeitosDaEntrada`); sem este rastro, quem
-  // volta por OUTRO anúncio chega ao agente com o produto do anúncio antigo.
+  // volta por OUTRO anúncio aparece na conversa como se viesse do antigo.
   // Só na entrada: eco de saída não vem de clique de ninguém.
   const anuncio =
     msg.direction === "inbound" ? metadataDoAnuncio(extrairAtribuicaoMeta(msg.referral)) : {};

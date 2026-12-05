@@ -53,6 +53,9 @@ vi.mock("@/lib/channels/connect", async (original) => ({
 vi.mock("@/lib/channels/graph-parceiro/credentials", () => ({
   canalGraphParceiroLigado: () => true,
   GRAPH_PARTNER_LABEL: "Parceiro",
+  // Fork (#117): a rota do parceiro ativa o agente do onboarding, que traz os
+  // modelos do espelho Graph — e eles leem a base no carregamento do módulo.
+  graphPartnerGraphBase: () => "https://graph.facebook.com/v21.0",
 }));
 vi.mock("@/lib/channels/graph-parceiro/validate-credentials", () => ({
   validateGraphPartnerCredentials: h.validarEspelho,
