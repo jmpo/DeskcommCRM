@@ -3,6 +3,8 @@ import { assertApprovedReplyPg, type ApprovedReplyContext } from '@/lib/ai/repli
 import { assertMeetingDeliveryPg, type MeetingDeliveryContext } from '@/lib/agenda/meet-delivery';
 import type { JobClaim } from '../../queue/claim';
 import { assertAgendaEffectPg } from '@/lib/agenda/efeito';
+import { AgendaPuladoError } from '@/lib/agenda/escolha-no-envio';
+import { escolhaDoFluxoPg } from '@/lib/agenda/escolha-no-envio-leitura';
 import { AgendaDeferredError } from '@/lib/agenda/protecao-followup';
 import { StaleServiceBoundaryError } from '@/lib/atendimento/fronteira';
 import { requireCurrentAutonomousTurn, requireCurrentServiceBoundary } from '@/lib/atendimento/fronteira-server';
@@ -57,6 +59,17 @@ export interface SendMessageInput {
   jobId: string;
   /** Posição da mensagem no turno (1..n) — com jobId forma a identidade da intenção. */
   seq: number;
+  /**
+   * `seq` da PRIMEIRA mensagem física do ENVIO (#4370, migration 9407).
+   *
+   * Vai para `send_ledger.envio_seq` e é o que permite ao reprocesso ler só as
+   * bolhas deste envio. `seq` continua sendo a identidade da intenção
+   * (`unique (job_id, seq)`), intocada; `envioSeq` é a fronteira. `input` desce
+   * inteiro até `sendWithLedger` como `Intent`, então o campo atravessa sem
+   * tradução. Ausente = NULL (follow-up de mensagem única, envio fixo). A nota de
+   * voz do `send_message` leva o mesmo `envioSeq` das bolhas que ela substitui.
+   */
+  envioSeq?: number;
   conversationId: string;
   body: string;
   /**
@@ -100,21 +113,38 @@ export interface SendMessageInput {
   /**
    * Presente = o envio sai como MÍDIA e o `body` é a LEGENDA.
    *
-   * Duas procedências, um caminho só (o handler de envio): `storagePath` é a imagem
+   * Duas procedências, um caminho só (o handler de envio): `storagePath` é a imagem ou o áudio
    * que já mora na pasta da conversa (`whatsapp-media/...`, foto de produto — assinada
    * curta por quem conhece o provider), e `url` é a mídia de um passo automático
    * (#2734, ampliada pelo #2972 para áudio, vídeo e documento), que o operador
    * aponta direto e o handler confere antes de buscar.
    */
   media?:
-    | { storagePath: string; mime: string }
+    | {
+        storagePath: string;
+        mime: string;
+        /** Áudio × imagem do arquivo já no Storage (catálogo). Ausente = imagem. */
+        kind?: 'audio' | 'image';
+        /** Ausente = imagem (foto do produto). Ver `ChannelSendInput` no contrato do canal. */
+        type?: TipoDeMidiaComLegenda;
+        /** Nome do documento para o cliente; ausente = o basename do arquivo. */
+        filename?: string;
+      }
     | { url: string; mime: string; type: TipoDeMidiaComLegenda };
+  /**
+   * O material da empresa que ESTA mensagem carrega (#4129), quando houver.
+   *
+   * Vai para o `metadata` da linha: é por ele que a conversa sabe o que já
+   * recebeu (freio de 7 dias/3 em 24 h) e que a timeline mostra o documento da
+   * IA sem depender de cruzar o caminho do Storage.
+   */
+  materialId?: string;
 }
 
 /**
- * O corpo que o handler de mensagens recebe: texto, template ou imagem da
+ * O corpo que o handler de mensagens recebe: texto, template ou mídia da
  * conversa. Exportado para o teste — o tipo decide o caminho no handler, e um
- * `type` errado manda a foto como texto sem ninguém ver.
+ * `type` errado degrada áudio ou imagem sem ninguém ver.
  */
 export function corpoDoEnvio(
   input: SendMessageInput,
@@ -144,14 +174,23 @@ export function corpoDoEnvio(
               media_mime: input.media.mime,
             }
           : {
-              type: 'image' as const,
+              // Material da empresa (#4129) é documento; foto de produto não
+              // declara `type` e continua saindo como imagem. O `type` errado
+              // manda o PDF como foto — e o WhatsApp não entrega. `kind` é a
+              // marca do áudio/imagem do catálogo (apresentação); os dois
+              // convivem e `type` tem precedência por ser o mais específico.
+              type: input.media.type ?? input.media.kind ?? 'image',
               media_storage_path: input.media.storagePath,
               media_mime: input.media.mime,
+              ...(input.media.filename ? { media_filename: input.media.filename } : {}),
             }
         : { type: 'text' as const }),
     // Foto sem legenda vai sem `body`: o schema do envio pede corpo não vazio.
     ...(input.body !== '' || !input.media ? { body: input.body } : {}),
-    metadata: { idempotency_key: idempotencyKey },
+    metadata: {
+      idempotency_key: idempotencyKey,
+      ...(input.materialId ? { material_id: input.materialId } : {}),
+    },
   };
 }
 
@@ -188,6 +227,15 @@ export async function sendTurnMessage(
     locked_by: input.jobClaim?.worker_id ?? null,
     claim_acquired_at: input.jobClaim?.acquired_at,
   });
+  // #3813 — a escolha do FLUXO ("Quando o contato tiver horário marcado") vale
+  // também aqui: este é o único ponto de envio do worker `pg`, e sem a escolha
+  // no contexto a guarda abaixo leria o padrão (`adiar`) e desfaria o que o
+  // fluxo publicou — um fluxo em `enviar` seguiria sendo segurado, e um em
+  // `nao_enviar` seguiria adiando em vez de registrar o pulo.
+  const enrollmentDoJob =
+    typeof sourceJobs[0]?.payload.followup_enrollment_id === 'string'
+      ? sourceJobs[0].payload.followup_enrollment_id
+      : undefined;
   const proactiveContext =
     sourceJobs[0]?.kind === 'followup_turn' && input.leadId
       ? {
@@ -195,14 +243,14 @@ export async function sendTurnMessage(
           contactId: input.leadId,
           jobId: input.jobId,
           jobClaim: input.jobClaim,
-          enrollmentId:
-            typeof sourceJobs[0].payload.followup_enrollment_id === 'string'
-              ? sourceJobs[0].payload.followup_enrollment_id
-              : undefined,
+          enrollmentId: enrollmentDoJob,
           nodeId:
             typeof sourceJobs[0].payload.node_id === 'string'
               ? sourceJobs[0].payload.node_id
               : undefined,
+          ...(enrollmentDoJob
+            ? { escolhaNoEnvio: await escolhaDoFluxoPg(db, input.tenantId, enrollmentDoJob) }
+            : {}),
         }
       : undefined;
   if (proactiveContext) await assertAgendaEffectPg(db, proactiveContext);
@@ -268,9 +316,11 @@ export async function sendTurnMessage(
       // A linha já tinha desfecho TERMINAL antes de chegarmos aqui — não há
       // síntese a fazer nem envio a tentar; o resultado É esse desfecho.
       if (err instanceof VozLedgerTerminalError) {
-        return err.kind === 'already_sent'
-          ? { kind: 'already_sent', idempotencyKey: err.key, crmMessageId: err.crmMessageId }
-          : { kind: 'blocked', idempotencyKey: err.key };
+        if (err.kind === 'already_sent')
+          return { kind: 'already_sent', idempotencyKey: err.key, crmMessageId: err.crmMessageId };
+        if (err.kind === 'failed_permanent')
+          return { kind: 'failed', idempotencyKey: err.key, crmMessageId: err.crmMessageId, permanente: true };
+        return { kind: 'blocked', idempotencyKey: err.key };
       }
       // ⚠️ ACHADO NA REVISÃO, ANTES DA FASE 7: isto já foi `throw err` — e
       // derrubava o TURNO INTEIRO (o cliente não recebia resposta nenhuma)
@@ -312,7 +362,16 @@ export async function sendTurnMessage(
         corpoDoEnvio(input, idempotencyKey, vozResolvida),
       );
     } catch (err) {
-      if (err instanceof AgendaDeferredError || err instanceof StaleServiceBoundaryError) throw err;
+      // #3813 — o PULO por compromisso não é falha de transporte: quem chama
+      // registra `skipped` com o motivo. Convertê-lo em `CrmTransportError`
+      // ("handler indisponível") mentiria sobre a causa e mandaria o turno
+      // re-tentar um envio que o fluxo decidiu não fazer.
+      if (
+        err instanceof AgendaPuladoError ||
+        err instanceof AgendaDeferredError ||
+        err instanceof StaleServiceBoundaryError
+      )
+        throw err;
       if (err instanceof ApiError && err.status === 403) {
         throw err;
       }

@@ -53,6 +53,7 @@ import type { Idioma } from "@/lib/i18n/idiomas";
 import { logger } from "@/lib/logger";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { acaoApagarSchema, acaoEditarSchema, executarGestao } from "@/lib/channels/gestao-de-modelos";
+import { limparModelosDeOutraConta } from "@/lib/channels/modelos-de-outra-conta";
 
 export const dynamic = "force-dynamic";
 
@@ -263,8 +264,8 @@ export async function POST(req: NextRequest): Promise<Response> {
     // ─── SINCRONIZAR É ESPELHAR, NÃO SÓ ACRESCENTAR ──────────────────────────
     //
     // O laço abaixo faz `upsert` do que o provedor devolveu. Sozinho, ele nunca
-    // TIRA nada — e foi assim que uma instalação real ficou com 9 modelos de uma
-    // conta anterior listados sob o número novo (23/09): a linha da conexão foi
+    // TIRA nada — e foi assim que uma instalação real ficou com os modelos de
+    // uma conta anterior listados sob o número novo: a linha da conexão foi
     // reapontada para outra conta, e os modelos velhos seguiram ali, com o
     // `waba_id` antigo, porque nada os apagava.
     //
@@ -273,20 +274,20 @@ export async function POST(req: NextRequest): Promise<Response> {
     // que não é desta conta sai — e só isso. Modelo desta conta que o provedor
     // não devolveu FICA: a lista pode vir curta por erro transitório, e apagar
     // por ausência trocaria um defeito visível por perda silenciosa.
-    // Limpeza é acessória: se ela falhar — erro devolvido OU lançado —, a
-    // sincronização segue. Trocar modelo sobrando por 502 seria pior.
-    try {
-      const { error: erroDoEspelho } = await admin
-        .from("meta_templates")
-        .delete()
-        .eq("organization_id", r.ctx.orgId)
-        .eq("channel_session_id", r.ctx.sessionId)
-        .neq("waba_id", r.ctx.sessionRef);
-      if (erroDoEspelho) throw new Error(erroDoEspelho.message);
-    } catch (err) {
-      logger.warn("[partner/templates] modelos de outra conta não foram limpos", {
-        session_id: r.ctx.sessionId,
-        detail: err instanceof Error ? err.message : String(err),
+    const apagados = await limparModelosDeOutraConta(admin, {
+      organizationId: r.ctx.orgId,
+      sessionId: r.ctx.sessionId,
+      accountId: r.ctx.sessionRef,
+    });
+    if (apagados > 0) {
+      await audit({
+        action: "template.deleted",
+        actorUserId: r.ctx.userId,
+        organizationId: r.ctx.orgId,
+        resourceType: "channel_session",
+        resourceId: r.ctx.sessionId,
+        requestId,
+        metadata: { motivo: "conta_trocada", apagados },
       });
     }
 

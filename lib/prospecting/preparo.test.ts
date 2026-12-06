@@ -269,6 +269,13 @@ describe("B) quem recebe prévia", () => {
     expect(sql).toContain("order by created_at desc");
   });
 
+  it("campanha ARQUIVADA (#4359) fica fora do preparo automático: nada invisível gasta auditoria nem prévia", async () => {
+    const { pool, sqls } = montar({ candidatos: { [C1]: [] } });
+    await rodar(pool);
+    const sql = sqls.find((s) => s.sql.includes("from prospecting_campaigns") && !s.sql.includes("join ai_agents"))!.sql;
+    expect(sql).toContain("arquivada_em");
+  });
+
   it("a seleção de candidatos filtra no SQL o que o TS também recusa (não trava a fila)", async () => {
     const { pool, sqls } = montar({ candidatos: { [C1]: [] } });
     await rodar(pool);
@@ -556,20 +563,42 @@ describe("F) auditoria prospecting.previews_generated", () => {
 });
 
 describe("Passo 0 — o WhatsApp vem antes do site e da prévia (whatsapp.ts)", () => {
-  const rodarCom = (pool: unknown, consultaWhatsapp: unknown) =>
+  const rodarCom = (pool: unknown, consultaWhatsapp: unknown, ligado = true) =>
     prepararCandidatos(pool as never, {} as never, ORG, "req-1", Date.now() + 60_000, {
+      conferirWhatsapp: async () => ligado,
       consultaWhatsapp: consultaWhatsapp as never,
       dormir: async () => {},
     });
 
+  it("a pergunta do módulo leva a ORGANIZAÇÃO (#4871): a linha da empresa vale para o trabalho de fundo", async () => {
+    const { pool } = montar({ candidatos: { [C1]: [cand("w1", { phone: "+551****0001" })] } });
+    const conferirWhatsapp = vi.fn(async (_admin: unknown, _org: string) => false);
+    await prepararCandidatos(pool as never, {} as never, ORG, "req-1", Date.now() + 60_000, {
+      conferirWhatsapp,
+      consultaWhatsapp: (async () => async () => true) as never,
+      dormir: async () => {},
+    });
+    expect(conferirWhatsapp).toHaveBeenCalledWith({}, ORG);
+  });
+
+  it("módulo conferir_whatsapp desligado (o padrão): nenhuma consulta sai, e o preparo segue igual", async () => {
+    const { pool, sqls } = montar({ candidatos: { [C1]: [cand("w1", { phone: "+5511987650001" })] } });
+    const consulta = vi.fn(async () => async () => true);
+    const r = await rodarCom(pool, consulta, false);
+    expect(consulta).not.toHaveBeenCalled();
+    expect(r.whatsapp).toBe(0);
+    expect(sqls.some((s) => s.sql.includes("'whatsapp'"))).toBe(false);
+    expect(r.previas).toBe(1);
+  });
+
   it("confere pela conexão DA CAMPANHA, grava o veredito e só depois verifica sites", async () => {
     const { pool, sqls } = montar({
-      candidatos: { [C1]: [cand("w1", { phone: "+595981000001" }), cand("w2", { phone: "+59521000002" })] },
+      candidatos: { [C1]: [cand("w1", { phone: "+5511987650001" }), cand("w2", { phone: "+551130000002" })] },
     });
     const ordem: string[] = [];
     const consulta = vi.fn(async (_db: unknown, _org: string, canal: string | null) => {
       ordem.push(`consulta:${canal}`);
-      return async (tel: string) => tel.startsWith("+5959");
+      return async (tel: string) => tel.startsWith("+55119");
     });
     mocks.enriquecer.mockImplementation(async () => {
       ordem.push("sites");
@@ -587,7 +616,7 @@ describe("Passo 0 — o WhatsApp vem antes do site e da prévia (whatsapp.ts)", 
   });
 
   it("sem conexão capaz de conferir (consulta nula), nada é conferido e o preparo segue igual", async () => {
-    const { pool, sqls } = montar({ candidatos: { [C1]: [cand("w1", { phone: "+595981000001" })] } });
+    const { pool, sqls } = montar({ candidatos: { [C1]: [cand("w1", { phone: "+5511987650001" })] } });
     const r = await rodarCom(pool, async () => null);
     expect(r.whatsapp).toBe(0);
     expect(sqls.some((s) => s.sql.includes("'whatsapp'"))).toBe(false);

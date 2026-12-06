@@ -14,11 +14,12 @@ import {
 } from "@/lib/waha/ingest";
 
 /**
- * O PINO PELO NÚMERO PAREADO (02/11/2026).
+ * O PINO PELO NÚMERO PAREADO.
  *
  * O dono mandou a localização pelo celular numa conversa do número pareado e
- * ela não apareceu no CRM. Medido: em 30 dias, ZERO mensagens de localização
- * gravadas por esse transporte (22 pelo número oficial). O WAHA entrega o pino
+ * ela não apareceu no CRM. Medido numa instalação real em 02/11/2026: em 30
+ * dias, ZERO mensagens de localização gravadas por esse transporte, contra 22
+ * pelo número oficial no mesmo período. O WAHA entrega o pino
  * com `body` vazio e as coordenadas em `location` (`WALocation`) — e a guarda
  * "sem corpo nem mídia" o descartava nas duas direções, sem log.
  *
@@ -175,8 +176,8 @@ function envelope(payload: WahaPayload): WahaEnvelope {
   return { event: "message.any", session: "default", payload };
 }
 
-const CHAT = "595981000111@c.us";
-const PINO = { latitude: -25.33, longitude: -57.52, live: false, name: "Ferretería", address: "Fernando de la Mora" };
+const CHAT = "5511900000111@c.us";
+const PINO = { latitude: -23.55, longitude: -46.63, live: false, name: "Padaria Central", address: "Rua das Flores, 100" };
 
 describe("o pino entra nas duas direções", () => {
   it("o cliente mandou a localização: entra como location, com link e metadata.location", async () => {
@@ -190,12 +191,12 @@ describe("o pino entra nas duas direções", () => {
     const linha = messages.find((m) => m.direction === "inbound");
     expect(linha, "o pino do cliente foi descartado").toBeDefined();
     expect(linha!.type).toBe("location");
-    expect(linha!.body).toBe("📍 Ferretería — Fernando de la Mora — https://maps.google.com/?q=-25.33,-57.52");
+    expect(linha!.body).toBe("📍 Padaria Central — Rua das Flores, 100 — https://maps.google.com/?q=-23.55,-46.63");
     expect(linha!.metadata?.location).toEqual({
-      latitude: -25.33,
-      longitude: -57.52,
-      nome: "Ferretería",
-      endereco: "Fernando de la Mora",
+      latitude: -23.55,
+      longitude: -46.63,
+      nome: "Padaria Central",
+      endereco: "Rua das Flores, 100",
     });
   });
 
@@ -204,15 +205,15 @@ describe("o pino entra nas duas direções", () => {
     await dispatchWahaEvent(
       admin as never,
       SESSION as never,
-      envelope({ id: `true_${CHAT}_3EB0PINO0000000000000002`, from: CHAT, to: CHAT, fromMe: true, body: "", location: { latitude: -25.3, longitude: -57.5 }, timestamp: 1_760_000_100 }),
+      envelope({ id: `true_${CHAT}_3EB0PINO0000000000000002`, from: CHAT, to: CHAT, fromMe: true, body: "", location: { latitude: -23.5, longitude: -46.6 }, timestamp: 1_760_000_100 }),
       "req-1",
     );
     const linha = messages.find((m) => m.direction === "outbound");
     expect(linha, "o pino do celular foi descartado").toBeDefined();
     expect(linha!.type).toBe("location");
     expect(linha!.sent_via).toBe("external_device");
-    expect(linha!.body).toBe("📍 https://maps.google.com/?q=-25.3,-57.5");
-    expect(linha!.metadata?.location).toEqual({ latitude: -25.3, longitude: -57.5 });
+    expect(linha!.body).toBe("📍 https://maps.google.com/?q=-23.5,-46.6");
+    expect(linha!.metadata?.location).toEqual({ latitude: -23.5, longitude: -46.6 });
   });
 });
 
@@ -221,9 +222,9 @@ describe("a leitura do pino", () => {
     const p: WahaPayload = {
       id: "x",
       body: "",
-      _data: { message: { locationMessage: { degreesLatitude: -25.3, degreesLongitude: -57.5, name: "Casa" } } },
+      _data: { message: { locationMessage: { degreesLatitude: -23.5, degreesLongitude: -46.6, name: "Casa" } } },
     };
-    expect(localizacaoDoPayload(p)).toEqual({ latitude: -25.3, longitude: -57.5, nome: "Casa" });
+    expect(localizacaoDoPayload(p)).toEqual({ latitude: -23.5, longitude: -46.6, nome: "Casa" });
     expect(resolveMessageType(p)).toBe("location");
   });
 

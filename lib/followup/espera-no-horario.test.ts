@@ -1,16 +1,16 @@
 /**
  * A espera que só termina em horário comercial (`wait.ate_o_horario`).
  *
- * Medido numa instalação real (Chatea, 26/10/2026): o fluxo "boas-vindas → 24 h
+ * Medido numa instalação real: o fluxo "boas-vindas → 24 h
  * → lembrete → 48 h → último toque" mandaria o lembrete à MESMA hora do
  * formulário — quem se cadastrou às 2h recebe às 2h. A janela do canal não serve
  * (seguraria também a boas-vindas, que tem de sair na hora) e a faixa do agente
  * vale para a inscrição inteira. A régua certa mora na espera.
  *
  * Os instantes usam America/Sao_Paulo (UTC-3 fixo, sem horário de verão desde
- * 2019) para as contas exatas; o caso de Assunção confere a hora LOCAL do
- * resultado pelo próprio `Intl`, sem depender do offset que o tzdata do runtime
- * conhece para o Paraguai.
+ * 2019) para as contas exatas; o caso de Manaus confere a hora LOCAL do
+ * resultado pelo próprio `Intl`, num fuso que não é o de São Paulo — o fuso que
+ * conta é o que chega, nunca um fixo do código.
  */
 import { describe, expect, it } from "vitest";
 
@@ -26,7 +26,8 @@ import { processNode, type EnrollmentRow, type LeadFacts } from "./node-handlers
 import { validateFlowForPublish } from "./validate-publish";
 
 const SP = "America/Sao_Paulo";
-const COMERCIAL: HorarioDaEspera = { start: "08:00", end: "20:00", weekdays: [1, 2, 3, 4, 5, 6] };
+/** Segunda a sexta, 9h às 18h — dado sintético. */
+const COMERCIAL: HorarioDaEspera = { start: "09:00", end: "18:00", weekdays: [1, 2, 3, 4, 5] };
 const H = 3_600_000;
 
 /** Hora local `HH:MM` e dia da semana (Mon…Sun) de um instante num fuso. */
@@ -48,29 +49,29 @@ describe("primeiroInstanteNoHorario — a conta do calendário", () => {
     expect(primeiroInstanteNoHorario(terca15h, janela)).toEqual(terca15h);
   });
 
-  it("de noite, vai para as 8h do dia seguinte", () => {
+  it("de noite, vai para as 9h do dia seguinte", () => {
     const terca2230 = new Date("2026-10-28T01:30:00.000Z"); // ter 22:30 em SP
-    expect(primeiroInstanteNoHorario(terca2230, janela).toISOString()).toBe("2026-10-28T11:00:00.000Z"); // qua 08:00
+    expect(primeiroInstanteNoHorario(terca2230, janela).toISOString()).toBe("2026-10-28T12:00:00.000Z"); // qua 09:00
   });
 
-  it("de madrugada, vai para as 8h do mesmo dia", () => {
+  it("de madrugada, vai para as 9h do mesmo dia", () => {
     const quarta0615 = new Date("2026-10-28T09:15:00.000Z"); // qua 06:15 em SP
-    expect(primeiroInstanteNoHorario(quarta0615, janela).toISOString()).toBe("2026-10-28T11:00:00.000Z");
+    expect(primeiroInstanteNoHorario(quarta0615, janela).toISOString()).toBe("2026-10-28T12:00:00.000Z");
   });
 
-  it("sábado à noite pula o domingo fechado e vai para segunda 8h", () => {
-    const sabado21h = new Date("2026-11-01T00:00:00.000Z"); // sáb 21:00 em SP
-    expect(primeiroInstanteNoHorario(sabado21h, janela).toISOString()).toBe("2026-11-02T11:00:00.000Z");
+  it("sexta à noite pula o fim de semana fechado e vai para segunda 9h", () => {
+    const sexta21h = new Date("2026-10-31T00:00:00.000Z"); // sex 21:00 em SP
+    expect(primeiroInstanteNoHorario(sexta21h, janela).toISOString()).toBe("2026-11-02T12:00:00.000Z");
   });
 
-  it("domingo, dia fechado, vai para segunda 8h", () => {
+  it("domingo, dia fechado, vai para segunda 9h", () => {
     const domingo10h = new Date("2026-11-01T13:00:00.000Z");
-    expect(primeiroInstanteNoHorario(domingo10h, janela).toISOString()).toBe("2026-11-02T11:00:00.000Z");
+    expect(primeiroInstanteNoHorario(domingo10h, janela).toISOString()).toBe("2026-11-02T12:00:00.000Z");
   });
 
-  it("o fim é exclusivo: 20:00 em ponto já está fechado", () => {
-    const quarta20h = new Date("2026-10-28T23:00:00.000Z");
-    expect(primeiroInstanteNoHorario(quarta20h, janela).toISOString()).toBe("2026-10-29T11:00:00.000Z");
+  it("o fim é exclusivo: 18:00 em ponto já está fechado", () => {
+    const quarta18h = new Date("2026-10-28T21:00:00.000Z");
+    expect(primeiroInstanteNoHorario(quarta18h, janela).toISOString()).toBe("2026-10-29T12:00:00.000Z");
   });
 
   it("sem horário, devolve o mesmo instante (a espera de sempre)", () => {
@@ -79,30 +80,30 @@ describe("primeiroInstanteNoHorario — a conta do calendário", () => {
   });
 
   it("horário que não dá para obedecer falha ABERTO: nenhuma janela, o instante não muda", () => {
-    const torto = { start: "20:00", end: "08:00", weekdays: [1] };
-    const semDia = { start: "08:00", end: "20:00", weekdays: [] };
+    const torto = { start: "18:00", end: "09:00", weekdays: [1] };
+    const semDia = { start: "09:00", end: "18:00", weekdays: [] };
     expect(janelaDaEspera(torto, SP)).toBeNull();
     expect(janelaDaEspera(semDia, SP)).toBeNull();
     expect(horarioDaEsperaValido(torto)).toBe(false);
     expect(horarioDaEsperaValido(semDia)).toBe(false);
-    expect(horarioDaEsperaValido({ start: "8h", end: "20:00", weekdays: [1] })).toBe(false);
+    expect(horarioDaEsperaValido({ start: "9h", end: "18:00", weekdays: [1] })).toBe(false);
     expect(horarioDaEsperaValido(COMERCIAL)).toBe(true);
   });
 
   it("fuso inútil cai no padrão do produto, como o resto do follow-up", () => {
-    const sabado21h = new Date("2026-11-01T00:00:00.000Z");
-    expect(primeiroInstanteNoHorario(sabado21h, janelaDaEspera(COMERCIAL, "Marte/Olimpo"))).toEqual(
-      primeiroInstanteNoHorario(sabado21h, janelaDaEspera(COMERCIAL, SP)),
+    const sexta21h = new Date("2026-10-31T00:00:00.000Z");
+    expect(primeiroInstanteNoHorario(sexta21h, janelaDaEspera(COMERCIAL, "Marte/Olimpo"))).toEqual(
+      primeiroInstanteNoHorario(sexta21h, janelaDaEspera(COMERCIAL, SP)),
     );
   });
 
-  it("Assunção: formulário no sábado às 2h + 24 h cai no domingo e vai para segunda 08:00 local", () => {
-    const fuso = "America/Asuncion";
-    // Sábado 31/10 às 02:00 em Assunção, qualquer que seja o offset do tzdata.
-    const sabado2h = new Date("2026-10-31T05:00:00.000Z");
+  it("Manaus: formulário no sábado às 2h + 24 h cai no domingo e vai para segunda 09:00 local", () => {
+    const fuso = "America/Manaus";
+    // Sábado 31/10 às 02:00 em Manaus — a guarda abaixo confere pelo `Intl`.
+    const sabado2h = new Date("2026-10-31T06:00:00.000Z");
     expect(local(sabado2h, fuso)).toMatch(/^Sat,? 02:00$/);
     const fim = primeiroInstanteNoHorario(new Date(sabado2h.getTime() + 24 * H), janelaDaEspera(COMERCIAL, fuso));
-    expect(local(fim, fuso)).toMatch(/^Mon,? 08:00$/);
+    expect(local(fim, fuso)).toMatch(/^Mon,? 09:00$/);
   });
 });
 
@@ -124,12 +125,12 @@ const ARESTAS: FlowEdge[] = [{ id: "e", source: "espera", target: "envio", prior
 describe("processNode — espera com horário", () => {
   const sabado2h = new Date("2026-10-31T05:00:00.000Z"); // sáb 02:00 em SP
 
-  it("na ENTRADA, o fim que cai no domingo já é gravado para segunda 08:00", () => {
+  it("na ENTRADA, o fim que cai no domingo já é gravado para segunda 09:00", () => {
     const r = processNode({
       node: espera({ mode: "fixed", duration_ms: 24 * H, ate_o_horario: COMERCIAL }),
       edges: ARESTAS, enrollment: inscricao(), lead: lead(), clock: () => sabado2h, waitElapsed: false,
     });
-    expect(r).toEqual({ kind: "wait", next_eval_at: new Date("2026-11-02T11:00:00.000Z") });
+    expect(r).toEqual({ kind: "wait", next_eval_at: new Date("2026-11-02T12:00:00.000Z") });
   });
 
   it("controle: sem horário, a espera é a duração crua (domingo 02:00)", () => {
@@ -155,16 +156,16 @@ describe("processNode — espera com horário", () => {
       node: espera({ mode: "fixed", duration_ms: 24 * H, ate_o_horario: COMERCIAL }),
       edges: ARESTAS, enrollment: inscricao(), lead: lead(), clock: () => domingo10h, waitElapsed: true,
     });
-    expect(r).toEqual({ kind: "wait", next_eval_at: new Date("2026-11-02T11:00:00.000Z") });
+    expect(r).toEqual({ kind: "wait", next_eval_at: new Date("2026-11-02T12:00:00.000Z") });
   });
 
   it("na saída dentro do horário, avança", () => {
-    const segunda8h = new Date("2026-11-02T11:00:30.000Z");
+    const segunda9h = new Date("2026-11-02T12:00:30.000Z");
     const r = processNode({
       node: espera({ mode: "fixed", duration_ms: 24 * H, ate_o_horario: COMERCIAL }),
-      edges: ARESTAS, enrollment: inscricao(), lead: lead(), clock: () => segunda8h, waitElapsed: true,
+      edges: ARESTAS, enrollment: inscricao(), lead: lead(), clock: () => segunda9h, waitElapsed: true,
     });
-    expect(r).toEqual({ kind: "advance", next_node_id: "envio", next_eval_at: segunda8h });
+    expect(r).toEqual({ kind: "advance", next_node_id: "envio", next_eval_at: segunda9h });
   });
 
   it("a resposta do cliente corta a espera mesmo de noite: o horário segura o toque proativo, não a resposta", () => {
@@ -181,7 +182,7 @@ describe("processNode — espera com horário", () => {
       node: espera({ mode: "fixed", duration_ms: 24 * H, immune_to_reply: true, ate_o_horario: COMERCIAL }),
       edges: ARESTAS, enrollment: inscricao(), lead: lead(), clock: () => sabado2h, waitElapsed: false,
     });
-    expect(r).toEqual({ kind: "wait", next_eval_at: new Date("2026-11-02T11:00:00.000Z"), wake_status: "dormente" });
+    expect(r).toEqual({ kind: "wait", next_eval_at: new Date("2026-11-02T12:00:00.000Z"), wake_status: "dormente" });
   });
 });
 
@@ -223,12 +224,12 @@ describe("motor — o fuso da organização chega à espera com horário", () =>
     return { db, patches, fusosPedidos };
   }
 
-  it("com horário, o motor lê o fuso da organização e grava a abertura de segunda 08:00", async () => {
+  it("com horário, o motor lê o fuso da organização e grava a abertura de segunda 09:00", async () => {
     const { db, patches, fusosPedidos } = montar(true);
     const deps: TickDeps = { db, clock: () => sabado2h, enqueueJob: async () => {} };
     await avancarEnrollmentAtivo(deps, inscricao());
     expect(fusosPedidos).toEqual(["org-1"]);
-    expect(patches.at(-1)?.next_eval_at).toBe("2026-11-02T11:00:00.000Z");
+    expect(patches.at(-1)?.next_eval_at).toBe("2026-11-02T12:00:00.000Z");
   });
 
   it("controle: sem horário (e sem regra de data), o fuso nem é lido", async () => {
@@ -249,7 +250,7 @@ describe("esquema — o rascunho aceita, a publicação exige", () => {
   });
 
   it("o rascunho aceita o horário torto (o painel grava a cada clique)", () => {
-    expect(waitConfigSchema.safeParse({ mode: "fixed", duration_ms: H, ate_o_horario: { start: "18:00", end: "08:00", weekdays: [] } }).success).toBe(true);
+    expect(waitConfigSchema.safeParse({ mode: "fixed", duration_ms: H, ate_o_horario: { start: "18:00", end: "09:00", weekdays: [] } }).success).toBe(true);
   });
 
   const grafo = (horario: HorarioDaEspera) =>
@@ -276,7 +277,7 @@ describe("esquema — o rascunho aceita, a publicação exige", () => {
   });
 
   it("início depois do fim e semana vazia não publicam, ancorados no nó", () => {
-    expect(codigos(grafo({ start: "20:00", end: "08:00", weekdays: [1] }))).toEqual(["espera:horario_da_espera_invalido"]);
-    expect(codigos(grafo({ start: "08:00", end: "20:00", weekdays: [] }))).toEqual(["espera:horario_da_espera_invalido"]);
+    expect(codigos(grafo({ start: "18:00", end: "09:00", weekdays: [1] }))).toEqual(["espera:horario_da_espera_invalido"]);
+    expect(codigos(grafo({ start: "09:00", end: "18:00", weekdays: [] }))).toEqual(["espera:horario_da_espera_invalido"]);
   });
 });

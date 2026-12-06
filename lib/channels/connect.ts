@@ -19,7 +19,13 @@ import { metadataInicialDoCanal } from "@/lib/ai/elegibilidade/pre-go-live";
 import { ARCHIVED_AT, queryTolerantToMissingArchived } from "./archived";
 import { decryptWebhookSecret } from "@/lib/webhooks/secrets";
 import { CHANNEL_PROVIDER_ZERNIO } from "./capabilities";
-import { apagarWebhook, desconectarConta, garantirWebhook } from "./zernio/conexao-pela-instalacao";
+import { limparModelosDeOutraConta } from "./modelos-de-outra-conta";
+import {
+  apagarWebhook,
+  contaEstaNoPerfil,
+  desconectarConta,
+  garantirWebhook,
+} from "./zernio/conexao-pela-instalacao";
 import { chaveDaInstalacao, zernioBaseUrl } from "./zernio/credentials";
 import {
   CAMINHO_DA_ENTRADA_DA_INSTALACAO,
@@ -259,7 +265,7 @@ export async function findPartnerSession(
  * "conectado" ficaria invisível para o webhook, o envio e os seletores — todos
  * filtrados por ela.
  *
- * A credencial é UMA das duas (CHECK da migration 0781): a chave própria
+ * A credencial é UMA das duas (CHECK da migration 9093): a chave própria
  * cifrada, ou o ponteiro para a chave da instalação. Gravar uma apaga a outra,
  * e o webhook registrado pela instalação só fica quando quem grava o informa.
  */
@@ -293,46 +299,30 @@ export async function savePartnerSession(
     archived_at: null,
   };
 
-  // ─── A CONEXÃO TROCOU DE CONTA? OS MODELOS DA ANTERIOR NÃO FICAM ──────────
-  //
-  // Medido numa instalação real (23/09): o dono reconectou a MESMA linha de
-  // conexão apontando para outra conta do provedor, e a aba "Modelos do
-  // parceiro" seguiu listando os 9 modelos aprovados da conta ANTERIOR — com o
-  // `waba_id` velho e tudo. A tela lista por `channel_session_id`, que não
-  // mudou; quem mudou foi a conta, e ninguém contou aos modelos.
-  //
-  // O estrago não é cosmético: modelo aprovado pertence a uma conta de
-  // WhatsApp Business ESPECÍFICA. Mandar um da conta antiga pelo número novo é
-  // uma recusa garantida da plataforma — e o operador vê "modelo aprovado" na
-  // tela enquanto o envio falha, que é a pior forma de descobrir.
-  //
-  // A limpeza vai ANTES da escrita, e é restrita ao que não pertence à conta
-  // nova: `neq('waba_id', accountId)`. Reconectar a MESMA conta (trocar só a
-  // chave, o caso comum) não apaga nada.
-  if (input.existingId) {
-    const { error: erroDaLimpeza } = await admin
-      .from("meta_templates")
-      .delete()
-      .eq("organization_id", input.organizationId)
-      .eq("channel_session_id", input.existingId)
-      .neq("waba_id", input.accountId);
-    // Falha aqui NÃO impede a conexão: um modelo velho a mais é ruim, uma
-    // conexão que não fecha é pior. Fica no log para quem for investigar.
-    if (erroDaLimpeza) {
-      logger.warn("[channels.connect] modelos da conta anterior não foram limpos", {
-        session_id: input.existingId,
-        detail: erroDaLimpeza.message,
-      });
-    }
-  }
-
   if (input.existingId) {
     const { error } = await admin
       .from("channel_sessions")
       .update(linha)
       .eq("id", input.existingId)
       .eq("organization_id", input.organizationId);
-    return { error: error?.message ?? null, id: error ? null : input.existingId };
+    if (error) return { error: error.message, id: null };
+
+    // ─── A CONEXÃO TROCOU DE CONTA? OS MODELOS DA ANTERIOR NÃO FICAM ────────
+    //
+    // Medido numa instalação real: o dono reconectou a MESMA linha de conexão
+    // apontando para outra conta do provedor (outro número), e a aba "Modelos do
+    // parceiro" seguiu listando os modelos aprovados da conta ANTERIOR.
+    //
+    // A limpeza vem DEPOIS da gravação, e só com a gravação aceita: uma troca
+    // recusada (conta já ligada a outra conexão, limite do plano) deixa a
+    // conexão onde estava, e aqueles modelos seguem sendo dela. Apagá-los antes
+    // perderia também o modelo escolhido no aviso e no lembrete, que a FK zera.
+    await limparModelosDeOutraConta(admin, {
+      organizationId: input.organizationId,
+      sessionId: input.existingId,
+      accountId: input.accountId,
+    });
+    return { error: null, id: input.existingId };
   }
   const { data, error } = await admin
     .from("channel_sessions")
@@ -412,8 +402,9 @@ export async function registrarWebhookDoNumero(
  * provedor recusou. Nunca lança: a conexão já está gravada, e o webhook se
  * corrige na próxima conexão ou remoção (o filtro sai sempre da base).
  *
- * Uma sessão do primeiro desenho, com assinatura PRÓPRIA (`legado`), perde a
- * dela: as duas entregariam o mesmo evento.
+ * Uma sessão que guarda OUTRA assinatura (`legado` — a de um webhook da
+ * instalação que foi recriado no provedor, por exemplo) perde a dela: as duas
+ * entregariam o mesmo evento.
  */
 export async function registrarNoWebhookDaInstalacao(
   admin: SupabaseClient,
@@ -464,8 +455,10 @@ export async function registrarNoWebhookDaInstalacao(
  *   - por um clique: tira o perfil do webhook ÚNICO da instalação (que segue
  *     entregando as outras conexões — nunca é apagado aqui) e desconecta o
  *     número da conta da instalação, senão ele continuaria na fatura do
- *     provedor depois de sair do CRM. A assinatura própria do primeiro desenho,
- *     se a sessão tiver uma, é apagada.
+ *     provedor depois de sair do CRM. Uma assinatura que não é a compartilhada,
+ *     se a sessão guardar uma, é apagada. Antes, o provedor confirma que a
+ *     conta está no perfil desta organização: a chave da instalação alcança
+ *     todos os números, e a linha sozinha não prova de quem a conta é.
  *
  * Roda ANTES do patch de exclusão (que gira o token). Erro do provedor LANÇA;
  * quem chama decide seguir em best-effort.
@@ -477,7 +470,9 @@ export async function desfazerNoProvedor(
 ): Promise<"desfeito" | "nada_a_desfazer" | "sem_credencial"> {
   const { data, error } = await admin
     .from("channel_sessions")
-    .select("zernio_account_id, zernio_token_encrypted, zernio_credencial_da_instalacao, zernio_webhook_id")
+    .select(
+      "zernio_account_id, zernio_token_encrypted, zernio_credencial_da_instalacao, zernio_webhook_id, zernio_profile_id",
+    )
     .eq("organization_id", organizationId)
     .eq("id", sessionId)
     .maybeSingle();
@@ -487,6 +482,7 @@ export async function desfazerNoProvedor(
     zernio_token_encrypted: string | null;
     zernio_credencial_da_instalacao: boolean | null;
     zernio_webhook_id: string | null;
+    zernio_profile_id: string | null;
   } | null;
   if (!linha) return "nada_a_desfazer";
   const pelaInstalacao = linha.zernio_credencial_da_instalacao === true;
@@ -501,11 +497,20 @@ export async function desfazerNoProvedor(
     if (linha.zernio_webhook_id) await apagarWebhook(chave, linha.zernio_webhook_id);
     return "desfeito";
   }
-  const compartilhado = await idDoWebhookDaInstalacao();
-  if (linha.zernio_webhook_id && linha.zernio_webhook_id !== compartilhado) {
-    await apagarWebhook(chave, linha.zernio_webhook_id);
+  const conta = linha.zernio_account_id;
+  const perfil = linha.zernio_profile_id;
+  if (conta && perfil && (await contaEstaNoPerfil(chave, perfil, conta))) {
+    const compartilhado = await idDoWebhookDaInstalacao();
+    if (linha.zernio_webhook_id && linha.zernio_webhook_id !== compartilhado) {
+      await apagarWebhook(chave, linha.zernio_webhook_id);
+    }
+    await desconectarConta(chave, conta);
+  } else if (conta) {
+    logger.warn("[channels.connect] conta fora do perfil da organização: nada desconectado no provedor", {
+      session_id: sessionId,
+      organization_id: organizationId,
+    });
   }
-  if (linha.zernio_account_id) await desconectarConta(chave, linha.zernio_account_id);
   await sincronizarWebhookDaInstalacao(admin, chave, { nome: "", excluirSessao: sessionId });
   return "desfeito";
 }

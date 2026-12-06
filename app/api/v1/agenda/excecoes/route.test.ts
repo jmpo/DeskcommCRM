@@ -230,4 +230,3 @@ describe("GET /api/v1/agenda/excecoes — os instantes para a grade", () => {
     expect(from.mock.calls.map((c) => c[0])).toEqual(["calendar_availability_exceptions"]);
   });
 });
-

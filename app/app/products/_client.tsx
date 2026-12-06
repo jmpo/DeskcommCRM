@@ -26,6 +26,8 @@ interface ResumoDaImportacao {
   total_linhas: number;
   criados: number;
   atualizados: number;
+  /** Quantos produtos tiveram a descrição escrita pela planilha. */
+  descricoes?: number;
   erros: Array<{ linha: number; motivo: string }>;
   colunas_ignoradas: string[];
 }
@@ -35,6 +37,7 @@ interface Rascunho {
   nome: string;
   marca: string;
   categoria: string;
+  capacidade: string;
   preco: string;
   custo: string;
   quantidade: string;
@@ -47,6 +50,7 @@ const VAZIO: Rascunho = {
   nome: "",
   marca: "",
   categoria: "",
+  capacidade: "",
   preco: "",
   custo: "",
   quantidade: "0",
@@ -69,6 +73,7 @@ function doRascunho(
     nome: r.nome.trim(),
     ...(r.marca.trim() ? { marca: r.marca.trim() } : {}),
     ...(r.categoria.trim() ? { categoria: r.categoria.trim() } : {}),
+    ...(r.capacidade.trim() ? { capacidade: r.capacidade.trim() } : {}),
     preco_cents,
     custo_cents,
     controla_estoque: r.controla_estoque,
@@ -223,6 +228,9 @@ export function ProdutosClient({
   urlsDasFotos,
   podeEditar,
   moeda = "BRL",
+  capacidadeLigada = false,
+  apresentacaoLigada = false,
+  fonteDoFeed = null,
   textos,
 }: {
   /** A página atual, já filtrada no servidor (ver `lib/catalogo/busca-da-tela.ts`). */
@@ -236,6 +244,11 @@ export function ProdutosClient({
   podeEditar: boolean;
   /** Moeda da organização: decide as casas do preço digitado. */
   moeda?: string;
+  /** A chave da empresa (`capacidade_do_produto`). Desligada, o campo não aparece. */
+  capacidadeLigada?: boolean;
+  apresentacaoLigada?: boolean;
+  /** A seção do módulo `catalogo_por_feed`; `null` com o módulo desligado. */
+  fonteDoFeed?: React.ReactNode;
   textos: Textos;
 }) {
   const t = useT();
@@ -351,6 +364,8 @@ export function ProdutosClient({
         <p className="mt-1 text-sm text-muted-foreground">{textos.subtitulo}</p>
       </header>
 
+      {fonteDoFeed}
+
       <div className="mb-4 flex items-center gap-3">
         <input
           value={busca}
@@ -414,6 +429,14 @@ export function ProdutosClient({
             {resumo.criados} {t("novos")} · {resumo.atualizados} {t("atualizados")} ·{" "}
             {resumo.total_linhas} {t("linhas na planilha")}
           </p>
+          {resumo.descricoes ? (
+            <p className="mt-1 text-muted-foreground" data-testid="resumo-descricoes">
+              {t("Descrição escrita pela planilha em {quantidade} produto(s).").replace(
+                "{quantidade}",
+                String(resumo.descricoes),
+              )}
+            </p>
+          ) : null}
           {resumo.colunas_ignoradas.length > 0 ? (
             <p className="mt-2 text-muted-foreground">
               {t("Não usei estas colunas:")} {resumo.colunas_ignoradas.join(", ")}.
@@ -479,6 +502,19 @@ export function ProdutosClient({
                 className="mt-1 h-9 w-full rounded-md border px-3"
               />
             </label>
+            {capacidadeLigada ? (
+              <label className="text-sm">
+                {t("Capacidade")} <span className="text-muted-foreground">{t("(opcional)")}</span>
+                <input
+                  value={rascunho.capacidade}
+                  onChange={(e) => setRascunho({ ...rascunho, capacidade: e.target.value })}
+                  placeholder={t("Ex.: 128GB")}
+                  maxLength={60}
+                  className="mt-1 h-9 w-full rounded-md border px-3"
+                  data-testid="produto-capacidade"
+                />
+              </label>
+            ) : null}
             <label className="text-sm">
               {t("Preço de venda")}
               <input
@@ -509,7 +545,7 @@ export function ProdutosClient({
               value={rascunho.descricao}
               onChange={(e) => setRascunho({ ...rascunho, descricao: e.target.value })}
               maxLength={2000}
-              rows={4}
+              rows={3}
               className="mt-1 w-full rounded-md border px-3 py-2"
               data-testid="produto-descricao"
             />
@@ -571,7 +607,17 @@ export function ProdutosClient({
             const capa = p.fotos?.[0] ? urlsDasFotos[p.fotos[0]] : undefined;
             return (
             <li key={p.id} data-testid={`produto-${p.codigo}`}>
-            <div className="flex items-center gap-4 p-3">
+            {/*
+              A linha não cabia em 375 px: preço (shrink-0) + os três botões de
+              ação somam mais que a largura útil, e a coluna do nome — `flex-1`
+              com `min-w-0` — encolhia até 0 px, levando o nome junto. Abaixo de
+              `md` a linha passa a quebrar: nome e preço em cima, ações embaixo,
+              ancoradas à direita e com `flex-wrap` próprio se ainda faltar
+              espaço. Tudo em `max-md:` — de `md` para cima a lista é a de sempre.
+            */}
+            <div
+              className="flex items-center gap-4 p-3 max-md:flex-wrap max-md:gap-x-3 max-md:gap-y-1"
+            >
               {capa ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={capa} alt="" className="h-10 w-10 shrink-0 rounded-md object-cover" />
@@ -583,9 +629,11 @@ export function ProdutosClient({
                 <p className="text-xs text-muted-foreground">
                   {p.codigo}
                   {p.marca ? ` · ${p.marca}` : ""}
+                  {capacidadeLigada && p.capacidade ? ` · ${p.capacidade}` : ""}
                   {p.controla_estoque
                     ? ` · ${p.quantidade} ${t("em estoque")}`
                     : ` · ${t("sem controle de estoque")}`}
+                  {/* Sem descrição, o atendente de IA só sabe nome e preço: a lista diz onde falta. */}
                   {p.descricao?.trim() ? "" : ` · ${t("sem descrição")}`}
                 </p>
               </div>
@@ -593,7 +641,13 @@ export function ProdutosClient({
                 {formatCents(p.preco_cents, p.moeda)}
               </span>
               {podeEditar ? (
-                <>
+                // Grupo próprio para as ações: sozinhas elas não cabem ao lado do
+                // preço em 375 px, e como itens soltos da linha quebravam em
+                // qualquer lugar. Aqui elas descem juntas (w-full abaixo de `md`)
+                // e, se nem assim couberem, quebram entre si em vez de vazar.
+                <div
+                  className="flex items-center gap-4 max-md:w-full max-md:flex-wrap max-md:justify-end max-md:gap-x-2 max-md:gap-y-1"
+                >
                   <Button
                     variant="ghost"
                     size="sm"
@@ -620,7 +674,7 @@ export function ProdutosClient({
                   >
                     {t(p.ativo ? "Desativar" : "Reativar")}
                   </Button>
-                </>
+                </div>
               ) : null}
             </div>
             {podeEditar && fotosAbertas === p.id ? (
@@ -630,7 +684,14 @@ export function ProdutosClient({
               // `key` porque o painel fica na MESMA posição do DOM ao trocar de
               // produto: sem ela o React reaproveita o estado e o formulário
               // abriria preenchido com o produto anterior.
-              <EdicaoDoProduto key={p.id} produto={p} aoFechar={() => setEditando(null)} />
+              <EdicaoDoProduto
+                key={p.id}
+                produto={p}
+                capacidadeLigada={capacidadeLigada}
+                urlsDasFotos={urlsDasFotos}
+                apresentacaoLigada={apresentacaoLigada}
+                aoFechar={() => setEditando(null)}
+              />
             ) : null}
             </li>
             );

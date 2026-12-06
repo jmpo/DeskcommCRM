@@ -44,6 +44,7 @@ import type { TemplateContract } from "../meta/template-contract";
 import { assertDestinoResolvidoSeguro } from "@/lib/automation/outbound-ip";
 import { assertSafeOutboundUrl } from "@/lib/automation/outbound-url";
 import { zernioMediaFetchInit } from "../zernio/webhook";
+import { FalhaDeEnvioDoCanal, naturezaDoStatusHttp } from "../falha-de-envio";
 import { DETALHE_NAO_RECEBE, PREFIXO_ENVIO_RESTRITO } from "../defeito-do-numero";
 import { marcaDeEspera, segundosDoRetryAfter } from "../erro-da-plataforma";
 import type {
@@ -241,7 +242,9 @@ export const zernioAdapter: ChannelAdapter = {
       //
       // Dois avisos de VELOCIDADE, e nenhum diz que a mensagem está errada —
       // por isso o código próprio, que o handler traduz em `queued` (e numa
-      // nova tentativa) em vez de `failed`:
+      // nova tentativa) em vez de `failed` quando a mensagem é da pessoa ou do
+      // agente; a que tem laço próprio (campanha, automação) segue `failed`,
+      // com este texto, e o laço dela reconhece o 429 (`ehLimiteDeVelocidade`):
       //
       //   - 131056 da Meta ("pace to ~10/min per recipient", changelog 28/08).
       //     Chega como `code: "131056"` OU, na forma documentada do OpenAPI
@@ -262,7 +265,16 @@ export const zernioAdapter: ChannelAdapter = {
         const espera = res.status === 429 ? segundosDoRetryAfter(res.headers?.get("retry-after")) : null;
         throw new Error(`zernio_throttled: ${res.status} ${detalhe}${marcaDeEspera(espera)}`.trim());
       }
-      throw new Error(`zernio_send_failed: ${res.status} ${detalhe}`.trim());
+      // A recusa leva a natureza (`../falha-de-envio.ts`): um 4xx é a resposta
+      // do provedor para ESTE conteúdo, e re-tentar o turno só a repetiria. O
+      // texto não muda — é ele que a tela e a campanha leem. O limite de
+      // velocidade da plataforma (130429) chega às vezes num 400 e não é
+      // recusa do conteúdo: segue transitório.
+      throw new FalhaDeEnvioDoCanal(
+        `zernio_send_failed: ${res.status} ${detalhe}`.trim(),
+        codigoDaPlataforma === "130429" ? "transitoria" : naturezaDoStatusHttp(res.status),
+        res.status,
+      );
     }
 
     // 201 ao abrir a conversa, 200 ao responder nela — os dois caminhos
@@ -468,7 +480,8 @@ export const zernioAdapter: ChannelAdapter = {
    *   `platformConnection.inboundWebhookSubscribed: false`
    *                  → a Meta diz que o provedor não assina o webhook de
    *                    mensagens deste número: ele ENVIA e não RECEBE. `null` é
-   *                    "a Meta não informou" — não é evidência, não avisa.
+   *                    "a Meta não informou" — não é evidência: não abre aviso e
+   *                    também não fecha o que está aberto (`defeitosSemMedida`).
    *   `messagingRestriction` (na RAIZ — medido nesta instalação: `null` quando
    *                    não há nada) → a plataforma recusou envio deste número
    *                    com 131042 (pagamento), 131031 (conta bloqueada) ou 368
@@ -543,7 +556,18 @@ export const zernioAdapter: ChannelAdapter = {
       if (restricaoCodigo !== null) {
         return { reachable: true, status: "WORKING", detail: `${PREFIXO_ENVIO_RESTRITO}${restricaoCodigo}` };
       }
-      return { reachable: true, status: "WORKING", detail: null };
+      // Sem defeito à vista não é número inteiro: só `true` descarta o defeito de
+      // recebimento, e só a chave presente (mesmo `null`) descarta a restrição.
+      const defeitosSemMedida = [
+        ...(elo?.inboundWebhookSubscribed === true ? [] : (["nao_recebe"] as const)),
+        ...(restricao === undefined ? (["envio_restrito"] as const) : []),
+      ];
+      return {
+        reachable: true,
+        status: "WORKING",
+        detail: null,
+        ...(defeitosSemMedida.length > 0 ? { defeitosSemMedida } : {}),
+      };
     };
 
     if (elo?.status === "disconnected") {
@@ -574,6 +598,8 @@ export const zernioAdapter: ChannelAdapter = {
     notConfigured: "zernio_not_configured",
     sendFailed: "zernio_error",
     unknownError: "zernio_unknown",
+    // O pedido de DESACELERAR (131056 da plataforma, 429 do provedor). Código
+    // próprio porque o desfecho é outro — ver o ramo de `send` acima.
     throttled: "zernio_throttled",
   },
 };

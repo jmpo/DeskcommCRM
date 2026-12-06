@@ -1,7 +1,7 @@
 /**
  * A busca da prospecção no idioma da ORGANIZAÇÃO (`lib/prospecting/idioma.ts`).
  *
- * Medido numa instalação em espanhol (Paraguai, 02/11/2026): a busca ia com
+ * Medido numa instalação real em espanhol em 02/11/2026: a busca ia com
  * `language: "pt-BR"` e `countryCode: "br"` fixos, e o rubro das empresas voltava
  * em português ("Concessionária", "Agente comercial de carros") — palavra que a
  * abordagem cita. O que estes casos fixam:
@@ -23,9 +23,9 @@ import { createSearch } from "@/lib/prospecting/store";
 
 const ORG = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const BUSCA = searchSchema.parse({
-  name: "playas",
+  name: "concesionarias",
   niche: "venta de vehiculos",
-  location: "Fernando de la Mora, Paraguay",
+  location: "Montevideo, Uruguay",
   limit: 5,
   budget_usd: 1,
   enrich: true,
@@ -45,7 +45,7 @@ describe("idiomaDaOrganizacao", () => {
   });
   it.each([
     ["es", "es"],
-    ["es-PY", "es"],
+    ["es-MX", "es"],
     ["pt-BR", "pt-BR"],
     [null, "pt-BR"],
     [undefined, "pt-BR"],
@@ -64,7 +64,7 @@ describe("startSearch", () => {
     await startSearch("k", BUSCA, { idioma: "es" });
     expect(corpo().language).toBe("es");
     expect(corpo()).not.toHaveProperty("countryCode");
-    expect(corpo().locationQuery).toBe("Fernando de la Mora, Paraguay");
+    expect(corpo().locationQuery).toBe("Montevideo, Uruguay");
   });
 });
 

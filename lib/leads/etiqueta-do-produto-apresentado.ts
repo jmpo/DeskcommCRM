@@ -9,8 +9,7 @@
  * não é confiável nem medível: ele esquece, e ninguém vê que esqueceu. Já o
  * envio da mensagem com `produto_codigo` é determinístico — o código resolveu um
  * produto ATIVO do catálogo (`prepararFotosDoProduto`) e o canal devolveu
- * "enviada". Medido numa loja com dois produtos: as fotos do catálogo saem em 56
- * de 59 conversas. É esse fato que etiqueta, não a memória do modelo.
+ * "enviada". É esse fato que etiqueta, não a memória do modelo.
  *
  * ─── O que esta função garante ──────────────────────────────────────────────
  *

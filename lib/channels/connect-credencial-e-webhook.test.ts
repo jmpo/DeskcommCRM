@@ -4,12 +4,12 @@
  *
  * O que este arquivo prova, com banco e provedor dublados:
  *   1. gravar pela instalação deixa a chave própria NULA e o ponteiro ligado
- *      (o CHECK da 0781 recusaria as duas juntas), e o update é filtrado pela
+ *      (o CHECK da 9093 recusaria as duas juntas), e o update é filtrado pela
  *      organização;
  *   2. o webhook recusado pelo provedor não desfaz a conexão: devolve `null`;
  *   3. excluir a conexão por um clique tira o perfil do webhook ÚNICO da
  *      instalação (sem apagá-lo: ele entrega as outras conexões) e desconecta o
- *      número da conta da instalação; a assinatura própria do primeiro desenho,
+ *      número da conta da instalação; uma assinatura que não é a compartilhada,
  *      se houver, sai. A por chave própria só apaga o webhook que a rota
  *      registrou, e o webhook colado à mão não é tocado;
  *   4. a conexão por um clique entra no webhook da instalação e grava o id da
@@ -21,6 +21,7 @@ const h = vi.hoisted(() => ({
   garantirWebhook: vi.fn(),
   apagarWebhook: vi.fn(),
   desconectarConta: vi.fn(),
+  contaEstaNoPerfil: vi.fn(),
   chave: vi.fn(),
   sincronizar: vi.fn(),
   idCompartilhado: vi.fn(),
@@ -34,6 +35,7 @@ vi.mock("./zernio/conexao-pela-instalacao", () => ({
   garantirWebhook: h.garantirWebhook,
   apagarWebhook: h.apagarWebhook,
   desconectarConta: h.desconectarConta,
+  contaEstaNoPerfil: h.contaEstaNoPerfil,
 }));
 vi.mock("./zernio/credentials", () => ({
   chaveDaInstalacao: h.chave,
@@ -91,6 +93,7 @@ beforeEach(() => {
   h.apagarWebhook.mockResolvedValue(undefined);
   h.idCompartilhado.mockResolvedValue("w-instalacao");
   h.sincronizar.mockResolvedValue("w-instalacao");
+  h.contaEstaNoPerfil.mockResolvedValue(true);
 });
 
 describe("savePartnerSession pela instalação", () => {
@@ -103,7 +106,7 @@ describe("savePartnerSession pela instalação", () => {
       credencial: { tipo: "instalacao", profileId: "perfil-1" },
       webhookPathToken: "tok",
       webhookSecretEncrypted: "seg",
-      phoneNumber: "+595981000000",
+      phoneNumber: "+5511987650000",
       displayName: "Loja",
     });
     expect(r).toEqual({ error: null, id: "sessao-1" });
@@ -184,6 +187,7 @@ describe("desfazerNoProvedor", () => {
     zernio_token_encrypted: null,
     zernio_credencial_da_instalacao: false,
     zernio_webhook_id: null,
+    zernio_profile_id: null,
   };
 
   it("um clique: tira o perfil do webhook da instalação, SEM apagá-lo, e desconecta o número", async () => {
@@ -192,8 +196,10 @@ describe("desfazerNoProvedor", () => {
       ...base,
       zernio_credencial_da_instalacao: true,
       zernio_webhook_id: "w-instalacao",
+      zernio_profile_id: "perfil-1",
     });
     expect(await desfazerNoProvedor(db, ORG, "sessao-1")).toBe("desfeito");
+    expect(h.contaEstaNoPerfil).toHaveBeenCalledWith("chave-da-instalacao", "perfil-1", "conta-1");
     expect(h.apagarWebhook).not.toHaveBeenCalled();
     expect(h.desconectarConta).toHaveBeenCalledWith("chave-da-instalacao", "conta-1");
     expect(h.sincronizar).toHaveBeenCalledWith(db, "chave-da-instalacao", {
@@ -202,17 +208,44 @@ describe("desfazerNoProvedor", () => {
     });
   });
 
-  it("um clique do primeiro desenho: a assinatura própria do número sai, e o filtro é recalculado", async () => {
+  it("um clique com assinatura que não é a compartilhada: ela sai, e o filtro é recalculado", async () => {
     h.chave.mockResolvedValue("chave-da-instalacao");
     const { db } = dbFalso({
       ...base,
       zernio_credencial_da_instalacao: true,
       zernio_webhook_id: "w-do-numero",
+      zernio_profile_id: "perfil-1",
     });
     expect(await desfazerNoProvedor(db, ORG, "sessao-1")).toBe("desfeito");
     expect(h.apagarWebhook).toHaveBeenCalledWith("chave-da-instalacao", "w-do-numero");
     expect(h.apagarWebhook).not.toHaveBeenCalledWith("chave-da-instalacao", "w-instalacao");
     expect(h.sincronizar).toHaveBeenCalledTimes(1);
+  });
+
+  it("um clique com conta que o provedor NÃO mostra no perfil da organização: nada é desconectado nem apagado", async () => {
+    h.chave.mockResolvedValue("chave-da-instalacao");
+    h.contaEstaNoPerfil.mockResolvedValue(false);
+    const { db } = dbFalso({
+      ...base,
+      zernio_account_id: "conta-de-outro",
+      zernio_credencial_da_instalacao: true,
+      zernio_webhook_id: "w-de-outro",
+      zernio_profile_id: "perfil-1",
+    });
+    expect(await desfazerNoProvedor(db, ORG, "sessao-1")).toBe("desfeito");
+    expect(h.contaEstaNoPerfil).toHaveBeenCalledWith("chave-da-instalacao", "perfil-1", "conta-de-outro");
+    expect(h.desconectarConta).not.toHaveBeenCalled();
+    expect(h.apagarWebhook).not.toHaveBeenCalled();
+    // o filtro do webhook único segue recalculado da base
+    expect(h.sincronizar).toHaveBeenCalledTimes(1);
+  });
+
+  it("um clique sem perfil gravado: não há como provar de quem é a conta, nada é desconectado", async () => {
+    h.chave.mockResolvedValue("chave-da-instalacao");
+    const { db } = dbFalso({ ...base, zernio_credencial_da_instalacao: true });
+    expect(await desfazerNoProvedor(db, ORG, "sessao-1")).toBe("desfeito");
+    expect(h.contaEstaNoPerfil).not.toHaveBeenCalled();
+    expect(h.desconectarConta).not.toHaveBeenCalled();
   });
 
   it("chave própria com webhook da rota: apaga só o webhook, o número fica na conta da organização", async () => {
@@ -252,7 +285,7 @@ describe("registrarNoWebhookDaInstalacao", () => {
     sessionId: "sessao-1",
     apiKey: "chave-da-instalacao",
     publicBase: "https://crm.exemplo.com",
-    nome: "Chatea APP · um clique",
+    nome: "Marca Exemplo · um clique",
     legado: null,
   };
 
@@ -261,7 +294,7 @@ describe("registrarNoWebhookDaInstalacao", () => {
     expect(await registrarNoWebhookDaInstalacao(db, entrada)).toBe("w-instalacao");
     expect(h.sincronizar).toHaveBeenCalledWith(db, "chave-da-instalacao", {
       url: "https://crm.exemplo.com/api/v1/webhooks/canal-da-instalacao",
-      nome: "Chatea APP · um clique",
+      nome: "Marca Exemplo · um clique",
     });
     expect(h.garantirWebhook).not.toHaveBeenCalled();
     expect(escritas).toEqual([
@@ -274,7 +307,7 @@ describe("registrarNoWebhookDaInstalacao", () => {
     ]);
   });
 
-  it("sessão do primeiro desenho: a assinatura própria dela é apagada", async () => {
+  it("sessão com outra assinatura guardada: essa assinatura é apagada", async () => {
     const { db } = dbFalso();
     await registrarNoWebhookDaInstalacao(db, { ...entrada, legado: "w-do-numero" });
     expect(h.apagarWebhook).toHaveBeenCalledWith("chave-da-instalacao", "w-do-numero");

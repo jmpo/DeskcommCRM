@@ -27,6 +27,17 @@ export class ProspectingError extends Error {
      * retomada manual; não pausar uma que devia parar custa a lista inteira.
      */
     public escopo: EscopoDaFalha = "campanha",
+    /**
+     * O CÓDIGO de wire, quando a recusa é de um TIPO que a tela precisa
+     * distinguir e não só uma frase. Sem código, a rota responde
+     * `prospecting_unavailable` — que é o certo para falha genérica e o errado
+     * para conflito de conexão: o cliente precisa saber que o problema é "esta
+     * conexão já tem campanha" (e qual) para oferecer o caminho, em vez de
+     * tratar como indisponibilidade do provedor.
+     */
+    public codigo?: string,
+    /** Dados de apoio do código (nunca PII: aqui vai id e nome da campanha). */
+    public detalhes?: Record<string, unknown>,
   ) {
     super(message);
   }
@@ -118,7 +129,7 @@ export async function startSearch(key: string, input: SearchInput, opcoes: Opcoe
         // que ainda não estão visíveis no seletor) — conferido no esquema de entrada dele em
         // 02/11/2026. O PAÍS só vai fixo para o português do
         // Brasil, que é o comportamento de sempre; nos outros idiomas quem diz onde buscar é
-        // a `locationQuery` ("Fernando de la Mora, Paraguay"), sem um Brasil por cima.
+        // a `locationQuery` ("Montevideo, Uruguay"), sem um Brasil por cima.
         language: idioma,
         ...(idioma === "pt-BR" ? { countryCode: "br" } : {}),
         skipClosedPlaces: true,

@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "titulo": "Molde de IA das empresas novas",
-  "descricao": "Migration 0780 (fork). O dono da instalação escolhe uma empresa como molde em Recursos opcionais; toda empresa que nasce depois recebe, por gatilho de organizations, as funções de IA do molde (ai_purpose_bindings sem endereço próprio e de provedor com chave da instalação, sempre com credential_id nulo) e o padrão settings.llm. Nunca credenciais, Jev, agentes nem base de conhecimento. Gatilho e não código porque organizations é o único ponto comum aos quatro caminhos de criação. O laço de retorno: a auditoria da empresa nova (ai.molde_de_ia_aplicado) aparece na página dela, e a regra que a tela mostra é cobrada contra a que o banco aplica.",
+  "descricao": "Migration 9096. O dono da instalação escolhe uma empresa como molde em Recursos opcionais; toda empresa que nasce depois recebe, por gatilho de organizations, as funções de IA do molde (ai_purpose_bindings sem endereço próprio e de provedor com chave da instalação, sempre com credential_id nulo) e o padrão settings.llm. Nunca credenciais, Jev, agentes nem base de conhecimento. Gatilho e não código porque organizations é o único ponto comum aos quatro caminhos de criação. O laço de retorno: a auditoria da empresa nova (ai.molde_de_ia_aplicado) aparece na página dela, e a regra que a tela mostra é cobrada contra a que o banco aplica.",
   "lanes": [
     { "id": "telas", "label": "Telas" },
     { "id": "escrita", "label": "Escrita da escolha" },

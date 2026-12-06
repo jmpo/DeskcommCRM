@@ -95,13 +95,35 @@ export interface ConexaoParaAviso {
   modelos?: ModeloOferecido[];
 }
 
-/** Um modelo aprovado que a tela oferece para levar o aviso (migration 0783). */
+/** Um modelo aprovado que a tela oferece para levar o aviso (migration 9094). */
 export interface ModeloOferecido {
   id: string;
   nome: string;
   idioma: string;
   /** O corpo com o marcador da variável — a prévia que a tela mostra. */
   corpo: string;
+}
+
+/**
+ * COMO o destino do aviso é escolhido (#3803).
+ *
+ *   `fixo`        o número da empresa, como sempre.
+ *   `responsavel` conversa → negócio aberto → carteira → e o número da empresa
+ *                 quando ninguém serve.
+ */
+export type ModoDoDestinoNaTela = "fixo" | "responsavel";
+
+/** Uma pessoa da equipe, com o WhatsApp que ela cadastrou — ou `null`. */
+export interface MembroDoAvisoNaTela {
+  user_id: string;
+  nome: string | null;
+  /** `null` = a pessoa não cadastrou. É ele que faz o elo cair para o próximo. */
+  whatsapp: string | null;
+  /**
+   * `true` = "Não enviar aviso de caso" (#4989): a cadeia PARA nesta pessoa.
+   * Opcional porque um pacote de JS antigo não tem o campo; ausente = desligado.
+   */
+  nao_avisar?: boolean;
 }
 
 /** A configuração como ela está no banco, projetada para a tela. */
@@ -112,7 +134,9 @@ export interface ConfiguracaoNaTela {
   rotulo: string | null;
   ligado: boolean;
   respostaWhatsappHabilitada?: boolean;
-  /** `config_aviso_de_caso.modelo_id` (migration 0783). */
+  /** Ausente = linha anterior ao #3803, e é lida como `fixo`. */
+  destinoModo?: ModoDoDestinoNaTela;
+  /** `config_aviso_de_caso.modelo_id` (migration 9094). */
   modeloId?: string | null;
 }
 
@@ -183,7 +207,7 @@ export function normalizarTelefoneDeAviso(bruto: string): string {
 
 /**
  * A conexão serve para mandar o aviso? Texto livre a qualquer hora, ou ao menos
- * um modelo aprovado que leve o aviso (migration 0783). É a mesma pergunta que
+ * um modelo aprovado que leve o aviso (migration 9094). É a mesma pergunta que
  * decide o que o seletor da tela oferece.
  */
 export function conexaoServeParaAviso(c: ConexaoParaAviso): boolean {
@@ -266,7 +290,7 @@ export function avisosDaTela(f: FatosDaTelaDeAviso): AvisoDaTela[] {
   // A conexão salva só manda modelo, e o modelo escolhido não serve (ou não
   // há escolha): o switch trava até a pessoa escolher um modelo aprovado com
   // uma variável. Sem isto, a tela mostraria o aviso "ligado" com um envio que
-  // o motor condena a cada caso (migration 0783).
+  // o motor condena a cada caso (migration 9094).
   const escolhida = conexaoEscolhida(f);
   if (escolhida && !escolhida.aceitaMensagemLivre && !modeloEscolhidoServe(escolhida, f.config?.modeloId)) {
     bloqueios.push({

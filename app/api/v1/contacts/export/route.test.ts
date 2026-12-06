@@ -51,7 +51,7 @@ function contato(i: number, parcial: Partial<Contact> = {}): Contact {
     email: `c${n}@exemplo.com`,
     email_normalized: `c${n}@exemplo.com`,
     phone_number: `+55119${n}`,
-    cpf_hash: null,
+    cpf_available: false,
     birthdate: null,
     is_blocked: false,
     is_personal: false,
@@ -211,9 +211,9 @@ describe("o CSV de contatos", () => {
 
   it("decifra o CPF de quem tem cifra — e só dele", async () => {
     devolvePaginas([
-      contato(1, { cpf_hash: "hash-1" }),
+      contato(1, { cpf_available: true }),
       contato(2),
-      contato(3, { cpf_hash: "hash-3" }),
+      contato(3, { cpf_available: true }),
     ]);
     RPC.mockImplementation(async (_funcao: string, { p_contact_id }: { p_contact_id: string }) => ({
       data: p_contact_id.endsWith("000001") ? "52998224725" : "39053344705",
@@ -231,7 +231,7 @@ describe("o CSV de contatos", () => {
   });
 
   it("o vCard NÃO decifra CPF — cartão não tem documento", async () => {
-    devolvePaginas([contato(1, { cpf_hash: "hash-1" })]);
+    devolvePaginas([contato(1, { cpf_available: true })]);
 
     await chamar("?formato=vcf");
 
@@ -258,6 +258,25 @@ describe("o vCard", () => {
     expect(corpo).toContain("FN:Maria Silva");
     expect(corpo).toContain("TEL;TYPE=CELL,VOICE:+5511999998888");
     expect(res.headers.get("X-Export-Truncado")).toBeNull();
+  });
+});
+
+describe("contact export download filenames", () => {
+  it.each(["csv", "vcf"])("marks a %s file as partial only if a contact was omitted", async (format) => {
+    const contacts = Array.from({ length: TETO_DO_EXPORT + 1 }, (_, i) => contato(i + 1));
+    const datedName = String.raw`^attachment; filename="contatos-\d{4}-\d{2}-\d{2}`;
+
+    devolvePaginas(contacts.slice(0, TETO_DO_EXPORT));
+    const complete = await chamar(`?formato=${format}`);
+    expect(complete.headers.get("Content-Disposition")).toMatch(
+      new RegExp(String.raw`${datedName}\.${format}"$`),
+    );
+
+    devolvePaginas(contacts);
+    const partial = await chamar(`?formato=${format}`);
+    expect(partial.headers.get("Content-Disposition")).toMatch(
+      new RegExp(String.raw`${datedName}-parcial\.${format}"$`),
+    );
   });
 });
 

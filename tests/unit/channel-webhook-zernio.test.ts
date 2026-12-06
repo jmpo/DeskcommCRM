@@ -231,19 +231,19 @@ describe("pino de localização — as coordenadas vêm no webhook", () => {
     payload({ metadata: { location } }, { text: texto });
 
   it("⭐ lê latitude e longitude de metadata.location", () => {
-    const r = parseZernioInbound(pino({ latitude: -25.2637, longitude: -57.5759 }));
-    expect(r?.location).toEqual({ latitude: -25.2637, longitude: -57.5759 });
+    const r = parseZernioInbound(pino({ latitude: -23.5855, longitude: -46.6094 }));
+    expect(r?.location).toEqual({ latitude: -23.5855, longitude: -46.6094 });
   });
 
   it("lugar com nome: nome e endereço viram `nome` e `endereco`", () => {
     const r = parseZernioInbound(
-      pino({ latitude: -25.2637, longitude: -57.5759, name: "Panteón de los Héroes", address: "Asunción" }, "📍 Panteón de los Héroes"),
+      pino({ latitude: -23.5855, longitude: -46.6094, name: "Museu do Ipiranga", address: "Ipiranga, São Paulo, SP" }, "📍 Museu do Ipiranga"),
     );
     expect(r?.location).toEqual({
-      latitude: -25.2637,
-      longitude: -57.5759,
-      nome: "Panteón de los Héroes",
-      endereco: "Asunción",
+      latitude: -23.5855,
+      longitude: -46.6094,
+      nome: "Museu do Ipiranga",
+      endereco: "Ipiranga, São Paulo, SP",
     });
   });
 

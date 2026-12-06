@@ -5,7 +5,7 @@ import { useT } from "@/hooks/i18n/useT";
 
 /**
  * "IA COPIADA DO MOLDE" — o efeito do gatilho `fn_molde_de_ia_na_org_nova`
- * (migration 0780), lido da auditoria DESTA empresa (`ai.molde_de_ia_aplicado`).
+ * (migration 9096), lido da auditoria DESTA empresa (`ai.molde_de_ia_aplicado`).
  *
  * Sem este cartão, a única pista de que a empresa nasceu com a IA de outra era
  * abrir Agente de IA › Provedores e reconhecer os modelos — e "por que esta

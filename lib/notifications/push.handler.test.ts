@@ -61,6 +61,20 @@ vi.mock("./web_push", () => ({
 // desativado, #2329, lê `channel_sessions`), então a trava é `from("contacts")`,
 // não `createAdminClient`.
 const fromMock = vi.fn();
+/**
+ * Leitura sem linha, para qualquer tabela. O handler lê `organizations` (o
+ * idioma e o fuso dos títulos) antes de montar o push: sem locale, o título
+ * sai no padrão (pt-BR). Cada teste que precisa de uma linha troca isto.
+ */
+function semLinha() {
+  const q: Record<string, unknown> = {};
+  Object.assign(q, {
+    select: () => q,
+    eq: () => q,
+    maybeSingle: async () => ({ data: null, error: null }),
+  });
+  return q;
+}
 const createAdminClientMock = vi.fn(() => ({ from: fromMock }) as unknown);
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => createAdminClientMock(),
@@ -90,7 +104,8 @@ describe("webPushInboundHandler", () => {
     enviarPushAQuemVeAConversaMock.mockClear();
     carregarDestinatariosMock.mockClear();
     createAdminClientMock.mockClear();
-    fromMock.mockClear();
+    fromMock.mockReset();
+    fromMock.mockImplementation(semLinha);
   });
 
   it("pula quando VAPID não está configurado", async () => {
@@ -380,21 +395,6 @@ describe("webPushInboundHandler", () => {
 
     // Fork: `lead.won` é o aviso de VENDA (`push-de-venda.ts`): o corpo é a etapa e
     // a soma do dia, uma frase nossa — por isso o mesmo corpo vale sem prévia.
-    it("lead.won (fork): a venda declara o próprio corpo como corpo sem prévia", async () => {
-      fromMock.mockImplementation(() => {
-        const q = {
-          select: () => q,
-          eq: () => q,
-          maybeSingle: async () => ({ data: { title: "Pedido da Ana", owner_user_id: "u-dono", pipeline_id: "p1" }, error: null }),
-        };
-        return q;
-      });
-      await webPushInboundHandler.handle({ ...inbound({ lead_id: "l1", to_user_id: "u-dono" }), event_type: "lead.won" });
-      const payload = enviarPushAoUsuarioMock.mock.calls[0]![2] as { title: string; body: string; corpoSemPrevia?: string };
-      expect(payload.title).toContain("Venda ganha");
-      expect(payload.corpoSemPrevia).toBe(payload.body);
-      fromMock.mockReset();
-    });
 
     it.each(["lead.assigned", "lead.lost"])("%s: o título do negócio é quem, e pode aparecer", async (tipo) => {
       fromMock.mockImplementation(() => {

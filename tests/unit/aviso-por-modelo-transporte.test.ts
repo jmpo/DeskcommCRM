@@ -1,6 +1,6 @@
 /**
  * O TRANSPORTE DO AVISO À EQUIPE escolhe entre texto livre e modelo aprovado
- * (migration 0783) — e a escolha é de quem chama, nunca um palpite dele.
+ * (migration 9094) — e a escolha é de quem chama, nunca um palpite dele.
  *
  * Sem `opcoes.modelo`, nada mudou: o aviso sai como texto livre pelo adapter.
  * Com ele, o MESMO texto vai dentro da variável única do modelo, numa linha só,
@@ -15,7 +15,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const adapter = vi.hoisted(() => ({
   send: vi.fn(async () => ({ externalId: "texto-1" })),
   isConfigured: vi.fn(() => true),
-  resolveRecipient: vi.fn(() => "595990000000"),
+  resolveRecipient: vi.fn(() => "5531900000000"),
 }));
 vi.mock("@/lib/channels", () => ({
   getAdapter: vi.fn(() => adapter),
@@ -61,7 +61,7 @@ beforeEach(() => {
 describe("criarTransporteDoAviso — texto livre ou modelo", () => {
   it("sem modelo, o aviso sai como TEXTO pelo adapter — o caminho de sempre", async () => {
     const t = await criarTransporteDoAviso(admin());
-    const r = await t.envia(ORG, CANAL, "595990000000", AVISO);
+    const r = await t.envia(ORG, CANAL, "5531900000000", AVISO);
     expect(r.externalId).toBe("texto-1");
     expect(adapter.send).toHaveBeenCalledWith(
       expect.objectContaining({ organizationId: ORG, sessionRef: "conta-1", kind: "text", body: AVISO }),
@@ -71,7 +71,7 @@ describe("criarTransporteDoAviso — texto livre ou modelo", () => {
 
   it("com modelo, o MESMO texto vai na variável do modelo, numa linha só", async () => {
     const t = await criarTransporteDoAviso(admin());
-    const r = await t.envia(ORG, CANAL, "595990000000", AVISO, { modelo: MODELO });
+    const r = await t.envia(ORG, CANAL, "5531900000000", AVISO, { modelo: MODELO });
     expect(r.externalId).toBe("modelo-1");
     expect(adapter.send).not.toHaveBeenCalled();
     expect(enviarModeloDireto).toHaveBeenCalledTimes(1);
@@ -81,7 +81,7 @@ describe("criarTransporteDoAviso — texto livre ou modelo", () => {
       channelSessionId: CANAL.id,
       provider: "provedor-do-teste",
       sessionRef: "conta-1",
-      to: "595990000000",
+      to: "5531900000000",
       name: "aviso_da_equipe",
       language: "pt_BR",
       values: {
@@ -93,14 +93,14 @@ describe("criarTransporteDoAviso — texto livre ou modelo", () => {
 
   it("a chave do valor é a do modelo — no formato nomeado, o nome da variável", async () => {
     const t = await criarTransporteDoAviso(admin());
-    await t.envia(ORG, CANAL, "595990000000", "Lead novo", { modelo: { ...MODELO, chave: "texto" } });
+    await t.envia(ORG, CANAL, "5531900000000", "Lead novo", { modelo: { ...MODELO, chave: "texto" } });
     const [, envio] = enviarModeloDireto.mock.calls[0]! as unknown as [unknown, Record<string, unknown>];
     expect(envio.values).toEqual({ texto: "Lead novo" });
   });
 
   it("`modelo: null` é o mesmo que não ter modelo", async () => {
     const t = await criarTransporteDoAviso(admin());
-    await t.envia(ORG, CANAL, "595990000000", AVISO, { modelo: null });
+    await t.envia(ORG, CANAL, "5531900000000", AVISO, { modelo: null });
     expect(adapter.send).toHaveBeenCalledTimes(1);
     expect(enviarModeloDireto).not.toHaveBeenCalled();
   });

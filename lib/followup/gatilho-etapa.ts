@@ -19,6 +19,16 @@ import { serviceForEvent } from "@/lib/atendimento/origem";
  * O payload traz `from_stage_id`/`to_stage_id` e `entity_id` = id do negócio;
  * `contact_id` NÃO vem, por isso é resolvido aqui a partir do lead.
  *
+ * ⚠️ NASCER NA ETAPA TAMBÉM É ENTRAR NELA (#5501). `lead.stage_changed` só
+ * existe quando alguém MOVE o card; o negócio que a campanha de Prospecção cria
+ * já na etapa gatilho — e o da importação e o do webhook de entrada — nasce por
+ * `lead.created` (`_handler.ts:1082`, `nascimento-do-lead.ts:881`), sem
+ * movimento nenhum. Antes deste corte esses negócios nunca entravam na fila:
+ * 20 leads parados e a Fila zerada, medido na issue. Por isso este motor
+ * consome os DOIS eventos e o `stage_id` do nascimento é a etapa de destino.
+ * Não é um segundo motor: é o mesmo `aplicaGatilhoDeEtapa`, com os mesmos
+ * portões e o mesmo índice de idempotência.
+ *
  * ⚠️ O ASSISTENTE TAMBÉM ARMA ESTE GATILHO. `lib/leads/agent-stage-sync.ts:309`
  * emite `lead.stage_changed` no `event_log` quando a IA move o card, igual às
  * rotas HTTP de movimento — então card movido por humano e card movido pelo
@@ -38,16 +48,23 @@ import { serviceForEvent } from "@/lib/atendimento/origem";
  *     Texto fixo / template segue com `agent_id` nulo, igual a `manual`.
  *   - **Trigger Postgres nunca faz HTTP.** Nada aqui roda dentro da transação
  *     do banco: o trigger só emitiu a linha, quem consome é este worker.
+ *   - **Importação de planilha não inscreve.** O irmão `gatilho-lead.ts` já
+ *     tinha esse corte, pelo mesmo motivo: 400 linhas viram 400 mensagens
+ *     proativas de uma vez. O evento chega marcado (`metadata.via`) e o
+ *     descarte é contado em `vindos_de_planilha`, nunca calado.
  *
  * PROVENIÊNCIA sem coluna nova (doutrina DIRC — Calcular/Referenciar antes de
  * Duplicar): o enrollment nascido aqui grava um `followup_enrollment_events`
- * `enrolled_by_stage_change` com o negócio, a etapa de origem e a de destino.
- * A fila lê essa timeline; uma coluna `origem` em `followup_enrollments` seria
- * uma segunda verdade sobre o mesmo fato.
+ * `enrolled_by_stage_change` com o negócio, a etapa de origem (ausente quando o
+ * negócio NASCEU na etapa) e a de destino. A fila lê essa timeline; uma coluna
+ * `origem` em `followup_enrollments` seria uma segunda verdade sobre o mesmo
+ * fato.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { EventRow } from "@/lib/event-log/dispatcher";
+import { eventoDaIaNoAssistido } from "@/lib/automation/parada-no-assistido";
+import { ORIGEM_DA_PLANILHA } from "@/lib/leads/planilha";
 import { flowGraphSchema } from "./graph-schema";
 import { triggerConfigSchema } from "./api-schemas";
 import {
@@ -61,12 +78,55 @@ import {
  *  precisam do MESMO literal — duas cópias divergiriam no primeiro ajuste. */
 export const EVENTO_DE_ETAPA = "lead.stage_changed";
 
+/**
+ * O NASCIMENTO do negócio (#5501). Quando a campanha de Prospecção, a
+ * importação (marcada, ver abaixo) ou o webhook de entrada criam o card JÁ na
+ * etapa gatilho não há movimento — só `lead.created`, com o `stage_id` no
+ * payload. Nascer na etapa é entrar nela, e este motor escuta os dois fatos.
+ *
+ * Só a linha com `entity_kind='crm_lead'` conta: o trigger legado do banco
+ * (`fn_emit_event_on_lead_change`) também grava `lead.created`, mas com
+ * `entity_kind='lead'` e sem `service_origin`; a linha da feature é a que
+ * descreve o nascimento com proveniência (mesmo corte de `gatilho-lead.ts`).
+ */
+export const EVENTO_DE_NASCIMENTO = "lead.created";
+
+/** Os dois fatos que significam "o negócio entrou nesta etapa". */
+export const EVENTOS_DO_GATILHO_DE_ETAPA: readonly string[] = [
+  EVENTO_DE_ETAPA,
+  EVENTO_DE_NASCIMENTO,
+];
+
 /** Um pointer ativo armado por etapa, já com a etapa que ele espera. */
 export interface PointerDeEtapa {
   id: string;
   organization_id: string;
   active_version_id: string;
   stage_id: string;
+}
+
+/** A linha de `followup_flow_pointers` que a regra de seleção lê — `status='active'` já veio recortado no SQL. */
+export interface LinhaDePointer {
+  active_version_id: string | null;
+  trigger_config: unknown;
+  surface?: string | null;
+}
+
+/**
+ * A etapa que este pointer arma por `stage_change` — `null` quando ele não arma
+ * nenhuma. PURA, e a MESMA para o motor (`carregaPointersDeEtapa`, abaixo) e
+ * para a tela de etapas (`./fluxos-da-etapa.ts`, #3603): duas cópias da regra
+ * dariam uma tela listando fluxo que o motor não dispara.
+ */
+export function etapaQueOPointerArma(row: LinhaDePointer): string | null {
+  // Roteiro de atendimento (0394) é do turno, nunca do relógio: o banco
+  // já o prende em gatilho manual, e este corte é a segunda porta.
+  if (!row.active_version_id || row.surface === "atendimento") return null;
+  // O parse é o MESMO schema do publish — um `trigger_config` que não
+  // passa nele não arma nada, em vez de armar torto.
+  const parsed = triggerConfigSchema.safeParse(row.trigger_config);
+  if (!parsed.success || parsed.data.kind !== "stage_change") return null;
+  return parsed.data.params.stage_id;
 }
 
 /** Interface estreita de DB — mesma doutrina de `SilenceSweepDb`/`ReactivityAdminClient`:
@@ -87,6 +147,8 @@ export interface GatilhoEtapaDb {
     pointer_id: string;
     version_id: string;
     contact_id: string;
+    /** #4191: o negócio que mudou de etapa — ver `gatilho-lead.ts`. */
+    lead_id?: string | null;
     current_node_id: string;
     /**
      * ⚠️ OMITIDO DE PROPÓSITO quando o enrollment nasce vencido — e é sempre o
@@ -120,8 +182,16 @@ export interface GatilhoEtapaSummary {
   enrolled: number;
   skipped_existing: number;
   skipped_stale_origin?: number;
+  /** A IA moveu no modo assistido: a sequência espera alguém inscrever (doc 301 = B). */
+  parados_no_assistido?: number;
   /** Negócio entrou na etapa mas não tem contato — não há a quem escrever. Contado, nunca calado. */
   sem_contato: number;
+  /**
+   * O card NASCEU já na etapa, mas nasceu de importação de planilha (#5501).
+   * Mesmo corte do irmão `gatilho-lead.ts`: 400 linhas não podem virar 400
+   * mensagens proativas. Contado, nunca calado.
+   */
+  vindos_de_planilha: number;
 }
 
 export interface GatilhoEtapaDeps {
@@ -142,6 +212,7 @@ function vazio(): GatilhoEtapaSummary {
     enrolled: 0,
     skipped_existing: 0,
     sem_contato: 0,
+    vindos_de_planilha: 0,
   };
 }
 
@@ -154,14 +225,32 @@ export async function aplicaGatilhoDeEtapa(
   row: EventRow,
 ): Promise<GatilhoEtapaSummary> {
   const summary = vazio();
-  if (row.event_type !== EVENTO_DE_ETAPA) return summary;
+  const nascimento = row.event_type === EVENTO_DE_NASCIMENTO;
+  if (row.event_type !== EVENTO_DE_ETAPA && !nascimento) return summary;
+  // O trigger legado do banco também grava `lead.created`, mas com
+  // `entity_kind='lead'` e sem `service_origin`: só a linha da feature
+  // ('crm_lead') descreve o nascimento com proveniência. Mesmo corte de
+  // `gatilho-lead.ts`.
+  if (nascimento && row.entity_kind !== "crm_lead") return summary;
 
-  const etapaDestino = textoOuNulo(row.payload.to_stage_id);
+  // No movimento a etapa de destino é `to_stage_id`; no nascimento é a etapa em
+  // que o card já nasceu (`stage_id` do payload).
+  const etapaDestino = textoOuNulo(nascimento ? row.payload.stage_id : row.payload.to_stage_id);
   const negocioId = textoOuNulo(row.entity_id);
   // Sem etapa de destino ou sem negócio o evento não descreve o fato que este
   // gatilho espera. `matched:false` faz o dispatcher registrar 'skipped' — o
   // evento fica marcado como visto, não como consumido com efeito.
   if (!etapaDestino || !negocioId) return summary;
+  // No nascimento não há origem: nascer JÁ na etapa é entrar nela (#5501), e é
+  // `matched` — a comparação de reordenação (#5337) só existe no movimento.
+  if (!nascimento) {
+    // Reordenar dentro da mesma etapa NÃO é entrada (#5337). A rota de mover
+    // emite `lead.stage_changed` também nesse caso, então quem decide que o fato
+    // não é uma mudança de etapa é este gatilho: sem origem diferente da destino,
+    // o evento não descreve entrada. `matched:false` → 'skipped', sem efeito.
+    const etapaOrigem = textoOuNulo(row.payload.from_stage_id);
+    if (etapaOrigem === etapaDestino) return summary;
+  }
   summary.matched = true;
 
   const armados = (await deps.db.carregaPointersDeEtapa(row.organization_id)).filter(
@@ -173,15 +262,45 @@ export async function aplicaGatilhoDeEtapa(
   // custo puro.
   if (armados.length === 0) return summary;
 
+  // Importação de planilha não inscreve (#5501): o card nasceu na etapa, mas o
+  // disparo em massa é o que a doutrina anti-banimento existe para impedir. O
+  // corte é o MESMO de `gatilho-lead.ts`, pela mesma marca no evento.
+  if (nascimento && row.metadata?.via === ORIGEM_DA_PLANILHA) {
+    summary.vindos_de_planilha = armados.length;
+    return summary;
+  }
+
   const contatoId = await deps.db.carregaContatoDoNegocio(row.organization_id, negocioId);
   if (!contatoId) {
     summary.sem_contato = armados.length;
     return summary;
   }
 
+  // Doc 301 = B: a IA moveu o card no modo ASSISTIDO (ou a regra que rodou por
+  // causa dela). Sequência fala com o cliente, então não inscreve: o handler
+  // abre o aviso na Central, e quem quiser inscreve pelo painel do contato.
+  if (eventoDaIaNoAssistido(row)) {
+    summary.parados_no_assistido = armados.length;
+    return summary;
+  }
+
   for (const pointer of armados) {
-    const noDeGatilho = await deps.db.carregaNoDeGatilho(row.organization_id, pointer.active_version_id);
+    const noDeGatilho = await deps.db.carregaNoDeGatilho(
+      row.organization_id,
+      pointer.active_version_id,
+    );
     if (!noDeGatilho) continue;
+    // #3852: este produtor NÃO passa o canal, e é deliberado. O evento
+    // `lead.stage_changed` não carrega conversa: o payload do gatilho traz só
+    // `lead_id/from_stage_id/to_stage_id` (`supabase/baseline.sql:244`), e a
+    // conversa só é resolvida DEPOIS, no INSERT (`serviceForEvent` →
+    // `fn_service_event_origin`, `supabase/baseline.sql:20571`/`20577` — que
+    // escolhe a sessão pelo snapshot do comando, não por "a última conversa").
+    // Deduzir a conversa aqui escolheria uma sessão possivelmente diferente da
+    // que o envio vai usar, e o turno resolve o agente pelo número
+    // (`agent-config.ts:430`, `v.channel_session_id = $2`): persona de um número
+    // e envio por outro. Diferença haveria, conserto não. Fica o comportamento
+    // por organização até o evento ter canal.
     const { agentId, barrado } = await decidirAgenteDoEnrollmentAutomatico(
       deps.gateDb,
       row.organization_id,
@@ -200,13 +319,16 @@ export async function aplicaGatilhoDeEtapa(
       pointer_id: pointer.id,
       version_id: pointer.active_version_id,
       contact_id: contatoId,
+      // #4191: a inscrição nasce do NEGÓCIO que mudou de etapa, não do contato.
+      lead_id: negocioId,
       current_node_id: noDeGatilho.id,
       // `next_eval_at` NÃO vai: o default do banco decide. Ver o comentário na
       // interface e a migration 0147.
       agent_id: agentId,
     });
     if (!inserted) {
-      if (reason === "stale_origin") summary.skipped_stale_origin = (summary.skipped_stale_origin ?? 0) + 1;
+      if (reason === "stale_origin")
+        summary.skipped_stale_origin = (summary.skipped_stale_origin ?? 0) + 1;
       else summary.skipped_existing++;
       continue;
     }
@@ -258,18 +380,13 @@ export function createSupabaseGatilhoEtapaDb(admin: SupabaseClient): GatilhoEtap
         trigger_config: unknown;
         surface?: string | null;
       }>) {
-        // Roteiro de atendimento (0394) é do turno, nunca do relógio: o banco
-        // já o prende em gatilho manual, e este corte é a segunda porta.
-        if (!row.active_version_id || row.surface === "atendimento") continue;
-        // O parse é o MESMO schema do publish — um `trigger_config` que não
-        // passa nele não arma nada, em vez de armar torto.
-        const parsed = triggerConfigSchema.safeParse(row.trigger_config);
-        if (!parsed.success || parsed.data.kind !== "stage_change") continue;
+        const stageId = etapaQueOPointerArma(row);
+        if (!stageId || !row.active_version_id) continue;
         pointers.push({
           id: row.id,
           organization_id: row.organization_id,
           active_version_id: row.active_version_id,
-          stage_id: parsed.data.params.stage_id,
+          stage_id: stageId,
         });
       }
       return pointers;
@@ -301,13 +418,19 @@ export function createSupabaseGatilhoEtapaDb(admin: SupabaseClient): GatilhoEtap
 
     async insereEnrollment(input) {
       const { service_origin: _origin, event_id, ...values } = input;
-      const boundary = event_id ? await serviceForEvent(admin, input.organization_id, event_id, input.contact_id) : null;
+      const boundary = event_id
+        ? await serviceForEvent(admin, input.organization_id, event_id, input.contact_id)
+        : null;
       if (!boundary) return { inserted: false, id: null, reason: "stale_origin" };
       // O `.select("id")` não é enfeite: sem o id não há linha de proveniência,
       // e o enrollment apareceria na fila sem dizer de onde veio.
       const { data, error } = await admin
         .from("followup_enrollments")
-        .insert({ ...values, conversation_id: boundary.conversation_id, service_boundary: boundary })
+        .insert({
+          ...values,
+          conversation_id: boundary.conversation_id,
+          service_boundary: boundary,
+        })
         .select("id")
         .maybeSingle();
       if (error) {

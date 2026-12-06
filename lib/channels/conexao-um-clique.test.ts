@@ -11,12 +11,16 @@
  *   4. a volta só conclui com o estado DESTA organização, no prazo, com o
  *      perfil assinado e a conta confirmada pelo provedor naquele perfil;
  *   5. a conexão entra no webhook ÚNICO da instalação (nunca uma assinatura
- *      por número), e reconectar uma sessão do primeiro desenho entrega a
- *      assinatura própria dela para ser apagada (`legado`);
+ *      por número), e reconectar uma sessão que guarda outra assinatura
+ *      entrega essa assinatura para ser apagada (`legado`);
  *   6. o perfil e o webhook levam a marca da INSTALAÇÃO no nome; sem marca
  *      própria, o perfil fica sem prefixo.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import type * as Limites from "@/lib/cobranca/limites";
+
+import type * as ConexaoPelaInstalacao from "./zernio/conexao-pela-instalacao";
 
 const h = vi.hoisted(() => ({
   chave: vi.fn(),
@@ -42,14 +46,14 @@ vi.mock("./connect", () => ({
 }));
 vi.mock("@/lib/branding/saida", () => ({ marcaDaSaida: h.marca }));
 vi.mock("./zernio/conexao-pela-instalacao", async (original) => ({
-  ...(await original<typeof import("./zernio/conexao-pela-instalacao")>()),
+  ...(await original<typeof ConexaoPelaInstalacao>()),
   garantirPerfil: h.garantirPerfil,
   whatsappDoPerfil: h.whatsappDoPerfil,
   urlDaPaginaDeConexao: h.urlDaPagina,
   contaConectadaNoPerfil: h.contaNoPerfil,
 }));
 vi.mock("@/lib/cobranca/limites", async (original) => ({
-  ...(await original<typeof import("@/lib/cobranca/limites")>()),
+  ...(await original<typeof Limites>()),
   lerLimiteDoPlano: h.limite,
 }));
 vi.mock("@/lib/webhooks/secrets", () => ({
@@ -78,7 +82,7 @@ const ctx: ContextoDaConexao = {
   agora: AGORA,
   publicBase: "https://crm.exemplo.com",
 };
-const opcoes = { coexistencia: true, marca: "Chatea APP", cor: "#206ce8" };
+const opcoes = { coexistencia: true, marca: "Marca Exemplo", cor: "#206ce8" };
 
 /** Só a contagem de sessões da vaga do plano passa pelo banco aqui. */
 let emUso = 0;
@@ -99,7 +103,7 @@ const admin = {
 const sessaoDaInstalacao = {
   id: "sessao-1",
   accountId: CONTA,
-  phoneNumber: "+595981000000",
+  phoneNumber: "+5511987650000",
   displayName: "Loja",
   status: "WORKING",
   webhookPathToken: "token-que-ja-entrega",
@@ -124,11 +128,11 @@ beforeEach(() => {
   h.urlDaPagina.mockResolvedValue("https://provedor.test/cadastro");
   h.contaNoPerfil.mockResolvedValue({
     accountId: CONTA,
-    telefone: "+595981000000",
+    telefone: "+5511987650000",
     nome: "Loja da Ana",
   });
   h.limite.mockResolvedValue(null);
-  h.marca.mockResolvedValue({ nome: "Chatea APP", origens: { nome: "banco", cor: "banco" } });
+  h.marca.mockResolvedValue({ nome: "Marca Exemplo", origens: { nome: "banco", cor: "banco" } });
 });
 
 async function recusa(p: Promise<unknown>): Promise<ErroDaConexaoUmClique> {
@@ -172,7 +176,7 @@ describe("iniciar", () => {
     expect(h.garantirPerfil).toHaveBeenCalledWith("chave-da-instalacao", {
       id: ORG,
       nome: "Loja da Ana",
-      marca: "Chatea APP",
+      marca: "Marca Exemplo",
       perfilGravado: PERFIL,
     });
     // A marca da INSTALAÇÃO, nunca a da organização: é ela que separa este
@@ -209,7 +213,7 @@ describe("iniciar", () => {
   it("perfil que já tem o número conclui sem passar pela Meta", async () => {
     h.whatsappDoPerfil.mockResolvedValue({
       accountId: CONTA,
-      telefone: "+595981000000",
+      telefone: "+5511987650000",
       nome: "Loja da Ana",
     });
     const inicio = await iniciarConexaoUmClique(admin, ctx, opcoes);
@@ -224,7 +228,7 @@ describe("iniciar", () => {
       existingId: null,
       accountId: CONTA,
       credencial: { tipo: "instalacao", profileId: PERFIL },
-      phoneNumber: "+595981000000",
+      phoneNumber: "+5511987650000",
       displayName: "Loja da Ana",
     });
   });
@@ -309,7 +313,7 @@ describe("concluir", () => {
     });
     expect(c).toEqual({
       channelSessionId: "sessao-nova",
-      phoneNumber: "+595981000000",
+      phoneNumber: "+5511987650000",
       displayName: "Loja da Ana",
       webhookRegistrado: true,
     });
@@ -318,12 +322,12 @@ describe("concluir", () => {
       sessionId: "sessao-nova",
       apiKey: "chave-da-instalacao",
       publicBase: "https://crm.exemplo.com",
-      nome: "Chatea APP · um clique",
+      nome: "Marca Exemplo · um clique",
       legado: null,
     });
   });
 
-  it("reconectar reaproveita token e segredo, e a assinatura própria do primeiro desenho sai", async () => {
+  it("reconectar reaproveita token e segredo, e a assinatura que não é a compartilhada sai", async () => {
     h.find.mockResolvedValue(sessaoDaInstalacao);
     h.segredoAtual.mockResolvedValue("segredo-que-ja-assina");
     h.save.mockResolvedValue({ error: null, id: "sessao-1" });

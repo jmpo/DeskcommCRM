@@ -17,18 +17,17 @@ import { deriveLgpdFromContact, type LgpdInput } from '../../guardrails/lgpd/leg
 import { isoLocalComOffset } from '@/lib/tempo/agora';
 import { logger } from '@/lib/logger';
 import { nomeDoContato } from '@/lib/contacts/rotulo-do-contato';
-import { lerAnuncioDaMensagem, mesmoAnuncio, type AnuncioDaMensagem } from '@/lib/leads/atribuicao-de-anuncio';
 import { lerRemetenteDeGrupo } from '@/lib/messaging/remetente-de-grupo';
+// A mesma régua de "primeiro nome" do balão (#4031): o rótulo do prompt e o da
+// tela saem iguais para a mesma pessoa.
+import { primeiroNomeDeQuemEnviou } from '@/lib/inbox/nome-no-balao';
+import { frameMediaBody, frameMidiaEnviada, INICIO_DA_MOLDURA_DE_MIDIA, MARCADOR_IMAGEM_NAO_VISTA } from './moldura-de-midia';
+import { MARCADOR_NAO_LIDA } from '@/lib/messaging/media/derivable';
 
-/**
- * Heurística conservadora de contagem: ~3,5 chars/token para pt-br (BPE real fica
- * entre 3,5 e 4; dividir por menos SUPERESTIMA tokens — erra pro lado seguro).
- */
-export const CHARS_PER_TOKEN = 3.5;
-
-export function countPayloadTokens(serialized: string): number {
-  return Math.ceil(serialized.length / CHARS_PER_TOKEN);
-}
+// A régua mora num módulo folha para a tela usar a mesma conta (ver o cabeçalho de lá).
+import { countPayloadTokens } from '@/lib/ai/estimativa-de-tokens';
+import { corpoComACitacao, semACitacao } from '../../agent/citacao-da-bolha';
+export { CHARS_PER_TOKEN, countPayloadTokens } from '@/lib/ai/estimativa-de-tokens';
 
 /** Knobs do payload (env LEAD_CONTEXT_*; defaults documentados no .env.example). */
 export interface LeadContextKnobs {
@@ -36,6 +35,13 @@ export interface LeadContextKnobs {
   historyLimit: number;
   /** Teto do payload serializado, contado por countPayloadTokens (default 1000). */
   maxTokens: number;
+  /**
+   * O agente que vai ler vê imagens (`image_vision_enabled`, 9108)? `false` troca
+   * toda foto do histórico por `MARCADOR_IMAGEM_NAO_VISTA` — mesmo quando a
+   * descrição existe porque outro agente da empresa a pediu. Ausente = vê (quem
+   * lê sem agente: follow-up, classificador).
+   */
+  verImagens?: boolean;
 }
 
 /** Uma mensagem do histórico, já curada. */
@@ -44,16 +50,24 @@ export interface LeadContextMessage {
   /** Corpo textual; mídia usa o derivado (transcrição/visão/pdf) ou marcador [tipo]. */
   body: string;
   /**
-   * Quem escreveu esta mensagem quando ela veio de um GRUPO (#2729).
+   * Quem escreveu esta mensagem (#2729 nos grupos, #4580 nas enviadas).
    *
-   * Numa conversa 1:1 o autor é óbvio: é o contato da ficha. Num grupo há três
-   * pessoas na mesma conversa — a empresa, o cliente e a dona — e sem este campo
-   * o modelo lê todas elas como a MESMA voz, ou como "o cliente". O dado já
-   * existe gravado (`messages.metadata.group_sender`, do ingest de grupo); ele
-   * só não chegava aqui.
+   * Numa conversa 1:1 RECEBIDA o autor é óbvio: é o contato da ficha, e o campo
+   * fica ausente. Num grupo há três pessoas na mesma conversa — a empresa, o
+   * cliente e a dona — e sem este campo o modelo lê todas elas como a MESMA voz,
+   * ou como "o cliente". O dado já existe gravado (`messages.metadata.group_sender`,
+   * do ingest de grupo); ele só não chegava aqui.
    *
-   * AUSENTE (não `null`) nas conversas 1:1 e nas mensagens enviadas por nós: o
-   * participante é do grupo, e só o grupo tem participante. `lid` fica de fora
+   * Nas mensagens ENVIADAS o autor também vinha ausente, e o efeito medido é o
+   * da #4580: a resposta do agente de vendas, a do agente de suporte e a de uma
+   * pessoa da equipe chegavam ao modelo do mesmo jeito ("nós"), e o agente lia o
+   * que outro escreveu como se fosse dele. Aqui o rótulo segue o vocabulário da
+   * tela (`MessageBubble.senderLabel`, a mesma régua para o operador): `IA · {nome}`
+   * do agente que enviou, `Atendente · {primeiro nome}` de quem escreveu pela
+   * Caixa de entrada, e os emissores que não são nem gente nem agente com o
+   * rótulo que a coluna `messages.sent_via` garante (`Automação`, `Sistema`,
+   * `Celular`). O `phone` fica nulo nas enviadas: quem mandou não é participante
+   * de grupo, e telefone de atendente não é dado do prompt. `lid` fica de fora
    * de propósito — é identificador interno do WhatsApp, o modelo não decide nada
    * com ele, e o `phone` já é o que a tela mostra.
    */
@@ -153,25 +167,6 @@ export interface LeadContext {
    */
   last_human_decision: UltimaDecisaoHumana | null;
   /**
-   * O anúncio de onde o contato veio (título e texto), quando ele chegou por um
-   * clique em anúncio de WhatsApp. É o que diz ao agente QUAL produto a pessoa
-   * viu — sem isto, "hola, quiero info" chega sem assunto e o agente pergunta o
-   * que o anúncio já respondeu. Opcional: contato orgânico não tem.
-   */
-  anuncio_de_origem?: { titulo: string | null; texto: string | null };
-  /**
-   * O anúncio pelo qual o contato entrou por ÚLTIMO, quando ele é OUTRO que não
-   * o de origem. `anuncio_de_origem` é primeiro toque e nunca muda; numa loja
-   * com mais de um produto anunciado, a pessoa que veio pelo anúncio A e depois
-   * clicou no anúncio B mostrava ao agente só o A — e ele oferecia o produto
-   * errado a quem acabou de perguntar pelo B. Ausente quando o último anúncio é
-   * o mesmo da origem ou quando nenhuma mensagem veio de anúncio: repetir o
-   * mesmo anúncio duas vezes só gastaria token.
-   *
-   * `recebido_em` no fuso da organização, como `sent_at` das mensagens.
-   */
-  anuncio_mais_recente?: { titulo: string | null; texto: string | null; recebido_em: string };
-  /**
    * N7 — desfecho da última proposta com desfecho real (`enviada`, `aceita`,
    * `recusada`, `vencida`). `null` quando só há rascunho aberto ou nenhuma
    * proposta: rascunho não é desfecho (pode ser o que o próprio agente acabou
@@ -208,9 +203,6 @@ interface ContactRow {
   source: string | null;
   consent: Record<string, unknown> | null;
   is_anonymized: boolean;
-  ad_title: string | null;
-  ad_body: string | null;
-  ad_id?: string | null;
 }
 
 interface DecisionRow {
@@ -250,38 +242,169 @@ interface HistoryRow {
   media_mime: string | null;
   media_derived_text: string | null;
   sent_at: Date;
+  /**
+   * #4580 — quem enviou, tão certo quanto a coluna garante: `ai` (fala da IA),
+   * `user`/`crm` (uma pessoa pelo CRM, o default da coluna), `automation`,
+   * `system` ou `external_device`. Sem esta coluna não há como dizer de quem é
+   * a fala enviada.
+   */
+  sent_via?: string | null;
+  /** #4580 — a PESSOA que enviou pelo CRM; nulo em IA, automação, sistema e celular. */
+  sent_by_user_id?: string | null;
+  /**
+   * #1613 — a pessoa "em nome de" quem um token enviou. É a coluna que o servidor
+   * grava; `metadata.sent_on_behalf` só vale quando ela está preenchida (a mesma
+   * guarda do balão e do PDF).
+   */
+  sent_on_behalf_of_user_id?: string | null;
   /** #2729: `group_sender` do ingest de grupo — a única fonte de quem falou. */
   metadata: Record<string, unknown> | null;
-  /** A última plantilha da conversa, trazida de FORA da janela — ver `PLANTILHA_FIXADA_DIAS`. */
-  fixada?: boolean;
+  /**
+   * #2474 — a bolha que esta mensagem CITA (o "responder" do WhatsApp, gravado
+   * pelo ingest do canal e pela rota de envio, na seção de ingestão da doutrina
+   * de restrição de canal). Sem isto o turno lê
+   * "esse" e não sabe a que "esse" se refere.
+   */
+  reply_to_message_id?: string | null;
+  /** #2474 — o corpo da citada, já composto e truncado; preenchido por `resolverCitacoes`. */
+  citada?: string | null;
+  /** O último modelo aprovado da conversa, trazido de FORA da janela — ver `MODELO_FIXADO_DIAS`. */
+  fixado?: boolean;
 }
 
 /**
- * ─── A ÚLTIMA PLANTILHA QUE O CLIENTE RECEBEU ENTRA NO HISTÓRICO ────────────
+ * ─── O ÚLTIMO MODELO APROVADO QUE O CLIENTE RECEBEU ENTRA NO HISTÓRICO ──────
  *
  * O histórico é a janela do ATENDIMENTO atual (inbound da demanda corrente,
  * outbound desde `service_started_at`), cortada nas últimas `historyLimit`
- * mensagens. Uma plantilha de oferta pode cair fora dos dois cortes:
+ * mensagens. Um modelo aprovado com uma oferta — mandado por campanha, por
+ * fluxo de acompanhamento ou por gente — pode cair fora dos dois cortes:
  *
- *   - o cliente responde dias depois ("Sí, lo quiero" no botão), quando o
- *     atendimento anterior já fechou: a resposta abre um atendimento novo, e a
- *     plantilha é de antes do `service_started_at`;
+ *   - o cliente responde dias depois (o botão do modelo: "Sim, quero"), quando o
+ *     atendimento anterior já fechou: a resposta abre um atendimento novo, e o
+ *     modelo é de antes do `service_started_at`;
  *   - a conversa seguiu depois da oferta e ela passou das últimas N mensagens.
  *
  * Nos dois casos o agente respondia ao "sim" sem saber a que o cliente disse
- * sim — medido: oferta de ₲125.000 aceita e o agente confirmou ₲135.000, o
- * preço cheio, e ainda se apresentou de novo. A última plantilha enviada nos
- * últimos `PLANTILHA_FIXADA_DIAS` dias entra então na MESMA consulta (sem
- * leitura nova em voo), marcada `fixada`, e é a última a cair no orçamento de
- * tokens. Uma mensagem a mais, no máximo; quando ela já está na janela, nada
- * muda.
+ * sim — medido: a oferta com desconto foi aceita e o agente confirmou o preço
+ * cheio, e ainda se apresentou de novo. O último modelo enviado nos últimos
+ * `MODELO_FIXADO_DIAS` dias entra então na MESMA consulta (sem leitura nova em
+ * voo), marcado `fixado`, e é o último a cair no orçamento de tokens. Uma
+ * mensagem a mais, no máximo; quando ele já está na janela, nada muda.
  */
-const PLANTILHA_FIXADA_DIAS = 30;
+const MODELO_FIXADO_DIAS = 30;
 
-/** Ordem cronológica, sem a cópia fixada de uma plantilha que já está na janela. */
-export function historicoComAPlantilhaFixada(linhasDaMaisNova: HistoryRow[]): HistoryRow[] {
-  const naJanela = new Set(linhasDaMaisNova.filter((l) => !l.fixada && l.id).map((l) => l.id));
-  return linhasDaMaisNova.filter((l) => !(l.fixada && l.id && naJanela.has(l.id))).reverse();
+/** Ordem cronológica, sem a cópia fixada de um modelo que já está na janela. */
+export function historicoComOModeloFixado(linhasDaMaisNova: HistoryRow[]): HistoryRow[] {
+  const naJanela = new Set(linhasDaMaisNova.filter((l) => !l.fixado && l.id).map((l) => l.id));
+  return linhasDaMaisNova.filter((l) => !(l.fixado && l.id && naJanela.has(l.id))).reverse();
+}
+
+/** Os `sent_via` que a tela rotula como uma PESSOA da equipe (`MessageBubble.senderLabel`). */
+const SENT_VIA_DE_PESSOA: ReadonlySet<string> = new Set(['user', 'crm']);
+
+/** Texto útil ou `null` — `metadata` é JSONB e já veio número onde se espera nome. */
+function textoUtil(valor: unknown): string | null {
+  if (typeof valor !== 'string') return null;
+  const limpo = valor.trim();
+  return limpo.length > 0 ? limpo : null;
+}
+
+/**
+ * O RÓTULO DE QUEM ENVIOU (#4580) — o autor que faltava nas mensagens de saída.
+ *
+ * O histórico só dizia o sentido ("nós"), então a resposta do agente de vendas, a
+ * do agente de suporte e a de uma pessoa da equipe chegavam ao modelo como uma
+ * voz só: ele lia o que outro escreveu como se fosse dele, repetia, contradizia
+ * ou assumia compromisso alheio. O campo é o MESMO `sender` do grupo (#2729) e o
+ * vocabulário é o da tela — `MessageBubble.senderLabel` é a régua do operador, e
+ * duas réguas para o mesmo dado divergem com o tempo.
+ *
+ * A ordem dos ramos é a de quem tem dado mais forte: a pessoa "em nome de" que um
+ * token enviou (#1613), depois a IA (com o nome que o envio gravou, #3649),
+ * depois quem apertou o botão no CRM, e por fim as máquinas, que a coluna
+ * `sent_via` nomeia sem ambiguidade. `null` só quando a própria coluna do autor
+ * não veio — aí não há o que afirmar, e inventar autor é pior que calar.
+ *
+ * `nomesDaEquipe` vem de fora (uma consulta por contexto) e é opcional: sem ele
+ * o rótulo cai em "Atendente", que é exatamente o que a tela faz quando o nome
+ * do atendente não resolve.
+ */
+export function remetenteDaSaida(
+  m: Pick<HistoryRow, 'sent_via' | 'sent_by_user_id' | 'sent_on_behalf_of_user_id' | 'metadata'>,
+  nomesDaEquipe: ReadonlyMap<string, string | null> = new Map(),
+): { name: string; phone: null } | null {
+  const sentVia = m.sent_via ?? null;
+  if (sentVia === null) return null;
+
+  // O nome gravado em `metadata.sent_on_behalf` só vale com a coluna preenchida:
+  // é a guarda do balão (`MessageBubble`) e do PDF (`exporta-pdf`).
+  const emNomeDe = m.sent_on_behalf_of_user_id ? m.metadata?.sent_on_behalf : undefined;
+  if (emNomeDe !== null && typeof emNomeDe === 'object') {
+    const nome = primeiroNomeDeQuemEnviou((emNomeDe as Record<string, unknown>).user_name);
+    return { name: nome !== null ? `Atendente · ${nome}` : 'Atendente', phone: null };
+  }
+
+  if (sentVia === 'ai') {
+    const nome = textoUtil(m.metadata?.ai_actor_name);
+    return { name: nome !== null ? `IA · ${nome}` : 'IA', phone: null };
+  }
+
+  if (SENT_VIA_DE_PESSOA.has(sentVia)) {
+    const nome = m.sent_by_user_id
+      ? primeiroNomeDeQuemEnviou(nomesDaEquipe.get(m.sent_by_user_id) ?? null)
+      : null;
+    return { name: nome !== null ? `Atendente · ${nome}` : 'Atendente', phone: null };
+  }
+
+  // O que não é gente nem agente: o rótulo é o da tela, e a coluna o garante.
+  if (sentVia === 'automation') return { name: 'Automação', phone: null };
+  if (sentVia === 'system') return { name: 'Sistema', phone: null };
+  if (sentVia === 'external_device') return { name: 'Celular', phone: null };
+  return null;
+}
+
+/**
+ * O NOME de cada pessoa da equipe que enviou pelo CRM neste histórico — UMA
+ * consulta por contexto, nunca por mensagem (#4580).
+ *
+ * O nome não está em `messages`: o envio grava o ID (`sent_by_user_id`) e o nome
+ * mora em `auth.users.raw_user_meta_data`, que o pool do motor só alcança pela
+ * função `fn_nomes_dos_membros` (migration 9314, `security definer`, `service_role`).
+ * É a mesma leitura que a tela faz pelo admin client desde o #4031 — aqui sem RTT
+ * ao GoTrue, porque do lado do motor já existe Postgres direto. Nome de pessoa
+ * NUNCA é lido de `metadata`: ali é entrada do cliente (#3649).
+ *
+ * Nunca lança: sem `service_role`, com a função ausente numa instalação antiga ou
+ * com a leitura falhando, o mapa volta vazio e o rótulo cai em "Atendente" —
+ * autoria perdida é melhor que turno derrubado.
+ */
+async function nomesDaEquipeNoHistorico(
+  db: Queryable,
+  tenantId: string,
+  history: HistoryRow[],
+): Promise<Map<string, string | null>> {
+  const ids = new Set<string>();
+  for (const m of history) {
+    if (m.direction !== 'outbound' || !m.sent_by_user_id) continue;
+    if (!SENT_VIA_DE_PESSOA.has(m.sent_via ?? '')) continue;
+    ids.add(m.sent_by_user_id);
+  }
+  if (ids.size === 0) return new Map();
+  try {
+    const { rows } = await db.query<{ user_id: string; full_name: string | null }>(
+      `select n.user_id::text as user_id, n.full_name
+         from fn_nomes_dos_membros($1, $2::uuid[]) n`,
+      [tenantId, [...ids]],
+    );
+    return new Map(rows.map((r) => [r.user_id, r.full_name]));
+  } catch (err) {
+    logger.warn('lead-context: nome de quem enviou não lido — a fala sai sem nome', {
+      organizationId: tenantId,
+      erro: err instanceof Error ? err.message : String(err),
+    });
+    return new Map();
+  }
 }
 
 export async function getLeadContext(
@@ -291,9 +414,7 @@ export async function getLeadContext(
   knobs: LeadContextKnobs,
 ): Promise<LeadContextResult> {
   const { rows: contactRows } = await db.query<ContactRow>(
-    `select name, display_name, email, phone_number, tags, is_blocked, is_personal, source, consent, is_anonymized,
-            source_metadata->>'ad_title' as ad_title, source_metadata->>'ad_body' as ad_body,
-            source_metadata->>'ad_id' as ad_id
+    `select name, display_name, email, phone_number, tags, is_blocked, is_personal, source, consent, is_anonymized
      from contacts where organization_id = $1 and id = $2`,
     [input.tenantId, input.leadId],
   );
@@ -337,7 +458,7 @@ export async function getLeadContext(
             .query<HistoryRow>(
               `select * from (
                 (select id, direction, type, body, media_url, media_storage_path, media_mime,
-                        media_derived_text, sent_at, metadata, false as fixada
+                        media_derived_text, sent_at, metadata, sent_via, sent_by_user_id, sent_on_behalf_of_user_id, reply_to_message_id, false as fixado
                  from messages
                  where organization_id = $1 and conversation_id = $2
                    and direction in ('inbound', 'outbound')
@@ -349,7 +470,7 @@ export async function getLeadContext(
                  limit $3)
                 union all
                 (select id, direction, type, body, media_url, media_storage_path, media_mime,
-                        media_derived_text, sent_at, metadata, true as fixada
+                        media_derived_text, sent_at, metadata, sent_via, sent_by_user_id, sent_on_behalf_of_user_id, reply_to_message_id, true as fixado
                  from messages
                  where organization_id = $1 and conversation_id = $2
                    and direction = 'outbound' and type = 'template'
@@ -358,15 +479,20 @@ export async function getLeadContext(
                  limit 1)
                ) h
                order by sent_at desc, id desc`,
-              [input.tenantId, conversationId, knobs.historyLimit, PLANTILHA_FIXADA_DIAS],
+              [input.tenantId, conversationId, knobs.historyLimit, MODELO_FIXADO_DIAS],
             )
-            .then((r) => historicoComAPlantilhaFixada(r.rows))
+            .then((r) => historicoComOModeloFixado(r.rows))
         : Promise.resolve<HistoryRow[]>([]),
       db.query<{ desfecho: string }>(
         `select distinct d.desfecho from demandas d join demanda_conversas dc on dc.demanda_id=d.id and dc.organization_id=d.organization_id
          where d.organization_id=$1 and dc.conversation_id=$2 and d.fechada_em is not null limit 5`,
         [input.tenantId, conversationId]),
     ]);
+    // #2474 — a bolha citada, DEPOIS do corte da janela (uma ida ao banco só, e
+    // nenhuma quando ninguém citou): o resto do turno não muda.
+    if (conversationId) {
+      await resolverCitacoes(db, input.tenantId, conversationId, history, knobs.verImagens ?? true);
+    }
     return { conversationId, history, previousOutcomes };
   };
 
@@ -418,24 +544,13 @@ export async function getLeadContext(
     }
   };
 
-  const [{ conversationId, history, previousOutcomes }, lastHumanDecision, [last_proposal, anuncioMaisRecente]] =
-    await Promise.all([
-      conversaHistoricoEDesfechos(),
-      ultimaDecisao(),
-      // O anúncio mais recente (fork) divide a vaga da proposta, em série: o turno
-      // tem teto de 4 consultas em voo (`tests/unit/turno-le-em-paralelo.test.ts`).
-      ultimaProposta().then(
-        async (proposta) =>
-          [
-            proposta,
-            await anuncioMaisRecenteDiferenteDaOrigem(db, input, {
-              titulo: contact.ad_title ?? null,
-              texto: contact.ad_body ?? null,
-              ad_id: contact.ad_id ?? null,
-            }),
-          ] as const,
-      ),
-    ]);
+  const [{ conversationId, history, previousOutcomes }, lastHumanDecision, last_proposal] =
+    await Promise.all([conversaHistoricoEDesfechos(), ultimaDecisao(), ultimaProposta()]);
+
+  // #4580 — o nome de quem da EQUIPE enviou sai em UMA consulta por contexto, e
+  // só quando há enviada de pessoa no histórico: conversa só de IA e de cliente
+  // não paga este RTT (a função devolve mapa vazio sem ir ao banco).
+  const nomesDaEquipe = await nomesDaEquipeNoHistorico(db, input.tenantId, history);
 
   // LGPD: base legal derivada DIRETO do contato (fonte da verdade, mesmo banco).
   // isProspecting=false: o MVP é inbound + follow-up — ambos respondem a lead que
@@ -473,67 +588,15 @@ export async function getLeadContext(
       },
       conversation_id: conversationId,
       last_human_decision: lastHumanDecision,
-      ...(contact.ad_title || contact.ad_body
-        ? { anuncio_de_origem: { titulo: contact.ad_title ?? null, texto: contact.ad_body ?? null } }
-        : {}),
-      ...(anuncioMaisRecente ? { anuncio_mais_recente: anuncioMaisRecente } : {}),
       last_proposal,
     },
     history,
     knobs.maxTokens,
     input.fuso,
+    knobs.verImagens ?? true,
+    nomesDaEquipe,
   );
   return { ok: true, context, tokenCount: countPayloadTokens(JSON.stringify(context)), lgpd };
-}
-
-/**
- * O último anúncio pelo qual o contato ENTROU, se for outro que não o de origem.
- *
- * Lê `messages.metadata.anuncio`, que a ingestão grava em cada mensagem nascida
- * de um clique em anúncio (`metadataDoAnuncio`). Não dá para reaproveitar o
- * histórico já carregado: ele é só o atendimento atual e só as últimas N
- * mensagens, e o clique que trouxe a pessoa de volta pode ter ficado antes das
- * duas fronteiras. A consulta é limitada: organização + contato (índice
- * `idx_messages_contact_id`), só entrada, a mais recente.
- *
- * Mesmo anúncio: ver `mesmoAnuncio`. Falha aberta, como a proposta: é contexto
- * auxiliar, e um jsonb malformado ou uma consulta que cai não podem derrubar o
- * turno — viram "sem anúncio mais recente".
- */
-async function anuncioMaisRecenteDiferenteDaOrigem(
-  db: Queryable,
-  input: { tenantId: string; leadId: string; fuso: string },
-  origem: AnuncioDaMensagem,
-): Promise<LeadContext['anuncio_mais_recente'] | null> {
-  try {
-    const { rows } = await db.query<{ anuncio: unknown; created_at: Date | string }>(
-      `select metadata->'anuncio' as anuncio, created_at
-         from messages
-        where organization_id = $1 and contact_id = $2
-          and direction = 'inbound'
-          and jsonb_typeof(metadata->'anuncio') = 'object'
-        order by created_at desc, id desc
-        limit 1`,
-      [input.tenantId, input.leadId],
-    );
-    const linha = rows[0];
-    const recente = lerAnuncioDaMensagem(linha?.anuncio);
-    if (!linha || !recente || (!recente.titulo && !recente.texto)) return null;
-    if (mesmoAnuncio(origem, recente)) return null;
-    const quando = new Date(linha.created_at);
-    if (Number.isNaN(quando.getTime())) return null;
-    return {
-      titulo: recente.titulo,
-      texto: recente.texto,
-      recebido_em: isoLocalComOffset(quando, input.fuso),
-    };
-  } catch (err) {
-    logger.warn('lead-context: consulta do anúncio mais recente falhou — contexto segue sem ela', {
-      organizationId: input.tenantId,
-      erro: err instanceof Error ? err.message : String(err),
-    });
-    return null;
-  }
 }
 
 /** As colunas do CRM de que o corpo de UMA mensagem depende. */
@@ -543,6 +606,8 @@ export interface CorpoDaMensagemRow {
   media_url: string | null;
   media_storage_path: string | null;
   media_derived_text: string | null;
+  /** Ausente = recebida (a linha do job só lê inbound). Decide o aviso de imagem não vista. */
+  direction?: string;
 }
 
 /**
@@ -564,20 +629,110 @@ export interface CorpoDaMensagemRow {
  * `@internal` só na intenção de não espalhar a receita: quem lê uma linha de
  * `messages` para o prompt passa por aqui, senão a composição volta a divergir.
  */
-export function corpoDaMensagem(m: CorpoDaMensagemRow): string {
+export function corpoDaMensagem(m: CorpoDaMensagemRow, verImagens = true): string {
+  // Agente que não vê imagens (9108): o aviso, nunca a descrição nem o `[image]`
+  // cru. Com `[documento]` o agente já inventou o conteúdo de um PDF que nunca
+  // leu (17/09, ver `MARCADOR_NAO_LIDA`); o aviso diz que chegou e que ele não viu.
+  // Só na foto que o CLIENTE mandou: na que nós mandamos, a legenda é nossa, e
+  // rotulá-la "do cliente" atribuiria a ele o que dissemos.
+  if (!verImagens && m.type === 'image' && m.direction !== 'outbound') {
+    const legenda = (m.body ?? '').trim();
+    return legenda === '' ? MARCADOR_IMAGEM_NAO_VISTA : `${MARCADOR_IMAGEM_NAO_VISTA}\nLegenda do cliente: ${legenda}`;
+  }
   const hasMedia = Boolean(m.media_storage_path || m.media_url);
-  const derived = m.media_derived_text;
+  const enviada = m.direction === 'outbound';
+  // O marcador de leitura falha diz "o cliente enviou": na mídia que NÓS
+  // enviamos ele vira o `[tipo]` de sempre (#5585).
+  const derived = enviada && m.media_derived_text === MARCADOR_NAO_LIDA ? null : m.media_derived_text;
   // Onda 3: legenda e derivado (transcrição/visão/pdf) COEXISTEM, e o derivado
   // vem ENQUADRADO (frameMediaBody) — sem isso o agente caía no reflexo
   // "não consigo ver mídia" mesmo tendo o conteúdo. Sem derivado, marcador [tipo].
-  return derived
-    ? frameMediaBody(m.type, m.body, derived)
-    : (m.body ?? (hasMedia ? `[${m.type}]` : ''));
+  // A mídia que enviamos leva a moldura de saída: a do cliente atribuía a ele a
+  // fala do atendente.
+  if (!derived) return m.body ?? (hasMedia ? `[${m.type}]` : '');
+  return enviada ? frameMidiaEnviada(m.type, m.body, derived) : frameMediaBody(m.type, m.body, derived);
+}
+
+/**
+ * ─── A BOLHA CITADA NO CONTEXTO DO TURNO (#2474) ─────────────────────────────
+ *
+ * O ingest já grava `messages.reply_to_message_id` (PR #2485) e a tela já desenha
+ * o fio (`ChatThread.tsx`). O TURNO, porém, lia só o corpo de cada linha: quando a
+ * cliente respondeu "esse" citando a bolha "Hoje, 15:30", o modelo recebeu um
+ * "esse" solto e escolheu o horário errado — no momento da decisão de compra.
+ *
+ * A regra daqui é a MESMA do resto do contexto: só a bolha citada (nunca a thread),
+ * truncada por tamanho, e nada que quebre o turno quando ela não existe (mensagem
+ * apagada, id de outro tenant, linha de reação). Citação ausente ⇒ corpo idêntico
+ * ao de hoje, byte a byte.
+ */
+export {
+  MARCADOR_DA_CITACAO,
+  LIMITE_DA_CITACAO,
+  textoDaCitacao,
+  corpoComACitacao,
+  semACitacao,
+} from '../../agent/citacao-da-bolha';
+
+/**
+ * Preenche `citada` nas linhas do histórico — UMA consulta por turno, e só quando
+ * alguma linha realmente cita outra (sem citação, zero consultas: o caminho de
+ * hoje continua com o mesmo número de idas ao banco).
+ *
+ * Escopo duro: `organization_id` + `conversation_id` da própria leitura. Uma citada
+ * de outra conversa/tenant não é achada, não entra, e o motivo vai para o log.
+ * Falha da consulta também NÃO derruba o turno: fica sem citação e registra.
+ */
+export async function resolverCitacoes(
+  db: Queryable,
+  tenantId: string,
+  conversationId: string,
+  history: readonly HistoryRow[],
+  verImagens = true,
+): Promise<void> {
+  const ids = [
+    ...new Set(
+      history
+        .map((m) => m.reply_to_message_id)
+        .filter((id): id is string => typeof id === 'string' && id.trim() !== ''),
+    ),
+  ];
+  if (ids.length === 0) return;
+  let porId: Map<string, string>;
+  try {
+    const { rows } = await db.query<CorpoDaMensagemRow & { id: string }>(
+      `select id, direction, type, body, media_url, media_storage_path, media_mime, media_derived_text
+       from messages
+       where organization_id = $1 and conversation_id = $2 and id = any($3::uuid[])`,
+      [tenantId, conversationId, ids],
+    );
+    porId = new Map(rows.map((r) => [r.id, corpoDaMensagem(r, verImagens)]));
+  } catch (erro) {
+    logger.warn(
+      'citacao_indisponivel: turno segue sem o texto da bolha citada',
+      { erro, tenantId, conversationId, citacoes: ids.length },
+    );
+    return;
+  }
+  for (const linha of history) {
+    const id = linha.reply_to_message_id;
+    if (typeof id !== 'string' || id.trim() === '') continue;
+    const texto = porId.get(id);
+    if (texto === undefined) {
+      logger.warn(
+        'citacao_nao_encontrada: id fora desta conversa/tenant ou mensagem apagada',
+        { tenantId, conversationId, citada: id },
+      );
+      continue;
+    }
+    linha.citada = texto;
+  }
 }
 
 /**
  * Encaixa o payload no orçamento (determinístico):
- *   1. mensagens mais ANTIGAS caem primeiro;
+ *   1. mensagens mais ANTIGAS caem primeiro — menos o modelo fixado
+ *      (`MODELO_FIXADO_DIAS`), que é o último a cair;
  *   2. restando uma única mensagem que ainda estoura, o corpo é cortado ao meio
  *      repetidamente até caber. Nunca erro fatal.
  */
@@ -586,24 +741,30 @@ function fitToBudget(
   history: HistoryRow[],
   maxTokens: number,
   fuso: string,
+  verImagens = true,
+  nomesDaEquipe: ReadonlyMap<string, string | null> = new Map(),
 ): LeadContext {
   let messages: LeadContextMessage[] = history.map((m) => {
     const hasMedia = Boolean(m.media_storage_path || m.media_url);
     // A composição do corpo é UMA só, exportada logo acima: a linha canônica do
     // job passa pela mesma função. Duas receitas para a mesma linha foi o defeito
     // da #617 — o histórico mostrava o texto do áudio e a abertura dizia vazio.
-    const body = corpoDaMensagem(m);
-    // #2729 — quem falou, quando há mais de uma pessoa na conversa. Só o
-    // recebido de grupo traz `group_sender` (o ingest grava só nesse sentido);
-    // nas demais linhas o campo fica AUSENTE, e o prompt não ganha ruído.
-    const remetente = m.direction === 'inbound' ? lerRemetenteDeGrupo(m.metadata) : null;
+    const body = corpoComACitacao(corpoDaMensagem(m, verImagens), m.citada);
+    // #2729/#4580 — quem falou. Recebida de grupo traz `group_sender` (o ingest
+    // grava só nesse sentido) e as demais recebidas ficam sem autor, porque numa
+    // 1:1 o autor é o contato da ficha. ENVIADA traz o autor que a linha garante
+    // (IA, pessoa da equipe, automação...) — sem isso o agente lia o que outro
+    // escreveu como se fosse dele.
+    const remetente =
+      m.direction === 'inbound' ? lerRemetenteDeGrupo(m.metadata) : remetenteDaSaida(m, nomesDaEquipe);
     return {
       direction: m.direction,
       body,
       // Hora de PAREDE do tenant, não UTC cru — ver o comentário de `sent_at` na
       // interface acima e o cabeçalho de `isoLocalComOffset`.
       sent_at: isoLocalComOffset(m.sent_at, fuso),
-      ...(remetente !== null && (remetente.name !== null || remetente.phone !== null)
+      ...(remetente !== null &&
+      (remetente.name !== null || remetente.phone !== null)
         ? { sender: { name: remetente.name, phone: remetente.phone } }
         : {}),
       ...(hasMedia ? { type: m.type, media_storage_path: m.media_storage_path, media_mime: m.media_mime } : {}),
@@ -613,49 +774,24 @@ function fitToBudget(
   const over = (msgs: LeadContextMessage[]): boolean =>
     countPayloadTokens(JSON.stringify(build(msgs))) > maxTokens;
 
-  // A plantilha fixada (sempre a mais antiga, quando veio de fora da janela) é
-  // a última a cair: é dela que sai o preço que o cliente está aceitando.
-  const fixada = history[0]?.fixada === true;
-  while (messages.length > (fixada ? 2 : 1) && over(messages)) {
-    messages = fixada ? [messages[0]!, ...messages.slice(2)] : messages.slice(1);
+  // O modelo fixado (sempre o mais antigo, quando veio de fora da janela) é o
+  // último a cair: é dele que sai o preço que o cliente está aceitando.
+  const fixado = history[0]?.fixado === true;
+  while (messages.length > (fixado ? 2 : 1) && over(messages)) {
+    messages = fixado ? [messages[0]!, ...messages.slice(2)] : messages.slice(1);
   }
-  if (fixada && messages.length === 2 && over(messages)) messages = messages.slice(1);
+  if (fixado && messages.length === 2 && over(messages)) messages = messages.slice(1);
   while (messages.length === 1 && messages[0]!.body.length > 0 && over(messages)) {
     messages = [{ ...messages[0]!, body: messages[0]!.body.slice(0, Math.floor(messages[0]!.body.length / 2)) }];
   }
   return build(messages);
 }
 
-/** Substantivo pt-br por tipo de mídia (p/ o enquadramento do derivado). */
-const MEDIA_NOUN: Record<string, string> = {
-  image: 'uma imagem',
-  video: 'um vídeo',
-  audio: 'um áudio',
-  document: 'um documento (PDF)',
-  sticker: 'uma figurinha',
-};
 
-/** Como toda mídia enquadrada começa — `textoDoClienteNaUltimaMensagem` a reconhece por ela. */
-const INICIO_DA_MOLDURA_DE_MIDIA = '[Mídia do cliente:';
-
-/**
- * Enquadra o derivado de mídia como PERCEPÇÃO do agente (Onda 3, ajuste pós-prova).
- * Sem isto, o modelo via a transcrição/descrição mas respondia "não consigo ver
- * mídia" por reflexo. O enquadramento diz explicitamente: o conteúdo já foi
- * processado; trate como se tivesse visto/ouvido; nunca negue a mídia. Legenda do
- * cliente (se houver) e conteúdo derivado coexistem. @internal exposto p/ teste.
- */
-export function frameMediaBody(type: string, caption: string | null, derived: string): string {
-  const noun = MEDIA_NOUN[type] ?? 'uma mídia';
-  const parts = [
-    `${INICIO_DA_MOLDURA_DE_MIDIA} ele enviou ${noun} e o sistema já processou o conteúdo pra você. ` +
-      `Trate o texto abaixo como se você mesma tivesse visto/ouvido — NUNCA responda que não ` +
-      `consegue ver/ouvir mídia. Comente ou use o conteúdo naturalmente.]`,
-  ];
-  if (caption && caption.trim() !== '') parts.push(`Legenda do cliente: ${caption.trim()}`);
-  parts.push(`Conteúdo: ${derived}`);
-  return parts.join('\n');
-}
+// A moldura e o seu desembrulho moram juntos em `moldura-de-midia.ts` (o cartão
+// da passagem precisa ler a mesma moldura de volta). Reexportado aqui porque é
+// por este módulo que o motor e os testes sempre a importaram.
+export { frameMediaBody, MARCADOR_IMAGEM_NAO_VISTA };
 
 /**
  * O que o CLIENTE digitou na última mensagem dele, e nada que o sistema compôs
@@ -674,9 +810,14 @@ export function frameMediaBody(type: string, caption: string | null, derived: st
  */
 export function textoDoClienteNaUltimaMensagem(messages: readonly LeadContextMessage[]): string {
   const ultima = messages.findLast((m) => m.direction === 'inbound');
-  if (!ultima || ultima.type !== undefined || ultima.body.startsWith(INICIO_DA_MOLDURA_DE_MIDIA)) return '';
-  return ultima.body;
+  if (!ultima || ultima.type !== undefined) return '';
+  // #2474: a citação entra no corpo que o MODELO lê; o que o cliente digitou é o
+  // corpo sem ela. A moldura se confere DEPOIS de tirar a citação: com ela na
+  // frente, o derivado de uma mídia já removida passaria por texto digitado.
+  const corpo = semACitacao(ultima.body);
+  return corpo.startsWith(INICIO_DA_MOLDURA_DE_MIDIA) ? '' : corpo;
 }
 
 /** @internal exposto p/ teste — não usar fora de testes. */
 export const __test_fitToBudget = fitToBudget;
+

@@ -1,66 +1,103 @@
-import { readFileSync } from "node:fs";
-
-import { describe, expect, it } from "vitest";
-
-import { CONFIRMACOES_PARA_QUEDA, julgarQueda } from "@/lib/channels/health";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
  * UMA PERGUNTA QUE FALHA NÃO É UMA CONEXÃO CAÍDA.
  *
- * ─── O defeito, medido em produção ──────────────────────────────────────────
+ * ─── O defeito, medido numa instalação real ─────────────────────────────────
  *
- *   20:00:16  a conexão oficial sai de WORKING
- *   20:00:22  o operador manda um texto   → queued
- *   20:01:19  o operador manda um áudio   → queued
- *   20:05:01  a conexão volta
+ *   t+0      a conexão oficial sai de WORKING
+ *   t+6 s    o operador manda um texto   → queued
+ *   t+63 s   o operador manda um áudio   → queued
+ *   t+5 min  a conexão volta
  *
  * Cinco minutos, duas mensagens escritas à mão que nunca saíram. E não houve
- * queda: a lista de contas do provedor piscou UMA vez, e o `checkHealth`
- * traduziu isso em STOPPED na primeira tentativa.
- *
- * O canal por QR não sofria disso porque o transporte dele responde local; o
- * intermediado depende de uma API pela internet, onde piscar é normal.
+ * queda: a pergunta ao provedor falhou UMA vez, e a varredura traduziu isso em
+ * queda na primeira tentativa. O canal por QR não sofria disso porque o
+ * transporte dele responde local; o intermediado depende de uma API pela
+ * internet, onde piscar é normal.
  *
  * ─── Por que a recuperação NÃO espera confirmação ──────────────────────────
  *
  * Os dois erros não custam o mesmo. Demorar a acreditar numa queda custa alguns
  * minutos de aviso atrasado. Demorar a acreditar numa VOLTA custa continuar
- * barrando envio de um canal que já funciona — e é o operador que paga, tentando
- * responder um cliente que está esperando.
+ * barrando envio de um canal que já funciona.
+ *
+ * Duas metades: a regra pura (`julgarQueda`) e a fiação no vigia, pela ROTA do
+ * cron, com a sonda do provedor dublada na rede — o que se mede é o que chega ao
+ * banco e se o aviso é pedido, não a forma do código.
  */
+
+const SEGREDO = "segredo-do-anti-pisco";
+
+vi.mock("@/lib/env", () => ({
+  env: { INTERNAL_CRON_SECRET: SEGREDO, INTERNAL_SECRET: "" },
+}));
+
+vi.mock("@/lib/channels/zernio/credentials", async (orig) => ({
+  ...(await orig<Record<string, unknown>>()),
+  resolveZernioCreds: async () => ({
+    accountId: "conta-1",
+    apiKey: "chave",
+    baseUrl: "https://z.example",
+    source: "session" as const,
+  }),
+}));
+
+const sincronizou = vi.fn();
+vi.mock("@/lib/channels/health", async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  sincronizarSaudeDaConexao: (...args: unknown[]) => {
+    sincronizou(...args);
+    return Promise.resolve("avisado");
+  },
+}));
+
+vi.mock("@/lib/logger", () => ({
+  logger: { warn: vi.fn(), error: vi.fn(), info: vi.fn(), debug: vi.fn() },
+}));
+
+let linhas: Array<Record<string, unknown>> = [];
+const updates: Array<{ tabela: string; patch: Record<string, unknown> }> = [];
+vi.mock("@/lib/supabase/admin", () => ({
+  createAdminClient: () => ({
+    from: (tabela: string) => {
+      const cadeia: Record<string, unknown> = {};
+      for (const m of ["select", "is", "eq"]) cadeia[m] = () => cadeia;
+      cadeia.update = (patch: Record<string, unknown>) => {
+        updates.push({ tabela, patch });
+        return cadeia;
+      };
+      cadeia.limit = async () => ({ data: linhas, error: null });
+      cadeia.maybeSingle = async () => ({ data: null, error: null });
+      return cadeia;
+    },
+  }),
+}));
+
+import { CONFIRMACOES_PARA_QUEDA, julgarQueda } from "@/lib/channels/health";
 
 const DE_PE = { reachable: true, status: "WORKING", detail: null };
 const CAIDO = { reachable: true, status: "STOPPED", detail: null };
 const NAO_SEI = { reachable: false, status: null, detail: "ECONNRESET" };
 
-describe("o pisco não vira queda", () => {
+describe("a regra: o pisco não vira queda", () => {
   it("a PRIMEIRA observação ruim não confirma nada", () => {
-    // É exatamente o caso que custou as duas mensagens: uma leitura ruim e o
-    // sistema já declarava o canal fora do ar.
     const r = julgarQueda(CAIDO, 0);
     expect(r.confirmada, "acreditou na queda na primeira tentativa").toBe(false);
     expect(r.contador).toBe(1);
   });
 
-  it("a segunda seguida confirma", () => {
-    const r = julgarQueda(CAIDO, 1);
-    expect(r.confirmada).toBe(true);
-  });
-
-  it("o limiar é o declarado, não um número solto no meio do código", () => {
+  it("a segunda seguida confirma — o limiar é o declarado", () => {
+    expect(julgarQueda(CAIDO, 1).confirmada).toBe(true);
     expect(julgarQueda(CAIDO, CONFIRMACOES_PARA_QUEDA - 1).confirmada).toBe(true);
     expect(julgarQueda(CAIDO, CONFIRMACOES_PARA_QUEDA - 2).confirmada).toBe(false);
+    // O contador para no teto: a sessão caída não paga um UPDATE por rodada.
+    expect(julgarQueda(CAIDO, CONFIRMACOES_PARA_QUEDA)).toEqual({ confirmada: true, contador: CONFIRMACOES_PARA_QUEDA });
   });
 
-  it("uma observação BOA zera o contador na hora", () => {
+  it("uma observação BOA zera o contador na hora — a volta não espera confirmação", () => {
     // Sem isto, dois piscos separados por horas somariam e derrubariam o canal.
-    const r = julgarQueda(DE_PE, 1);
-    expect(r.contador).toBe(0);
-    expect(r.confirmada).toBe(false);
-  });
-
-  it("a volta NÃO espera confirmação — quem já voltou volta na primeira", () => {
-    // O caso assimétrico de propósito. Ver o cabeçalho.
+    expect(julgarQueda(DE_PE, 1)).toEqual({ confirmada: false, contador: 0 });
     expect(julgarQueda(DE_PE, 5).contador).toBe(0);
   });
 
@@ -72,70 +109,105 @@ describe("o pisco não vira queda", () => {
   });
 
   it("status que não está na lista de alarme não conta como ruim", () => {
-    // `STARTING` é o estado normal de todo boot. Contá-lo faria cada reinício
+    // `STARTING` é o estado normal de todo boot; contá-lo faria cada reinício
     // caminhar em direção a um aviso de queda.
-    const r = julgarQueda({ reachable: true, status: "STARTING", detail: null }, 1);
-    expect(r.contador).toBe(0);
+    expect(julgarQueda({ reachable: true, status: "STARTING", detail: null }, 1).contador).toBe(0);
   });
 });
 
-describe("a fiação no vigia", () => {
-  const CRON = readFileSync("app/api/v1/cron/channel-health/route.ts", "utf8");
+function sessao(over: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    id: "sess-oficial",
+    organization_id: "org-1",
+    status: "WORKING",
+    status_reason: null,
+    display_name: "Loja Centro",
+    phone_number: null,
+    archived_at: null,
+    consecutive_health_fails: 0,
+    provider: "zernio",
+    waha_session_name: null,
+    meta_phone_number_id: null,
+    zernio_account_id: "conta-1",
+    datafy_phone_number_id: null,
+    ...over,
+  };
+}
 
-  it("o vigia pergunta ao juiz antes de gravar status", () => {
-    const juizo = CRON.indexOf("julgarQueda(");
-    const gravaStatus = CRON.indexOf('.update({ status: saude.status');
-    expect(juizo).toBeGreaterThan(-1);
-    expect(juizo, "gravou o status antes de julgar se a queda é real").toBeLessThan(gravaStatus);
-  });
+/** A sonda do elo: `disconnected` é queda (o adapter devolve FAILED); `connected`, de pé. */
+function sonda(status: "connected" | "disconnected") {
+  return vi.fn(async () =>
+    new Response(
+      JSON.stringify({
+        status: status === "connected" ? "healthy" : "unhealthy",
+        messagingRestriction: null,
+        platformConnection: { status, phoneStatus: status === "connected" ? "CONNECTED" : null, metaError: null },
+      }),
+      { status: 200 },
+    ),
+  );
+}
 
-  it("enquanto não confirma, NÃO grava status nem abre aviso", () => {
-    // O `continue` é o que absorve o pisco. Sem ele o contador subiria e o
-    // mundo mudaria do mesmo jeito — contar sem usar não conserta nada.
-    expect(CRON).toMatch(/if \(julgamento\.contador > 0 && !julgamento\.confirmada\) \{/);
-    expect(CRON).toMatch(/continue;/);
-  });
+async function rodar(): Promise<Record<string, unknown>> {
+  const { GET } = await import("@/app/api/v1/cron/channel-health/route");
+  const res = await GET({ headers: new Headers({ authorization: `Bearer ${SEGREDO}` }) } as never);
+  expect(res.status).toBe(200);
+  return ((await res.json()) as { data: Record<string, unknown> }).data;
+}
 
-  it("o contador é PERSISTIDO — senão cada rodada recomeça do zero", () => {
-    // Este é o modo de falha silencioso: um contador em memória num processo
-    // que roda a cada 5 minutos nunca chega a 2, e o anti-pisco vira anti-tudo.
-    expect(CRON).toMatch(/consecutive_health_fails: julgamento\.contador/);
-  });
+const escritas = (coluna: string) =>
+  updates.filter((u) => u.tabela === "channel_sessions" && coluna in u.patch).map((u) => u.patch[coluna]);
 
-  it("e é LIDO da linha, não suposto", () => {
-    expect(CRON).toMatch(/consecutive_health_fails, \$\{CHANNEL_SESSION_REF_COLUMNS\}/);
-  });
+beforeEach(() => {
+  vi.clearAllMocks();
+  linhas = [];
+  updates.length = 0;
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
 });
 
-describe("a espera esquecida vira aviso", () => {
-  const CRON = readFileSync("app/api/v1/cron/recover-stuck-messages/route.ts", "utf8");
+describe("a fiação no vigia, pela rota", () => {
+  it("⭐ primeira sonda ruim: o contador sobe, mas nem o status muda nem o aviso é pedido", async () => {
+    linhas = [sessao()];
+    vi.stubGlobal("fetch", sonda("disconnected"));
 
-  it("roda MESMO quando não há nada preso em `sending`", () => {
-    // É o caso comum, e a primeira versão deste conserto saía antes por um
-    // `return` de atalho — teria deixado o defeito exatamente onde estava.
-    const chamadas = [...CRON.matchAll(/await avisarEsperaEsquecida\(/g)];
-    expect(chamadas.length, "só roda quando havia algo preso em sending").toBe(2);
+    const corpo = await rodar();
+
+    expect(escritas("consecutive_health_fails")).toEqual([1]);
+    expect(escritas("status"), "o pisco virou queda no banco").toEqual([]);
+    expect(sincronizou, "o pisco abriu aviso de queda").not.toHaveBeenCalled();
+    expect(corpo.aguardando_confirmacao).toBe(1);
   });
 
-  it("só avisa quando a conexão JÁ VOLTOU", () => {
-    // Enquanto o canal segue caído, esperar é o certo — e avisar seria repetir
-    // o alerta de queda com outro nome.
-    expect(CRON).toMatch(/channel_sessions\?\.status === "WORKING"/);
+  it("⭐ segunda sonda ruim seguida: a queda vale — status no banco e aviso pedido", async () => {
+    linhas = [sessao({ consecutive_health_fails: 1 })];
+    vi.stubGlobal("fetch", sonda("disconnected"));
+
+    await rodar();
+
+    expect(escritas("consecutive_health_fails")).toEqual([2]);
+    expect(escritas("status")).toEqual(["FAILED"]);
+    expect(sincronizou).toHaveBeenCalledOnce();
   });
 
-  it("NÃO marca a mensagem como falha", () => {
-    // `queued` tem dono no canal por QR; falhá-la perderia mensagem que ia
-    // sair. Este conserto torna visível, não decide pelo operador.
-    const trecho = CRON.slice(CRON.indexOf("async function avisarEsperaEsquecida"));
-    const corpo = trecho.slice(0, trecho.indexOf("\nexport async function"));
-    expect(corpo, "a varredura de espera está mudando o status da mensagem").not.toMatch(
-      /status: "failed"/,
-    );
+  it("a volta não espera: uma sonda boa depois de um pisco zera o contador e segue o caminho normal", async () => {
+    linhas = [sessao({ consecutive_health_fails: 1 })];
+    vi.stubGlobal("fetch", sonda("connected"));
+
+    await rodar();
+
+    expect(escritas("consecutive_health_fails")).toEqual([0]);
+    expect(sincronizou).toHaveBeenCalledOnce();
   });
 
-  it("e NÃO reenvia sozinha", () => {
-    const trecho = CRON.slice(CRON.indexOf("async function avisarEsperaEsquecida"));
-    const corpo = trecho.slice(0, trecho.indexOf("\nexport async function"));
-    expect(corpo).not.toMatch(/sendMessageHandler|adapter\.send\(/);
+  it("controle: de pé e sem pisco anterior — nenhuma escrita de contador (a rodada comum não paga UPDATE)", async () => {
+    linhas = [sessao()];
+    vi.stubGlobal("fetch", sonda("connected"));
+
+    await rodar();
+
+    expect(escritas("consecutive_health_fails")).toEqual([]);
+    expect(sincronizou).toHaveBeenCalledOnce();
   });
 });

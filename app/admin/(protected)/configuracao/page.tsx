@@ -54,7 +54,7 @@ const ORDEM: readonly {
     grupo: "ia",
     titulo: "Inteligência artificial",
     resumo: "Como o atendimento automático opera.",
-    // A IA com que as empresas NOVAS nascem (migration 0780) é uma coluna de
+    // A IA com que as empresas NOVAS nascem (migration 9096) é uma coluna de
     // `platform_settings`, e quem a grava é Recursos opcionais — mas é aqui,
     // na tela que se chama "Configuração da instalação", que quem procura
     // "configurar a IA das empresas" chega primeiro. Mesmo motivo do ponteiro

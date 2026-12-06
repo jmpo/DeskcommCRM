@@ -50,7 +50,7 @@ describe("o preço digitado cai na régua da moeda", () => {
   });
 
   it("a planilha do catálogo usa as casas que recebe", () => {
-    const r = lerPlanilha("codigo,nome,preco\nPICO,Pico de alta presión,125.000\n", undefined, 0);
+    const r = lerPlanilha("codigo,nome,preco\nPICO,Pico de alta presión,125.000\n", undefined, { casas: 0 });
     expect("erro" in r).toBe(false);
     if (!("erro" in r)) expect(r.produtos[0]!.preco_cents).toBe(125_000);
   });

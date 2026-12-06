@@ -191,7 +191,30 @@ describe("o relatório por destinatário", () => {
     expect(p.lidos).toBe(2);
     expect(p.itens).toHaveLength(1);
     expect(p.temMais).toBe(true);
+    expect(p.total).toBe(3);
     expect(chamadas[0]!.url).toBe("https://parceiro.test/api/v1/broadcasts/bc_1/recipients?limit=2&skip=0");
+  });
+
+  it("resposta sem lista ou sem paginação não vira página vazia", async () => {
+    const ops = (await transmissaoDoParceiro(admin, { organizationId: "org-1", channelSessionId: "sess-1" }))!;
+    for (const corpo of [
+      { success: true },
+      { success: true, recipients: [] },
+      { success: true, recipients: [], pagination: { total: 0 } },
+      { success: true, pagination: { total: 0, hasMore: false } },
+    ]) {
+      respostas = [{ status: 200, corpo }];
+      await expect(ops.destinatarios("bc_1", { pular: 0, quantos: 2 })).rejects.toMatchObject({
+        status: 502,
+        codigo: "relatorio_inesperado",
+      });
+    }
+  });
+
+  it("sem `total` na paginação, o total fica desconhecido", async () => {
+    respostas = [{ status: 200, corpo: { success: true, recipients: [], pagination: { hasMore: false } } }];
+    const ops = (await transmissaoDoParceiro(admin, { organizationId: "org-1", channelSessionId: "sess-1" }))!;
+    await expect(ops.destinatarios("bc_1", { pular: 0, quantos: 2 })).resolves.toMatchObject({ lidos: 0, total: null });
   });
 });
 
@@ -207,5 +230,31 @@ describe("cancelar", () => {
     respostas = [{ status: 500, corpo: { error: "boom" } }];
     const ops = (await transmissaoDoParceiro(admin, { organizationId: "org-1", channelSessionId: "sess-1" }))!;
     await expect(ops.cancelar("bc_1")).rejects.toBeInstanceOf(ErroDaTransmissao);
+  });
+});
+
+describe("descartar", () => {
+  const abrir = async () =>
+    (await transmissaoDoParceiro(admin, { organizationId: "org-1", channelSessionId: "sess-1" }))!;
+
+  it("apaga o rascunho pelo DELETE da especificação", async () => {
+    const ops = await abrir();
+    await expect(ops.descartar("bc_1")).resolves.toBe(true);
+    expect(chamadas[0]).toMatchObject({ metodo: "DELETE", url: "https://parceiro.test/api/v1/broadcasts/bc_1" });
+  });
+
+  it("404: já não existe, é o que se queria", async () => {
+    respostas = [{ status: 404, corpo: { error: "Not found" } }];
+    await expect((await abrir()).descartar("bc_1")).resolves.toBe(true);
+  });
+
+  it("400: já não é rascunho, nada foi apagado", async () => {
+    respostas = [{ status: 400, corpo: { error: "Only drafts can be deleted" } }];
+    await expect((await abrir()).descartar("bc_1")).resolves.toBe(false);
+  });
+
+  it("outra recusa sobe: sem isto, o id seria esquecido com o rascunho ainda lá", async () => {
+    respostas = [{ status: 500, corpo: { error: "boom" } }];
+    await expect((await abrir()).descartar("bc_1")).rejects.toBeInstanceOf(ErroDaTransmissao);
   });
 });

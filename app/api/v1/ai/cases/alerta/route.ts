@@ -51,7 +51,7 @@
  * `fn_definir_aviso_de_caso` faz, dentro da MESMA transação da escrita, oito
  * guardas que uma rota faria em oito idas ao banco com uma janela de corrida
  * entre cada duas: papel, suporte, MFA, E.164, canal da organização, modelo da
- * organização e da conexão (0783), recusa do número da própria organização e
+ * organização e da conexão (9094), recusa do número da própria organização e
  * recusa de número que já é um cliente. Um `upsert` daqui repetiria as oito e
  * divergiria delas no primeiro dia em que alguém mudasse uma. O que o banco NÃO
  * pergunta sobre o modelo — aprovado, uma variável só — a rota pergunta antes
@@ -80,6 +80,16 @@
  * `confirma_contato: true`. Isso é irreversível o bastante para custar um
  * clique deliberado.
  *
+ * ## …menos quando o número é da EQUIPE (#3900)
+ *
+ * Em `destino_modo = 'responsavel'` o destino é o WhatsApp pessoal de quem
+ * atende, e numa agência de viagens essa pessoa viaja pela própria agência — é
+ * cliente também. Tornar esse número interno é o defeito da issue: quando ela
+ * escreve como cliente, a mensagem não entra. Para número de membro ATIVO o
+ * banco não pergunta (não há consequência a confirmar) e responde
+ * `destino_e_de_membro`, que vira `autorizacao_do_destino` na auditoria. A rota
+ * não decide isso: ela só registra o que a função respondeu.
+ *
  * ## i18n
  *
  * `PASTAS_IGNORADAS` do gate de espanhol inclui `api`, então as frases desta
@@ -98,6 +108,7 @@ import { env } from "@/lib/env";
 import { mascara } from "@/lib/escalacao/aviso-ao-suporte";
 import { carregarModeloDoAviso, type MotivoDoModeloRecusado } from "@/lib/escalacao/modelo-do-aviso";
 import { limparCacheDoNumeroInterno } from "@/lib/escalacao/numero-interno-de-aviso";
+import { gravarMembrosSemAviso } from "@/lib/escalacao/membros-sem-aviso";
 import { lerEstadoDaTelaDeAviso } from "@/lib/escalacao/tela-do-aviso";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { requireSupportWrite } from "@/lib/impersonate/support";
@@ -127,12 +138,56 @@ const corpo = z
     /** `true` = "eu sei que este número é um cliente meu, e quero mesmo assim". */
     confirma_contato: z.boolean().optional(),
     /**
+     * COMO escolher quem recebe (#3803). `fixo` é o comportamento de sempre e o
+     * default da coluna; `responsavel` liga a cadeia conversa → negócio →
+     * carteira → número da empresa.
+     */
+    destino_modo: z.enum(["fixo", "responsavel"]).default("fixo"),
+    /**
+     * O WhatsApp de cada pessoa da equipe, gravado na MESMA transação da
+     * configuração (a função do banco faz as duas escritas).
+     *
+     * `whatsapp` é o número PESSOAL de quem atende (o nome da coluna em
+     * `user_organizations`). Três coisas diferentes, e confundi-las apaga
+     * número de gente (#3935):
+     *
+     * · a chave AUSENTE diz "a tela não falou deste membro" → o banco NÃO toca
+     *   na coluna. É o que permite salvar uma tela que não exibiu a equipe sem
+     *   zerar o número de quem está gravado;
+     * · `null` AFIRMA que a pessoa não tem número → grava nulo (é a forma de
+     *   apagar de propósito o número que a pessoa viu na tela);
+     * · string é o número novo, normalizado pelo corpo da função.
+     *
+     * A lista inteira ausente (`undefined`) também não toca em nada.
+     */
+    responsaveis: z
+      .array(
+        z
+          .object({
+            user_id: z.string().uuid(),
+            whatsapp: z.string().trim().nullable().optional(),
+          })
+          .strict(),
+      )
+      .max(200)
+      .optional(),
+    /**
      * O modelo aprovado que leva o aviso quando a conexão só manda modelo
-     * (migration 0783). Ausente/`null` = sem modelo: a conexão precisa mandar
+     * (migration 9094). Ausente/`null` = sem modelo: a conexão precisa mandar
      * texto livre. Gravar o que veio — inclusive o `null` — é o que impede um
      * modelo de outra conexão de ficar para trás depois de trocar de número.
      */
     modelo_id: z.string().uuid().nullable().optional(),
+    /**
+     * "Não enviar aviso de caso" por membro (#4989). SÓ quem a pessoa mexeu na
+     * tela: membro ausente da lista fica como está (a mesma lição do #3935).
+     * Gravado em `organizations.settings` DEPOIS do RPC — ver
+     * `lib/escalacao/membros-sem-aviso.ts`.
+     */
+    nao_avisar: z
+      .array(z.object({ user_id: z.string().uuid(), nao_avisar: z.boolean() }).strict())
+      .max(200)
+      .optional(),
   })
   .strict();
 
@@ -200,6 +255,16 @@ const RECUSAS_DO_RPC = {
     status: 422 as const,
     frase:
       "Esse é um dos números conectados da sua conta. Ele não pode receber os avisos, senão um responde ao outro sem parar.",
+  },
+  aviso_de_caso_destino_invalido: {
+    code: "validation_failed",
+    status: 422 as const,
+    frase: "Escolha uma forma de destino válida: o número da empresa ou o responsável pelo atendimento.",
+  },
+  aviso_de_caso_whatsapp_invalido: {
+    code: "validation_failed",
+    status: 422 as const,
+    frase: "Um dos números de WhatsApp da equipe não é válido. Use o código do país, por exemplo +55 31 99999-8888.",
   },
   aviso_de_caso_numero_de_cliente: {
     code: "aviso_numero_de_cliente",
@@ -292,6 +357,11 @@ export async function PUT(req: NextRequest): Promise<Response> {
       p_ligado: dados.ligado,
       p_confirma_contato: dados.confirma_contato ?? false,
       p_resposta_whatsapp_habilitada: dados.resposta_whatsapp_habilitada,
+      p_destino_modo: dados.destino_modo,
+      // A rota NÃO normaliza: quem normaliza é o corpo da função do banco, com a
+      // mesma régua da tela (`normalizarTelefoneDeAviso`). Normalizar nos dois
+      // lugares seria a segunda implementação da regra.
+      p_responsaveis: dados.responsaveis === undefined ? null : dados.responsaveis,
       p_modelo: modeloId,
     } as never,
   );
@@ -304,7 +374,12 @@ export async function PUT(req: NextRequest): Promise<Response> {
     return fail("internal_error", t("Não foi possível salvar o aviso."), 500, { requestId });
   }
 
-  const resultado = (data ?? {}) as { trocou_numero?: boolean; antes_ligado?: boolean };
+  const resultado = (data ?? {}) as {
+    trocou_numero?: boolean;
+    antes_ligado?: boolean;
+    /** #3900 — o destino é o WhatsApp de um membro ativo da equipe. */
+    destino_e_de_membro?: boolean;
+  };
 
   // ⚠️ O número entra MASCARADO. `api_audit_log` é append-only — sem UPDATE nem
   // DELETE para papel nenhum, nem para `service_role` —, então o que entra ali
@@ -326,8 +401,42 @@ export async function PUT(req: NextRequest): Promise<Response> {
       canal: dados.channel_session_id,
       modelo: modeloId,
       confirmou_contato: dados.confirma_contato ?? false,
+      // QUAL regra autorizou um destino que já é cliente (#3900). O banco diz se
+      // o número é de um membro ativo da equipe; sem esta linha, "a pessoa
+      // confirmou" e "o número é da equipe, e por isso não vira interno" ficam
+      // indistinguíveis num log append-only — e a próxima pessoa não consegue
+      // responder por que uma atendente continuou chegando ao CRM.
+      autorizacao_do_destino: resultado.destino_e_de_membro
+        ? "membro_da_equipe"
+        : dados.confirma_contato
+          ? "confirmacao_explicita"
+          : "sem_confirmacao",
+      // O MODO é o que muda o desenho do aviso depois desta entrega, e o log é
+      // append-only: sem ele não há como datar a troca de "número fixo" para
+      // "responsável" numa auditoria. CONTAGEM, nunca os números: telefone de
+      // funcionário no `api_audit_log` fica para sempre.
+      destino_modo: dados.destino_modo,
+      // Só quem RECEBEU número: chave ausente não grava nada (#3935), e `""`
+      // grava nulo — contar os dois diria um número que o banco não tem.
+      membros_com_whatsapp: (dados.responsaveis ?? []).filter(
+        (r) => typeof r.whatsapp === "string" && r.whatsapp !== "",
+      ).length,
     },
   });
+
+  // A marca "Não enviar aviso de caso" (#4989), DEPOIS do RPC: se ele recusou,
+  // nada da tela foi aceito e a marca também não entra. Não está na mesma
+  // transação porque o RPC é o da migration 0292 e mudá-lo pediria migration;
+  // se esta gravação falhar, a resposta diz exatamente o que ficou de fora.
+  const marca = await gravarMarca(authz, dados.nao_avisar ?? []);
+  if (!marca.ok) {
+    return fail(
+      "aviso_nao_avisar_nao_salvo",
+      t("O resto foi salvo, mas a marca \"Não enviar aviso de caso\" não. Salve de novo."),
+      500,
+      { requestId },
+    );
+  }
 
   // A resposta é o ESTADO inteiro recalculado, e não um `{ ok: true }`: salvar
   // pode mudar os alertas da tela (trocar de conexão muda o aquecimento, ligar
@@ -335,6 +444,101 @@ export async function PUT(req: NextRequest): Promise<Response> {
   // ou a fazer um GET logo atrás.
   const estado = await lerEstadoDaTelaDeAviso({
     db,
+    admin: createAdminClient(),
+    organizationId: authz.org.orgId,
+    urlPublica: env.NEXT_PUBLIC_APP_URL,
+  });
+  return ok(estado, { requestId });
+}
+
+/**
+ * Grava "Não enviar aviso de caso" (#4989) e audita o que de fato mudou. A
+ * auditoria vem DEPOIS da gravação e com as contagens do resultado: uma marca
+ * que não gravou, ou um id que não é membro ativo, não vira "ligou" num log
+ * append-only.
+ */
+async function gravarMarca(
+  authz: { org: { orgId: string }; user: { id: string } },
+  mudancas: ReadonlyArray<{ user_id: string; nao_avisar: boolean }>,
+): Promise<{ ok: boolean }> {
+  if (mudancas.length === 0) return { ok: true };
+  const resultado = await gravarMembrosSemAviso(createAdminClient(), authz.org.orgId, mudancas);
+  if (!resultado.ok) return { ok: false };
+  void audit({
+    action: "ai.case_alert_nao_avisar_changed",
+    organizationId: authz.org.orgId,
+    actorUserId: authz.user.id,
+    resourceType: "config_aviso_de_caso",
+    resourceId: authz.org.orgId,
+    metadata: {
+      ligados: resultado.ligados,
+      desligados: resultado.desligados,
+      // Pedidos para marcar quem não é (mais) membro ativo: não gravados.
+      ignorados: resultado.ignorados,
+    },
+  });
+  return { ok: true };
+}
+
+const corpoDaMarca = z
+  .object({
+    nao_avisar: z
+      .array(z.object({ user_id: z.string().uuid(), nao_avisar: z.boolean() }).strict())
+      .min(1)
+      .max(200),
+  })
+  .strict();
+
+/**
+ * `PATCH` — SÓ a marca "Não enviar aviso de caso" (#4989), sem o RPC.
+ *
+ * Existe porque o `PUT` sempre passa por `fn_definir_aviso_de_caso`, que toca
+ * `config_aviso_de_caso.updated_at` — e esse carimbo é a `config_revision` dos
+ * avisos de resposta do cliente já enfileirados (migration 9240). Marcar a
+ * fila não pode invalidar o aviso que a Ana está para receber. A tela usa o
+ * `PATCH` quando a única coisa que mudou foi a marca.
+ */
+export async function PATCH(req: NextRequest): Promise<Response> {
+  const supportDenied = await requireSupportWrite();
+  if (supportDenied) return supportDenied;
+
+  const requestId = randomUUID();
+  const authz = await requireRole("admin", { requestId, resource: "config_aviso_de_caso" });
+  if (!authz.ok) return authz.response;
+  const t = (texto: string) => traduzir(texto, authz.user.idioma);
+
+  // A MESMA régua que o RPC cobra no PUT: sem ela o PATCH seria a porta dos
+  // fundos de uma configuração que só uma sessão provada muda.
+  if (await mfaEmDivida()) {
+    return fail("mfa_required", t("Confirme a verificação em duas etapas."), 403, { requestId });
+  }
+
+  let bruto: unknown;
+  try {
+    bruto = await req.json();
+  } catch {
+    return fail("invalid_request", t("Body inválido."), 400, { requestId });
+  }
+  const parsed = corpoDaMarca.safeParse(bruto);
+  if (!parsed.success) {
+    return fail("validation_failed", t("Body inválido."), 422, {
+      requestId,
+      details: parsed.error.flatten(),
+    });
+  }
+
+  const marca = await gravarMarca(authz, parsed.data.nao_avisar);
+  if (!marca.ok) {
+    return fail(
+      "aviso_nao_avisar_nao_salvo",
+      t("Não foi possível salvar \"Não enviar aviso de caso\". Tente de novo."),
+      500,
+      { requestId },
+    );
+  }
+
+  const estado = await lerEstadoDaTelaDeAviso({
+    db: await createClient(),
     admin: createAdminClient(),
     organizationId: authz.org.orgId,
     urlPublica: env.NEXT_PUBLIC_APP_URL,

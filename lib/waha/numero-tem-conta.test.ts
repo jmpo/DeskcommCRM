@@ -18,8 +18,8 @@ const cliente = (impl: (s: string, p: string) => Promise<{ numberExists: boolean
 describe("numeroTemContaNoWhatsapp", () => {
   it("existe em alguma grafia → true, e pergunta pela sessão dada", async () => {
     const c = cliente(async () => ({ numberExists: true }));
-    expect(await numeroTemContaNoWhatsapp(c, "sessao", "+595981000001")).toBe(true);
-    expect(c.checkContactExists).toHaveBeenCalledWith("sessao", "595981000001");
+    expect(await numeroTemContaNoWhatsapp(c, "sessao", "+5511900000001")).toBe(true);
+    expect(c.checkContactExists).toHaveBeenCalledWith("sessao", "5511900000001");
   });
 
   it("todas as grafias respondidas e nenhuma existe → false", async () => {
@@ -38,6 +38,6 @@ describe("numeroTemContaNoWhatsapp", () => {
     const c = cliente(async () => {
       throw new Error("waha_502");
     });
-    expect(await numeroTemContaNoWhatsapp(c, "s", "+595981000001")).toBeNull();
+    expect(await numeroTemContaNoWhatsapp(c, "s", "+5511900000001")).toBeNull();
   });
 });

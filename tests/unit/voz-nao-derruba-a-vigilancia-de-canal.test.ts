@@ -46,8 +46,8 @@ vi.mock("@/lib/waha/client", () => ({ getWahaClient: () => null }));
 
 const sincronizou = vi.fn();
 // `importOriginal` e não um objeto literal: o módulo de saúde exporta MAIS do
-// que a função dublada (neste fork, `julgarQueda` e `CONFIRMACOES_PARA_QUEDA`
-// do anti-pisco, que a rota do cron importa), e um dublê que enumera exports à
+// que a função dublada (`defeitoDoNumero`, `motivoParaGravar` e `julgarQueda`,
+// que a rota do cron importa), e um dublê que enumera exports à
 // mão apaga em silêncio tudo que ele não listou — a rota quebra antes de
 // verificar coisa alguma e a asserção lê isso como "não verificou nada", que é
 // a mensagem errada. Espalhar o original mantém o dublê vivo para todo export
@@ -75,8 +75,8 @@ vi.mock("@/lib/supabase/admin", () => ({
       for (const m of ["select", "is", "eq"]) cadeia[m] = () => cadeia;
       cadeia.update = (patch: unknown) => {
         atualizou(patch);
-        // O dublê GRAVA de volta, como o banco faria. Este fork tem anti-pisco
-        // no vigia (`CONFIRMACOES_PARA_QUEDA`): a queda só é anunciada na
+        // O dublê GRAVA de volta, como o banco faria. O vigia tem anti-pisco
+        // (`CONFIRMACOES_PARA_QUEDA`): a queda só é anunciada na
         // segunda observação seguida, e o contador que conta essas observações
         // é `consecutive_health_fails` — uma coluna. Um dublê que aceita o
         // UPDATE e esquece deixa o contador preso em zero, a confirmação nunca
@@ -125,11 +125,11 @@ beforeEach(() => {
 /**
  * ⚠️ DUAS RODADAS, e não é enfeite do teste.
  *
- * Este fork tem anti-pisco no vigia de conexão (`CONFIRMACOES_PARA_QUEDA = 2`
- * em `lib/channels/health.ts`): uma observação de queda não vai ao banco
- * sozinha, porque medido em produção a conta oficial "caiu" às 20:00 e voltou
- * às 20:05 sem ter caído — e as mensagens do operador nesse intervalo foram
- * para `queued` e nunca saíram. A gravação acontece na CONFIRMAÇÃO.
+ * O vigia de conexão tem anti-pisco (`CONFIRMACOES_PARA_QUEDA = 2` em
+ * `lib/channels/health.ts`): uma observação de queda não vai ao banco sozinha,
+ * porque, medido numa instalação real, a conexão oficial "caiu" e voltou cinco
+ * minutos depois sem ter caído — e as mensagens do operador nesse intervalo
+ * foram para `queued` e nunca saíram. A gravação acontece na CONFIRMAÇÃO.
  *
  * Os casos abaixo medem o que o arquivo se propõe a medir — que a linha de voz
  * não derruba a varredura e que a org seguinte segue vigiada —, e para isso

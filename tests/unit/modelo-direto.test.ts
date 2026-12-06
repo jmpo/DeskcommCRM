@@ -26,7 +26,7 @@ const ENVIO = {
   channelSessionId: "22222222-2222-4222-8222-222222222222",
   provider: "provedor-do-teste",
   sessionRef: "conta-1",
-  to: "595990000000",
+  to: "5531900000000",
   name: "aviso_da_equipe",
   language: "pt_BR",
   values: { "1": "Lead novo · Cliente: Maria" },
@@ -58,7 +58,7 @@ describe("enviarModeloDireto", () => {
       expect.objectContaining({
         organizationId: ENVIO.organizationId,
         sessionRef: "conta-1",
-        to: "595990000000",
+        to: "5531900000000",
         name: "aviso_da_equipe",
         values: ENVIO.values,
         contrato: { name: "aviso", slots: [] },

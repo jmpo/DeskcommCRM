@@ -61,9 +61,10 @@ describe("executeStartMessageFlow", () => {
       message: "Fluxo não está ativo (precisa estar publicado).",
       status: 422,
     });
-    const result = await executeStartMessageFlow(baseCtx({ contact: { id: "c-1" } }), {
-      flow_pointer_id: POINTER,
-    });
+    const result = await executeStartMessageFlow(
+      baseCtx({ contact: { id: "c-1" } }),
+      { flow_pointer_id: POINTER },
+    );
     expect(result.status).toBe("skipped");
     expect(result.detail).toEqual({ reason: "flow_not_active" });
     expect(enroll).toHaveBeenCalledWith(
@@ -97,9 +98,10 @@ describe("executeStartMessageFlow", () => {
       message: "já ativo",
       status: 409,
     });
-    const result = await executeStartMessageFlow(baseCtx({ contact: { id: "c-1" } }), {
-      flow_pointer_id: POINTER,
-    });
+    const result = await executeStartMessageFlow(
+      baseCtx({ contact: { id: "c-1" } }),
+      { flow_pointer_id: POINTER },
+    );
     expect(result.status).toBe("failed");
     expect(result.error).toBe("live_enrollment_exists");
   });
@@ -158,7 +160,7 @@ describe("executeStartMessageFlow — replace_live_flow", () => {
     return {
       ...baseCtx({ contact: { id: "c-1" } }),
       admin,
-      ruleName: "Formulario web · confirmación",
+      ruleName: "Formulário do site · confirmação",
     };
   }
 
@@ -218,7 +220,7 @@ describe("executeStartMessageFlow — replace_live_flow", () => {
       event_type: EVENTO_SUBSTITUIDO_POR_REGRA,
       payload: {
         rule_id: "rule-1",
-        rule_name: "Formulario web · confirmación",
+        rule_name: "Formulário do site · confirmação",
         new_pointer_id: POINTER,
       },
     });

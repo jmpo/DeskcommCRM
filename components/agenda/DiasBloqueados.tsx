@@ -35,7 +35,7 @@
  * motor trata a faixa fechada como um compromisso (DECISÃO 12 de
  * `horarios-livres.ts`, buffer incluído) — o resto do dia segue a jornada.
  *
- * Pedido real (02/11/2026): a dona de uma agenda de demonstrações tinha um
+ * Pedido real numa instalação em 02/11/2026: a dona da agenda tinha um
  * compromisso pessoal numa tarde e queria tirar só aquela hora da oferta, sem
  * inventar um agendamento falso nem fechar o dia.
  */

@@ -63,6 +63,10 @@ export const FUSOS_OFERECIDOS: { codigo: string; rotulo: string }[] = [
   { codigo: "Europe/Rome", rotulo: "Roma (Itália)" },
   { codigo: "America/New_York", rotulo: "Nova York (EUA)" },
   { codigo: "America/Los_Angeles", rotulo: "Los Angeles (EUA)" },
+  // Aditivo, a pedido de quem opera do Líbano. Sem Beirute, o "dia" da Operação
+  // do dia e do relatório diário seria cortado na meia-noite de outro fuso — e o
+  // Líbano tem horário de verão, que nenhum deslocamento fixo acompanha.
+  { codigo: "Asia/Beirut", rotulo: "Beirute (Líbano)" },
   { codigo: "UTC", rotulo: "UTC" },
 ];
 
@@ -81,10 +85,10 @@ export const FUSOS_DO_ONBOARDING: { id: string; cidade: string }[] = [
   { id: "America/Manaus", cidade: "Manaus e Amazonas" },
   { id: "America/Cuiaba", cidade: "Cuiabá e Mato Grosso" },
   { id: "America/Rio_Branco", cidade: "Rio Branco e Acre" },
-  // A América hispânica entrou com o cadastro aberto em espanhol (QA de
-  // 26/10/2026): a pessoa de Assunção não achava a cidade dela e ficava com o
-  // relógio de São Paulo — uma hora de diferença em metade do ano. Todos já
-  // estavam em `FUSOS_OFERECIDOS`, a lista de Configurações.
+  // A América hispânica, porque a empresa nasce no fuso de quem se cadastra
+  // (`lib/auth/perfil-da-empresa-nova.ts`): sem a cidade aqui, o primeiro passo
+  // do onboarding mostrava São Paulo e regravava o fuso da empresa com ele.
+  // Todos já estavam em `FUSOS_OFERECIDOS`, a lista de Configurações.
   { id: "America/Asuncion", cidade: "Assunção" },
   { id: "America/Argentina/Buenos_Aires", cidade: "Buenos Aires" },
   { id: "America/Montevideo", cidade: "Montevidéu" },
@@ -99,6 +103,7 @@ export const FUSOS_DO_ONBOARDING: { id: string; cidade: string }[] = [
   { id: "Europe/Rome", cidade: "Roma" },
   { id: "America/New_York", cidade: "Nova York" },
   { id: "America/Los_Angeles", cidade: "Los Angeles" },
+  { id: "Asia/Beirut", cidade: "Beirute" },
   { id: "UTC", cidade: "Outro (horário universal)" },
 ];
 

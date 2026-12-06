@@ -43,10 +43,10 @@ describe("fusoDasExcecoes — o fuso em que o MOTOR lê as exceções", () => {
   });
 
   it("sem jornada (linha ausente) ou com jornada ilegível, cai no da organização", () => {
-    expect(fusoDasExcecoes(undefined, "America/Asuncion")).toBe("America/Asuncion");
-    expect(fusoDasExcecoes(null, "America/Asuncion")).toBe("America/Asuncion");
-    expect(fusoDasExcecoes({ timezone: "Fuso/Inexistente", windows: [] }, "America/Asuncion")).toBe(
-      "America/Asuncion",
+    expect(fusoDasExcecoes(undefined, "America/Manaus")).toBe("America/Manaus");
+    expect(fusoDasExcecoes(null, "America/Manaus")).toBe("America/Manaus");
+    expect(fusoDasExcecoes({ timezone: "Fuso/Inexistente", windows: [] }, "America/Manaus")).toBe(
+      "America/Manaus",
     );
   });
 });

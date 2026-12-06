@@ -28,7 +28,7 @@ describe("o defeito do número no cartão de Conexões", () => {
     expect(linha).toHaveTextContent("A Meta informa que este número não recebe mensagens. Reconecte o número.");
   });
 
-  it("⭐ em espanhol, com usted", () => {
+  it("⭐ em espanhol", () => {
     abrir("WORKING", DETALHE_NAO_RECEBE, "es");
     expect(screen.getByTestId("defeito-do-numero")).toHaveTextContent(
       "Meta informa que este número no recibe mensajes. Vuelva a conectar el número.",

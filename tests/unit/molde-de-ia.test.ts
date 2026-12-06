@@ -1,5 +1,5 @@
 /**
- * O MOLDE DE IA DAS EMPRESAS NOVAS — a regra do que se copia (migration 0780).
+ * O MOLDE DE IA DAS EMPRESAS NOVAS — a regra do que se copia (migration 9096).
  *
  * Três coisas, e cada uma pega um defeito diferente:
  *
@@ -152,7 +152,7 @@ function listasDeProvedor(corpo: string): string[][] {
 
 describe("o gatilho do banco escreve a mesma lista", () => {
   const baseline = readFileSync(join(RAIZ, "supabase", "baseline.sql"), "utf8");
-  const arquivo = readdirSync(join(RAIZ, "supabase", "migrations")).find((f) => /_0780_molde_de_ia/.test(f));
+  const arquivo = readdirSync(join(RAIZ, "supabase", "migrations")).find((f) => /_9096_molde_de_ia/.test(f));
   const migration = readFileSync(join(RAIZ, "supabase", "migrations", arquivo ?? "inexistente"), "utf8");
   const esperado = [...PROVEDORES_DO_MOLDE].sort();
 

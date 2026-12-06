@@ -350,7 +350,7 @@ test("o follow-up tem modelo próprio — está em 'Atender o cliente', aceita e
   await expect(page.locator('[data-testid="papel-atender"]')).toContainText("Escrever o follow-up");
   await expect(cartao).toContainText("precisa de ferramentas");
   await expect(cartao).toContainText("Se falhar:");
-  await page.screenshot({ path: "evidence/modelo-do-seguimento/01-ponto-no-painel.png", fullPage: true });
+  await page.screenshot({ path: "evidence/modelo-do-follow-up/01-ponto-no-painel.png", fullPage: true });
 
   await page.click('[data-testid="provider-followup_turn"]');
   await page.getByRole("option", { name: /Anthropic/ }).first().click();
@@ -371,6 +371,6 @@ test("o follow-up tem modelo próprio — está em 'Atender o cliente', aceita e
   await expect(page.locator('[data-testid="origem-followup_turn"]')).toContainText(/Escolhido por você/i);
   await expect(page.locator('[data-testid="origem-agent_turn"]')).not.toContainText(/Escolhido por você/i);
   await gravado.scrollIntoViewIfNeeded();
-  await page.screenshot({ path: "evidence/modelo-do-seguimento/02-escolha-gravada.png", fullPage: true });
-  await gravado.screenshot({ path: "evidence/modelo-do-seguimento/03-cartao-do-follow-up.png" });
+  await page.screenshot({ path: "evidence/modelo-do-follow-up/02-escolha-gravada.png", fullPage: true });
+  await gravado.screenshot({ path: "evidence/modelo-do-follow-up/03-cartao-do-follow-up.png" });
 });

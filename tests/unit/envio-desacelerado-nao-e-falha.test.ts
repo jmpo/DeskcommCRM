@@ -51,7 +51,7 @@ describe("o 131056 tem código próprio", () => {
         zernioAdapter.send({
           organizationId: "org-1",
           sessionRef: "acc_1",
-          to: "595991000000",
+          to: "5511900000001",
           providerConversationId: "conv_1",
           kind: "text",
           body: "olá",

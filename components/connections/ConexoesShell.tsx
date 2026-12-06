@@ -4,6 +4,8 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 import { RedesSociaisClient } from "./RedesSociaisClient";
+import { CanalBotClient } from "./CanalBotClient";
+import { CanalChatClient } from "./CanalChatClient";
 import { CanalGraphParceiroClient } from "./CanalGraphParceiroClient";
 import { CanalOficialClient } from "./CanalOficialClient";
 import { CanalParceiroClient } from "./CanalParceiroClient";
@@ -38,14 +40,23 @@ import { rotaDeTemplates } from "@/lib/channels/templates-fonte";
  * apontando a aba certa, e um link colado no chat abre onde deveria. Aba que só
  * existe em `useState` transforma todo link salvo em "abre e procura de novo".
  */
+/** O `?qr=` só vale com o formato de id de canal; qualquer outra coisa é ignorada. */
+export function qrDaUrl(valor: string | null): string | undefined {
+  return valor && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(valor) ? valor : undefined;
+}
+
 export function ConexoesShell({
   wahaConfigured,
   wacallsConfigured,
+  podeCriarAgenteDeVoz,
   graphParceiro = null,
   abaInicial,
+  bot = null,
+  chat = null,
 }: {
   wahaConfigured: boolean;
   wacallsConfigured: boolean;
+  podeCriarAgenteDeVoz: boolean;
   /**
    * O canal parceiro que espelha a Cloud API (recorte do #1130) é OPCIONAL DA
    * INSTALAÇÃO e nasce desligado (decisão do dono, doc 54). `null` = a
@@ -61,19 +72,44 @@ export function ConexoesShell({
    * outro existia (QA de 26/10/2026).
    */
   abaInicial?: "numeros" | "parceiro";
+  /**
+   * O robô de mensagens (#3486) é MÓDULO OPCIONAL da instalação (`canal_bot`,
+   * doc 216): desligado = `null`, e a aba nem é montada, nem por `?aba=`.
+   */
+  bot?: { label: string } | null;
+  /**
+   * O chat no site (spec 36, F2) é MÓDULO OPCIONAL da instalação (`canal_webchat`): desligado =
+   * `null`, e a aba nem é montada, nem por `?aba=`. O rótulo vem do servidor pelo mesmo motivo.
+   */
+  chat?: { label: string } | null;
 }) {
   const t = useT();
   const router = useRouter();
   const params = useSearchParams();
   const abaParam = params.get("aba");
-  const abaPadrao = abaInicial ?? "numeros";
-  const ABAS = ["numeros", "oficial", "parceiro", "telefonia", "sociais", "voz", ...(graphParceiro ? ["graph"] : [])];
-  const aba = abaParam && ABAS.includes(abaParam) ? abaParam : abaPadrao;
+  const aba =
+    abaParam === "sociais"
+      ? "sociais"
+      : abaParam === "oficial"
+      ? "oficial"
+      : abaParam === "parceiro"
+        ? "parceiro"
+        : abaParam === "telefonia"
+          ? "telefonia"
+          : abaParam === "voz"
+            ? "voz"
+            : abaParam === "graph" && graphParceiro
+              ? "graph"
+              : abaParam === "bot" && bot
+                ? "bot"
+                : abaParam === "chat" && chat
+                  ? "chat"
+                  : (abaInicial ?? "numeros");
   const sub = params.get("sub") === "templates" ? "templates" : "conexao";
 
   const irPara = (proximaAba: string, proximaSub?: string): void => {
     const q = new URLSearchParams();
-    if (proximaAba !== abaPadrao) q.set("aba", proximaAba);
+    if (proximaAba !== (abaInicial ?? "numeros")) q.set("aba", proximaAba);
     if (proximaSub && proximaSub !== "conexao") q.set("sub", proximaSub);
     const qs = q.toString();
     // `scroll: false`: trocar de aba não é navegar para outra página; jogar o
@@ -105,14 +141,33 @@ export function ConexoesShell({
         <TabsTrigger value="sociais">{t("Redes sociais")}</TabsTrigger>
         <TabsTrigger value="voz">{t("Chamada de voz")}</TabsTrigger>
         {graphParceiro && <TabsTrigger value="graph">{graphParceiro.label}</TabsTrigger>}
+        {bot && <TabsTrigger value="bot">{bot.label}</TabsTrigger>}
+        {chat && <TabsTrigger value="chat">{chat.label}</TabsTrigger>}
       </TabsList>
 
+      {bot && (
+        <TabsContent value="bot" className="mt-0">
+          <CanalBotClient />
+        </TabsContent>
+      )}
+
+      {chat && (
+        <TabsContent value="chat" className="mt-0">
+          <CanalChatClient />
+        </TabsContent>
+      )}
+
       <TabsContent value="numeros" className="mt-0">
-        <ConnectionsClient wahaConfigured={wahaConfigured} />
+        {/* `?qr=<id>` abre o pareamento direto: é o destino da faixa de conexão
+            caída quando o estado é SCAN_QR_CODE — o clique que diz "Escanear o
+            QR" tem que mostrar o QR, não a lista. */}
+        <ConnectionsClient wahaConfigured={wahaConfigured} qrInicial={qrDaUrl(params.get("qr"))}
+          aoFecharQrInicial={() => irPara(aba, sub)}
+        />
       </TabsContent>
 
       <TabsContent value="telefonia" className="mt-0">
-        <TelefoniaClient />
+        <TelefoniaClient podeCriarAgente={podeCriarAgenteDeVoz} />
       </TabsContent>
       <TabsContent value="sociais" className="mt-0"><RedesSociaisClient /></TabsContent>
 

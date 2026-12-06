@@ -3,7 +3,7 @@
  *
  * ## Por que isto é um módulo puro e não um punhado de `if` no componente
  *
- * São onze estados, e o modo de falha deles é MUDO: uma tela que não diz "seu
+ * São doze estados, e o modo de falha deles é MUDO: uma tela que não diz "seu
  * número só manda mensagem aprovada" aceita a configuração, fica verde, e o
  * aviso simplesmente nunca chega. O invariante 6 do Sistema Vivo — *"a
  * configuração mostra o estado efetivo, não só o que foi digitado"* — só é
@@ -158,8 +158,8 @@ describe("os estados que bloqueiam", () => {
     expect(lista.map((a) => a.codigo)).not.toContain("sem_conexao");
   });
 
-  describe("o número oficial com modelo aprovado (migration 0783)", () => {
-    const MODELO = { id: "33333333-3333-4333-8333-333333333333", nome: "aviso_da_equipe", idioma: "es", corpo: "Aviso: {{1}}" };
+  describe("o número oficial com modelo aprovado (migration 9094)", () => {
+    const MODELO = { id: "33333333-3333-4333-8333-333333333333", nome: "aviso_da_equipe", idioma: "pt_BR", corpo: "Aviso: {{1}}" };
     const oficial = (modelos: (typeof MODELO)[]) => ({
       id: CANAL_OFICIAL,
       nome: "Oficial",
@@ -170,7 +170,7 @@ describe("os estados que bloqueiam", () => {
     });
     const configOficial = (modeloId: string | null) => ({
       channelSessionId: CANAL_OFICIAL,
-      telefone: "+595990000001",
+      telefone: "+5531900000001",
       rotulo: null,
       ligado: false,
       modeloId,

@@ -20,7 +20,7 @@ export type UpdateMoldeDeIaResult =
 
 /**
  * Escolhe a empresa cuja IA as empresas NOVAS copiam ao nascer
- * (`platform_settings.molde_de_ia_org_id`, migration 0780) — ou nenhuma.
+ * (`platform_settings.molde_de_ia_org_id`, migration 9096) — ou nenhuma.
  *
  * ── Por que uma action própria, e não um campo a mais de `updateComportamento`
  *

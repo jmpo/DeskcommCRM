@@ -13,7 +13,9 @@
  *
  * As duas rodam a cada minuto, uma depois da outra, e a falha de uma não impede
  * a outra: são filas diferentes, e o banco que recusou a primeira leitura pode
- * aceitar a segunda. Aqui ficam só a autenticação e a auditoria.
+ * aceitar a segunda. As duas ficam DEPOIS do portão do piso ocioso, e por isso o
+ * sinal `webhook_replay` de `lib/cron/piso-ocioso.ts` cobre as duas filas. Aqui
+ * ficam só a autenticação e a auditoria.
  *
  * Auth: mesmo contrato dos demais crons (Bearer INTERNAL_CRON_SECRET|
  * INTERNAL_SECRET, fail-closed). Agendado no serviço `scheduler`
@@ -30,10 +32,31 @@ import {
   type ResultadoDoReplay,
 } from "@/lib/channels/reprocessar-arquivo-de-webhook";
 import { reprocessarEntradasAceitas } from "@/lib/channels/reprocessar-entradas-aceitas";
+import { recursoOcioso } from "@/lib/cron/piso-ocioso";
 import { logger } from "@/lib/logger";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
+
+/**
+ * Os passos que rodam DEPOIS do portão do piso ocioso, na ordem do arquivo.
+ * `tests/unit/cron-passa-pelo-portao.test.ts` lê o AST e reprova se divergir:
+ * passo novo aqui embaixo NÃO roda numa instalação sem trabalho no arquivo.
+ */
+const PASSOS_DEPOIS_DO_PORTAO = [
+  "const admin",
+  "const agora",
+  "let falhou",
+  "let porQr",
+  "try",
+  "let aceitas",
+  "try",
+  "const result",
+  "if (efeito(porQr) + efeito(aceitas) > 0)",
+  "if (falhou)",
+  "return",
+] as const;
+void PASSOS_DEPOIS_DO_PORTAO;
 
 const VAZIO: ResultadoDoReplay = { lidas: 0, processadas: 0, ainda_falhando: 0, desistidas: 0 };
 
@@ -44,6 +67,14 @@ async function handle(req: NextRequest): Promise<Response> {
   if (!autorizaCron(req)) {
     return fail("forbidden", "Cron secret missing or invalid.", 403, { requestId });
   }
+
+  // #3694 (crédito: @webtecnica): sem NENHUMA linha transitória no arquivo, a
+  // rodada saía vazia em 143 de 144 tiques (medido na issue). O piso ocioso
+  // responde isso de um retrato em memória (lib/cron/piso-ocioso.ts), sem
+  // trazer as 50 linhas com `payload_parsed` que o replay carrega. O sinal é um
+  // SUPERCONJUNTO dos filtros das duas metades (não aplica o corte de espera),
+  // de propósito: linha recém-arquivada nunca fica invisível para o replay.
+  if (await recursoOcioso("webhook_replay")) return ok({ pulado: "recurso_ocioso" }, { requestId });
 
   const admin = createAdminClient();
   const agora = new Date();

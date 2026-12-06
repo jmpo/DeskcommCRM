@@ -20,7 +20,7 @@
  * ## O seletor filtra por CAPACIDADE, nunca por provedor
  *
  * A lista oferece as conexões com `aceitaMensagemLivre` e, desde a migration
- * 0783, as que só mandam modelo mas têm um modelo aprovado que leva o aviso
+ * 9094, as que só mandam modelo mas têm um modelo aprovado que leva o aviso
  * (`conexaoServeParaAviso`). Para essas, a tela pede o modelo — o aviso vai
  * dentro dele. As duas respostas vêm resolvidas de `lib/channels/` e de
  * `lib/escalacao/modelo-do-aviso.ts`. Esta tela não sabe — e não pode saber — o
@@ -59,6 +59,7 @@ import {
   useAvisoDeCaso,
   useRemoverAvisoDeCaso,
   useSalvarAvisoDeCaso,
+  useSalvarMarcasDoAviso,
   useTestarAvisoDeCaso,
   type EstadoDoAviso,
 } from "@/hooks/ai/useAvisoDeCaso";
@@ -68,6 +69,7 @@ import {
   normalizarTelefoneDeAviso,
   telefoneDeAvisoValido,
   type ConexaoParaAviso,
+  type MembroDoAvisoNaTela,
 } from "@/lib/escalacao/estado-do-aviso";
 import { FRASE_DO_ERRO_DO_AVISO } from "@/lib/escalacao/vocabulario-do-aviso";
 import { CheckCircle, PaperPlaneTilt, WarningOctagon } from "@/lib/ui/icons";
@@ -87,20 +89,127 @@ const FRASE_EXTRA_DO_TESTE = {
 } as const;
 
 const RASCUNHO_VAZIO = {
-  canal: "", telefone: "", rotulo: "", ligado: false, respostaWhatsappHabilitada: false, modelo: "",
+  canal: "",
+  telefone: "",
+  rotulo: "",
+  ligado: false,
+  respostaWhatsappHabilitada: false,
+  /** COMO escolher quem recebe (#3803). `fixo` é o que a instalação já fazia. */
+  destinoModo: "fixo" as "fixo" | "responsavel",
+  /** `user_id` → WhatsApp do rascunho. Ausente = "não mexi". */
+  whatsapps: {} as Record<string, string>,
+  /** O modelo aprovado que leva o aviso pela conexão que só manda modelo. */
+  modelo: "",
 };
 type Rascunho = typeof RASCUNHO_VAZIO;
 
 function rascunhoDoEstado(estado: EstadoDoAviso | undefined): Rascunho {
-  if (!estado?.config) return RASCUNHO_VAZIO;
+  /**
+   * Os números da equipe são carregados SEMPRE — com e sem configuração salva.
+   *
+   * Era AQUI o defeito da #3935: no ramo `!estado.config` o rascunho voltava com
+   * `whatsapps: {}`, os campos apareciam vazios e o envio mandava `null` para
+   * cada membro — apagando do banco o WhatsApp de quem a tela nem tinha
+   * mostrado. A equipe chega no MESMO GET que a configuração; não há motivo para
+   * escondê-la só porque a configuração foi removida.
+   */
+  const whatsapps = whatsappsDoRascunho(estado);
+  if (!estado?.config) return { ...RASCUNHO_VAZIO, whatsapps };
   return {
     canal: estado.config.channel_session_id ?? "",
     telefone: estado.config.telefone,
     rotulo: estado.config.rotulo ?? "",
     ligado: estado.config.ligado,
     respostaWhatsappHabilitada: estado.config.resposta_whatsapp_habilitada,
+    destinoModo: estado.config.destino_modo ?? "fixo",
+    whatsapps,
     modelo: estado.config.modelo_id ?? "",
   };
+}
+
+/**
+ * O QUE VAI PARA O BANCO sobre a marca "Não enviar aviso de caso" (#4989):
+ * SÓ os interruptores que a pessoa MEXEU e que ficaram diferentes do que o
+ * servidor diz AGORA. O rascunho da marca não é uma cópia do estado: é a lista
+ * de toques. Quem ninguém tocou mostra e mantém o valor do servidor — inclusive
+ * depois de uma releitura que o trouxe de volta de uma falha. Ninguém mais
+ * viaja: um membro que a tela não mostrou não perde a marca por omissão (a
+ * lição do #3935). Nada a mandar = `undefined`.
+ */
+/**
+ * Tira dos toques só o que acabou de ser gravado com aquele valor: um
+ * interruptor mexido ENQUANTO a gravação ia e voltava continua pendente.
+ */
+function semOsGravados(
+  mexidas: Record<string, boolean>,
+  gravados: ReadonlyArray<{ user_id: string; nao_avisar: boolean }>,
+): Record<string, boolean> {
+  const resto = { ...mexidas };
+  for (const g of gravados) if (resto[g.user_id] === g.nao_avisar) delete resto[g.user_id];
+  return resto;
+}
+
+function marcasQueMudaram(
+  equipe: MembroDoAvisoNaTela[],
+  mexidas: Record<string, boolean>,
+): Array<{ user_id: string; nao_avisar: boolean }> | undefined {
+  const mudaram = equipe
+    .filter((m) => Object.prototype.hasOwnProperty.call(mexidas, m.user_id))
+    .filter((m) => mexidas[m.user_id] !== (m.nao_avisar === true))
+    .map((m) => ({ user_id: m.user_id, nao_avisar: mexidas[m.user_id] === true }));
+  return mudaram.length > 0 ? mudaram : undefined;
+}
+
+/**
+ * A pessoa mexeu em algo do formulário além da marca? Comparado com o rascunho
+ * em que o formulário NASCEU, e não com o estado de agora: uma releitura que
+ * trouxe o número novo de um colega não é edição desta pessoa — e mandar o
+ * `PUT` por causa dela tocaria a revisão da configuração e regravaria o número
+ * antigo. Sem configuração salva não há `PATCH`: o `PUT` é a primeira gravação.
+ */
+function soAMarcaMudou(rascunho: Rascunho, inicial: Rascunho, estado: EstadoDoAviso): boolean {
+  if (!estado.config) return false;
+  return JSON.stringify(rascunho) === JSON.stringify(inicial);
+}
+
+/**
+ * O rascunho dos números da equipe: o que está GRAVADO, e não o que veio da
+ * tela — quem não cadastrou aparece com campo vazio, e salvar sem digitar nada
+ * não apaga o número de ninguém.
+ */
+function whatsappsDoRascunho(estado: EstadoDoAviso | undefined): Record<string, string> {
+  const mapa: Record<string, string> = {};
+  // `?? []`: um estado em cache de antes desta versão não tem `equipe`, e a tela
+  // não pode quebrar por causa de um pacote de JS antigo no navegador de alguém.
+  for (const membro of estado?.equipe ?? []) mapa[membro.user_id] = membro.whatsapp ?? "";
+  return mapa;
+}
+
+/**
+ * O QUE VAI PARA O BANCO sobre os números da equipe.
+ *
+ * Só quem a tela MOSTROU viaja. Quem está no rascunho e está sem número vai com
+ * `null` — é a afirmação "esta pessoa não tem WhatsApp", e é como se apaga de
+ * propósito o número que a pessoa viu e limpou.
+ *
+ * Membro que o rascunho não conhece sai SEM a chave `whatsapp`: o contrato do
+ * banco lê chave ausente como "não fale deste número" e preserva o que está
+ * gravado. Inventar `null` para quem não foi exibido é o defeito da #3935 —
+ * "a tela não mostrou" não é "a pessoa apagou".
+ */
+function responsaveisDoRascunho(
+  equipe: MembroDoAvisoNaTela[],
+  whatsapps: Record<string, string>,
+): Array<{ user_id: string; whatsapp?: string | null }> {
+  return equipe
+    .filter((membro) => Object.prototype.hasOwnProperty.call(whatsapps, membro.user_id))
+    .map((membro) => {
+      const bruto = (whatsapps[membro.user_id] ?? "").trim();
+      return {
+        user_id: membro.user_id,
+        whatsapp: bruto === "" ? null : normalizarTelefoneDeAviso(bruto),
+      };
+    });
 }
 
 /**
@@ -152,12 +261,13 @@ export function AvisoNoWhatsApp() {
           pessoa está digitando não é atropelado por nenhuma re-consulta. */}
       <FormularioDoAviso key={estado.config?.atualizado_em ?? "sem-configuracao"} estado={estado} />
 
-      {/* F1 da revisão: o aviso sai na ABERTURA do caso e não se repete. Sem esta
-          frase, a equipe conclui que o sistema parou de avisar quando o cliente
-          responde — e passa a não confiar no que chega. */}
+      {/* F1 da revisão: dizer quando o aviso sai e quando NÃO sai. Sem esta frase,
+          a equipe conclui que o sistema parou de avisar quando o cliente responde
+          — e passa a não confiar no que chega. Desde a migration 9240 há um aviso
+          por resposta do cliente, e a fronteira vencida é o caso em que ele não sai. */}
       <p className="text-xs text-muted-foreground">
         {t(
-          "O aviso sai quando o assistente abre o caso. Quando o cliente responde e o caso volta a esperar você, o aviso não se repete — acompanhe pela Central de alertas.",
+          "O aviso sai quando o assistente abre o caso e sai de novo quando ele registra a resposta do cliente ao que a equipe perguntou. Se a conversa foi reaberta ou o próximo passo mudou nesse meio-tempo, esse segundo aviso não sai: o caso volta a esperar você e a cobrança segue pela Central de alertas.",
         )}
       </p>
       <p className="text-xs text-muted-foreground">
@@ -166,7 +276,14 @@ export function AvisoNoWhatsApp() {
         )}
       </p>
 
-      <EntregasDoAviso entregas={estado.entregas} laco={estado.laco} />
+      <EntregasDoAviso
+        entregas={estado.entregas}
+        laco={estado.laco}
+        // O que está SALVO, não o rascunho: a lista fala de avisos que já saíram.
+        algumMembroSemAviso={
+          estado.config?.destino_modo === "responsavel" && estado.algum_membro_sem_aviso === true
+        }
+      />
     </div>
   );
 }
@@ -180,10 +297,15 @@ function FormularioDoAviso({ estado }: { estado: EstadoDoAviso }) {
   const telefoneExemplo = useTelefoneExemplo();
   const noBrasil = perfilDoPais(usePaisDaOrgAtiva()).codigo === "BR";
   const salvar = useSalvarAvisoDeCaso();
+  const salvarMarcas = useSalvarMarcasDoAviso();
   const testar = useTestarAvisoDeCaso();
   const remover = useRemoverAvisoDeCaso();
 
   const [rascunho, setRascunho] = useState<Rascunho>(() => rascunhoDoEstado(estado));
+  /** O rascunho em que o formulário nasceu — a régua de "a pessoa editou?". */
+  const [rascunhoInicial] = useState<Rascunho>(() => rascunhoDoEstado(estado));
+  /** Os interruptores de "Não enviar aviso de caso" que a pessoa TOCOU (#4989). */
+  const [marcasMexidas, setMarcasMexidas] = useState<Record<string, boolean>>({});
   /** A pergunta do número que já é cliente. `null` = não foi feita. */
   const [confirmarContato, setConfirmarContato] = useState<string | null>(null);
   /**
@@ -200,13 +322,51 @@ function FormularioDoAviso({ estado }: { estado: EstadoDoAviso }) {
   const salva = estado.config?.channel_session_id ?? null;
   const oferecidas = estado.conexoes.filter((c) => conexaoServeParaAviso(c) || c.id === salva);
   const telefoneOk = telefoneDeAvisoValido(rascunho.telefone);
+  /**
+   * Os números da equipe: vazio é ACEITO (a pessoa não cadastrou, e o elo cai
+   * para o próximo); preenchido e incompleto NÃO é — salvar um número torto faria
+   * o aviso falhar no transporte, longe daqui.
+   */
+  const numerosDaEquipeOk = Object.values(rascunho.whatsapps).every(
+    (n) => n.trim() === "" || telefoneDeAvisoValido(n),
+  );
+  const equipe = estado.equipe ?? [];
+  /**
+   * A leitura dos números da equipe FALHOU: `equipe` está vazia por erro, não
+   * por falta de gente (o servidor declara isso em `equipe_indisponivel`).
+   *
+   * Em `responsavel` o destino é o WhatsApp de cada pessoa — configurar isso
+   * sem saber quem tem número é configurar às cegas. Aqui a tela diz o que
+   * aconteceu e não deixa salvar; o que ela NÃO faz é mandar `null` no lugar
+   * dos números que não conseguiu mostrar (#3935, falha aberta).
+   */
+  const equipeIndisponivel = estado.equipe_indisponivel === true;
+  const salvarTravadoPelaEquipe = equipeIndisponivel && rascunho.destinoModo === "responsavel";
+  /**
+   * A marca "Não enviar aviso de caso" não pôde ser lida (#4989): os
+   * interruptores travam e salvar não manda nada sobre ela. Mostrá-los
+   * desligados deixaria alguém "desmarcar" quem nunca viu marcado.
+   */
+  const marcaIndisponivel = estado.nao_avisar_indisponivel === true;
+  /** O que o interruptor mostra: o toque da pessoa, ou o que o servidor diz agora. */
+  const semAvisoNaTela = (m: MembroDoAvisoNaTela) => marcasMexidas[m.user_id] ?? m.nao_avisar === true;
+  const alguemSemAviso = equipe.some(semAvisoNaTela);
+  const marcasParaSalvar = marcaIndisponivel ? undefined : marcasQueMudaram(equipe, marcasMexidas);
+  const comNumero = equipe.filter((m) => (rascunho.whatsapps[m.user_id] ?? "").trim() !== "").length;
   const escolhida = oferecidas.find((c) => c.id === rascunho.canal);
-  /** A conexão escolhida só manda modelo: o aviso precisa de um (migration 0783). */
+  /** A conexão escolhida só manda modelo: o aviso precisa de um (migration 9094). */
   const precisaModelo = escolhida !== undefined && !escolhida.aceitaMensagemLivre;
   const modelosDaConexao = precisaModelo ? (escolhida.modelos ?? []) : [];
   const modeloEscolhido = modelosDaConexao.find((m) => m.id === rascunho.modelo);
   const modeloOk = !precisaModelo || modeloEscolhido !== undefined;
-  const podeSalvar = rascunho.canal !== "" && telefoneOk && modeloOk && !salvar.isPending;
+  const podeSalvar =
+    rascunho.canal !== "" &&
+    telefoneOk &&
+    numerosDaEquipeOk &&
+    modeloOk &&
+    !salvarTravadoPelaEquipe &&
+    !salvar.isPending &&
+    !salvarMarcas.isPending;
   /**
    * O switch, e por que ele NÃO é `estado.pode_ligar` sozinho nem um `||` com o
    * rascunho.
@@ -227,6 +387,23 @@ function FormularioDoAviso({ estado }: { estado: EstadoDoAviso }) {
   const jaSalvo = Boolean(estado.config?.channel_session_id);
 
   async function enviar(confirma: boolean) {
+    // Só a marca mudou (#4989): o `PATCH`, que não passa pelo RPC — passar por
+    // ele tocaria a revisão da configuração e derrubaria os avisos de resposta
+    // do cliente já enfileirados para outras pessoas.
+    if (!confirma && marcasParaSalvar && soAMarcaMudou(rascunho, rascunhoInicial, estado)) {
+      try {
+        await salvarMarcas.mutateAsync({ nao_avisar: marcasParaSalvar });
+        setMarcasMexidas((atual) => semOsGravados(atual, marcasParaSalvar));
+        toast.success(t("Aviso salvo."));
+      } catch (erro) {
+        toast.error(
+          erro instanceof ApiError
+            ? erro.message
+            : t("Não foi possível salvar o aviso. Tente de novo."),
+        );
+      }
+      return;
+    }
     try {
       await salvar.mutateAsync({
         channel_session_id: rascunho.canal,
@@ -234,12 +411,20 @@ function FormularioDoAviso({ estado }: { estado: EstadoDoAviso }) {
         rotulo: rascunho.rotulo.trim() === "" ? null : rascunho.rotulo.trim(),
         ligado: rascunho.ligado,
         resposta_whatsapp_habilitada: rascunho.respostaWhatsappHabilitada,
+        destino_modo: rascunho.destinoModo,
+        // Quem foi EXIBIDO, e só: membro fora do rascunho sai sem a chave
+        // `whatsapp` (o banco não mexe), e quem foi exibido e está vazio vai com
+        // `null` — "apague o meu" continua sendo um gesto explícito (#3935).
+        responsaveis: responsaveisDoRascunho(equipe, rascunho.whatsapps),
+        // Só quem a pessoa mexeu (#4989); nada quando a marca não pôde ser lida.
+        nao_avisar: marcasParaSalvar,
         // Sempre enviado, inclusive `null`: é o que tira o modelo de uma conexão
         // antiga quando a pessoa troca para uma de texto livre.
         modelo_id: precisaModelo ? rascunho.modelo : null,
         ...(confirma ? { confirma_contato: true } : {}),
       });
       setConfirmarContato(null);
+      if (marcasParaSalvar) setMarcasMexidas((atual) => semOsGravados(atual, marcasParaSalvar));
       toast.success(t("Aviso salvo."));
     } catch (erro) {
       if (erro instanceof ApiError && erro.code === "aviso_numero_de_cliente") {
@@ -389,6 +574,140 @@ function FormularioDoAviso({ estado }: { estado: EstadoDoAviso }) {
           </p>
         ) : null}
       </div>
+
+      {/* ── PARA QUEM VAI O AVISO (#3803) ────────────────────────────────
+          O modo vem ANTES do switch porque ele muda o significado do número
+          acima: em `fixo` ele é o destinatário; em `responsavel` ele é o último
+          recurso. Ler o número sem saber disso é ler a tela errado. */}
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="destino-modo">{t("Quem recebe os avisos")}</Label>
+        <Select
+          value={rascunho.destinoModo}
+          onValueChange={(v) =>
+            setRascunho((r) => ({ ...r, destinoModo: v as Rascunho["destinoModo"] }))
+          }
+        >
+          <SelectTrigger id="destino-modo" className="w-full sm:w-96">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="fixo">{t("Sempre o número da empresa")}</SelectItem>
+            <SelectItem value="responsavel">{t("Quem está com o atendimento")}</SelectItem>
+          </SelectContent>
+        </Select>
+        <p className="text-xs text-muted-foreground">
+          {rascunho.destinoModo === "responsavel"
+            ? t(
+                "O aviso vai para quem está com a conversa; se essa pessoa não tiver WhatsApp cadastrado, para quem é dono do negócio; depois, para o dono da carteira do contato. Se ninguém tiver, vai para o número acima. Se nessa ordem a vez chegar a alguém com \"Não enviar aviso de caso\" ligado — mesmo depois de pular quem não tem número —, o aviso do caso não sai para ninguém, nem para o número acima.",
+              )
+            : t("Todo aviso vai para o número acima, como sempre foi.")}
+        </p>
+      </div>
+
+      {rascunho.destinoModo === "responsavel" ? (
+        <div className="flex flex-col gap-2 rounded-lg border p-3" data-testid="whatsapp-da-equipe">
+          <p className="text-sm font-medium">{t("WhatsApp de cada pessoa da equipe")}</p>
+          <p className="text-xs text-muted-foreground">
+            {t(
+              "É este número que recebe o aviso quando a pessoa é a responsável. Sem número, ela é pulada e o aviso segue para o próximo da ordem. Com \"Não enviar aviso de caso\" ligado, o aviso do caso para nela e não sai.",
+            )}
+          </p>
+          <p
+            className="text-xs text-muted-foreground"
+            data-testid="membro-que-tambem-e-cliente"
+          >
+            {t(
+              "A pessoa pode ser cliente da própria empresa — a equipe que viaja pela própria agência, por exemplo. Nesse caso o número ainda recebe o aviso e continua entrando no CRM: diferente de um número interno, que deixa de virar atendimento.",
+            )}
+          </p>
+          {marcaIndisponivel && !equipeIndisponivel ? (
+            <p className="text-xs text-destructive" data-testid="nao-avisar-indisponivel">
+              {t(
+                "Não foi possível ler quem está com \"Não enviar aviso de caso\" ligado. Atualize a página para mudar essa opção; salvar agora não mexe nela.",
+              )}
+            </p>
+          ) : null}
+          {equipeIndisponivel ? (
+            <p className="text-xs text-destructive" data-testid="equipe-indisponivel">
+              {t(
+                "Não foi possível ler os números da equipe agora. Atualize a página antes de salvar: sem eles a tela não sabe para quem os avisos vão.",
+              )}
+            </p>
+          ) : equipe.length === 0 ? (
+            <p className="text-xs text-muted-foreground">
+              {t("Ainda não há outras pessoas nesta organização.")}
+            </p>
+          ) : (
+            equipe.map((membro) => {
+              const valor = rascunho.whatsapps[membro.user_id] ?? "";
+              const ok = valor.trim() === "" || telefoneDeAvisoValido(valor);
+              const semAviso = semAvisoNaTela(membro);
+              const nome = membro.nome ?? t("Sem nome");
+              return (
+                <div key={membro.user_id} className="flex flex-col gap-1">
+                  <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-3">
+                    <span className="w-full truncate text-sm sm:w-44">
+                      {nome}
+                    </span>
+                    <Input
+                      inputMode="tel"
+                      className="w-full sm:w-64"
+                      placeholder={telefoneExemplo}
+                      value={valor}
+                      onChange={(e) =>
+                        setRascunho((r) => ({
+                          ...r,
+                          whatsapps: {
+                            ...r.whatsapps,
+                            [membro.user_id]: normalizarTelefoneDeAviso(e.target.value),
+                          },
+                        }))
+                      }
+                      aria-invalid={!ok}
+                      aria-label={membro.nome ?? membro.user_id}
+                    />
+                    {/* "Não enviar aviso de caso" (#4989). O número NÃO é travado nem
+                        riscado: ele continua valendo para o aviso de proposta, e
+                        desligar a marca o traz de volta como estava. */}
+                    <label className="flex items-center gap-2 text-xs">
+                      <Switch
+                        checked={semAviso}
+                        disabled={marcaIndisponivel || salvar.isPending || salvarMarcas.isPending}
+                        onCheckedChange={(v) =>
+                          setMarcasMexidas((atual) => ({ ...atual, [membro.user_id]: v }))
+                        }
+                        aria-label={`${t("Não enviar aviso de caso")}: ${nome}`}
+                      />
+                      {t("Não enviar aviso de caso")}
+                    </label>
+                    {ok ? null : (
+                      <span className="text-xs text-destructive">
+                        {t("Esse número ainda não está completo.")}
+                      </span>
+                    )}
+                  </div>
+                  {semAviso ? (
+                    <p className="text-xs text-muted-foreground sm:pl-[11.75rem]">
+                      {t("Os casos desta pessoa não geram aviso no WhatsApp. Continuam no painel Casos.")}
+                    </p>
+                  ) : null}
+                </div>
+              );
+            })
+          )}
+          {comNumero === 0 ? (
+            <p className="text-xs text-muted-foreground">
+              {alguemSemAviso || marcaIndisponivel || estado.algum_membro_sem_aviso === true
+                ? t(
+                    "Ninguém da equipe tem WhatsApp cadastrado: os avisos vão continuar saindo para o número acima, menos os casos de quem está com \"Não enviar aviso de caso\" ligado.",
+                  )
+                : t(
+                    "Ninguém da equipe tem WhatsApp cadastrado: os avisos vão continuar saindo para o número acima.",
+                  )}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
 
       <div className="flex items-start gap-3 rounded-lg border p-3">
         <Switch

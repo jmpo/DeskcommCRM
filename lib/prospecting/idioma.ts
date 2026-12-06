@@ -11,9 +11,9 @@
  *      — o rubro das empresas chegava em português ("Concessionária") e virava
  *      palavra da abordagem.
  *
- * Medido numa instalação em espanhol (Paraguai, 02/11/2026). A régua é
+ * Medido numa instalação real em espanhol em 02/11/2026. A régua é
  * `organizations.locale`, a MESMA do rodapé de saída (`rodape-de-saida.ts`) e da
- * tela; uma variante regional (`es-PY`) casa o idioma servido (`idiomaDoTexto`),
+ * tela; uma variante regional (`es-MX`) casa o idioma servido (`idiomaDoTexto`),
  * e locale vazio ou desconhecido continua português — quem não escolheu nada
  * fica exatamente como antes.
  */

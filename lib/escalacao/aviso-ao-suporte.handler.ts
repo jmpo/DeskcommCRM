@@ -27,6 +27,7 @@ import { origemDoDreno } from "@/lib/event-log/origem-do-dreno";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
   EVENTO_CASO_ABERTO,
+  EVENTO_CASO_ATUALIZADO,
   EVENTO_CASO_FECHADO,
   type TransporteDoAviso,
   aplicaAvisoDeCaso,
@@ -38,7 +39,7 @@ export const AVISO_DE_CASO_HANDLER_KEY = "escalacao-aviso-ao-suporte.v1";
 export const avisoDeCasoAoSuporteHandler: EventHandler = {
   key: AVISO_DE_CASO_HANDLER_KEY,
   naOrgParada: "pula",
-  events: [EVENTO_CASO_ABERTO, EVENTO_CASO_FECHADO],
+  events: [EVENTO_CASO_ABERTO, EVENTO_CASO_ATUALIZADO, EVENTO_CASO_FECHADO],
   async handle(row): Promise<HandlerResult> {
     try {
       const admin = createAdminClient();
@@ -166,7 +167,7 @@ export async function criarTransporteDoAviso(
       // ali criaria uma conversa com o número da própria equipe, que é
       // exatamente o que o corte da ingestão existe para impedir.
       //
-      // Com modelo (migration 0783), o MESMO texto vai dentro da variável única
+      // Com modelo (migration 9094), o MESMO texto vai dentro da variável única
       // do modelo aprovado, numa linha só — a plataforma recusa valor com
       // quebra de linha. Continua fora de `messages`: quem escolhe o transporte
       // de modelo é `lib/channels/`, e ele não grava conversa.

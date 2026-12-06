@@ -6,7 +6,7 @@
  * Com a janela de 24 h fechada, só sai modelo aprovado. A conversa mostrava o
  * corpo do modelo como um texto qualquer: quem lia não sabia que tinha saído por
  * modelo, nem quais opções (botões) o cliente recebeu — e a resposta dele
- * ("Quiero cambiar algo") aparecia solta, sem a pergunta que a originou.
+ * ("Quero mudar algo") aparecia solta, sem a pergunta que a originou.
  *
  * ## Por que pela tela, e não só pelo teste de componente
  *
@@ -154,9 +154,9 @@ test.describe("Inbox — a mensagem que saiu por modelo diz qual e mostra as op�
         ...base,
         type: "template",
         body: CORPO_DO_MODELO,
-        template_name: "entrega_programada_e2e",
-        template_language: "es",
-        metadata: { template_buttons: ["Sí, confirmo", "Quiero cambiar algo"] },
+        template_name: "confirmacao_de_entrega_e2e",
+        template_language: "pt_BR",
+        metadata: { template_buttons: ["Sim, confirmo", "Quero mudar algo"] },
         sent_at: new Date(t0 + 1000).toISOString(),
       },
     ];
@@ -180,9 +180,9 @@ test.describe("Inbox — a mensagem que saiu por modelo diz qual e mostra as op�
     // O balão que CONTÉM o corpo: o selo, o corpo e a lista são irmãos dentro dele.
     const balaoCom = (corpo: string) => page.getByText(corpo, { exact: true }).locator("xpath=..");
     const doModelo = balaoCom(CORPO_DO_MODELO);
-    await expect(doModelo.getByTestId("selo-do-modelo")).toHaveText(/entrega_programada_e2e/);
+    await expect(doModelo.getByTestId("selo-do-modelo")).toHaveText(/confirmacao_de_entrega_e2e/);
     const opcoes = doModelo.getByRole("list", { name: /Opções enviadas ao cliente|Opciones enviadas al cliente/ });
-    await expect(opcoes.getByRole("listitem")).toHaveText(["Sí, confirmo", "Quiero cambiar algo"]);
+    await expect(opcoes.getByRole("listitem")).toHaveText(["Sim, confirmo", "Quero mudar algo"]);
 
     const comum = balaoCom(CORPO_DE_TEXTO);
     await expect(comum.getByTestId("selo-do-modelo")).toHaveCount(0);

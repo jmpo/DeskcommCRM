@@ -25,6 +25,13 @@ const arquivado = vi.hoisted(() => ({ valor: true }));
 const carregando = vi.hoisted(() => ({ valor: false }));
 const parametros = vi.hoisted(() => ({ valor: "" }));
 
+// #5469: a página do funil abre o `CoresDosCanaisProvider`, que lê a lista de
+// números por react-query. Este teste não monta QueryClient nem mede a cor do
+// número: o provider vira passagem, e o rótulo do canal some do card.
+vi.mock("@/hooks/channels/useCoresDosCanais", () => ({
+  CoresDosCanaisProvider: ({ children }: { children?: unknown }) => children,
+  useCoresDosCanais: () => null,
+}));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
   usePathname: () => "/app/pipelines/p-1",
@@ -115,7 +122,7 @@ describe("a página de um funil arquivado (#1298, item 1)", () => {
   it("não oferece criar negócio nem as abas que escrevem (Lista e Calendário)", async () => {
     await montarPagina();
 
-    expect(screen.queryByRole("button", { name: /Novo Lead/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Novo negócio/ })).toBeNull();
     expect(screen.queryByTestId("visao-quadro")).toBeNull();
     expect(screen.queryByTestId("visao-lista")).toBeNull();
     expect(screen.queryByTestId("visao-calendario")).toBeNull();
@@ -136,12 +143,12 @@ describe("a página de um funil arquivado (#1298, item 1)", () => {
     expect(visto.somenteLeitura).toBe(true);
   });
 
-  it("enquanto o quadro carrega, o funil do servidor já fecha o Novo Lead e as abas", async () => {
+  it("enquanto o quadro carrega, o funil do servidor já fecha o Novo negócio e as abas", async () => {
     carregando.valor = true;
     await montarPagina();
 
     expect(screen.getByTestId("funil-arquivado-aviso")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /Novo Lead/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Novo negócio/ })).toBeNull();
     expect(screen.queryByTestId("visao-lista")).toBeNull();
   });
 
@@ -150,7 +157,7 @@ describe("a página de um funil arquivado (#1298, item 1)", () => {
     await montarPagina();
 
     expect(screen.queryByTestId("funil-arquivado-aviso")).toBeNull();
-    expect(screen.getByRole("button", { name: /Novo Lead/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Novo negócio/ })).toBeTruthy();
     expect(screen.getByTestId("visao-quadro")).toBeTruthy();
     expect(visto.somenteLeitura).toBe(false);
     expect(visto.podeRenomearEtapa).toBe(true);

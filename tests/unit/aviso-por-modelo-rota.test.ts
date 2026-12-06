@@ -1,5 +1,5 @@
 /**
- * PUT /api/v1/ai/cases/alerta e POST /teste com o MODELO APROVADO (migration 0783).
+ * PUT /api/v1/ai/cases/alerta e POST /teste com o MODELO APROVADO (migration 9094).
  *
  * A rota faz a pergunta que o banco não faz — o modelo está aprovado e tem uma
  * variável só? — ANTES do RPC, que só confere organização e conexão. Recusa
@@ -42,7 +42,7 @@ const ORG = "11111111-1111-4111-8111-111111111111";
 const USER = "22222222-2222-4222-8222-222222222222";
 const CANAL = "33333333-3333-4333-8333-333333333333";
 const MODELO = "44444444-4444-4444-8444-444444444444";
-const TELEFONE = "+595990000001";
+const TELEFONE = "+5531900000001";
 
 const CORPO = { channel_session_id: CANAL, telefone: TELEFONE, rotulo: null, ligado: true, modelo_id: MODELO };
 
