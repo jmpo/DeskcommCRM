@@ -28,29 +28,29 @@ import { logger } from "@/lib/logger";
 
 type NomePorIdioma = Record<Idioma, string>;
 
-/** O funil que o gatilho semeia (slug `pedidos`). O nome é o mesmo nos dois idiomas. */
+/** O funil que o gatilho semeia (slug `pedidos`). O nome é o mesmo em português e espanhol. */
 export const FUNIL_SEMEADO = {
   slug: "pedidos",
-  nome: { "pt-BR": "Pedidos", es: "Pedidos" } satisfies NomePorIdioma,
+  nome: { "pt-BR": "Pedidos", es: "Pedidos", en: "Orders" } satisfies NomePorIdioma,
 };
 
 /** As etapas semeadas, pelo slug que o gatilho grava. */
 export const ETAPAS_SEMEADAS: Record<string, NomePorIdioma> = {
-  carrinho_abandonado: { "pt-BR": "Carrinho abandonado", es: "Carrito abandonado" },
-  aguardando_pagamento: { "pt-BR": "Aguardando pagamento", es: "Esperando el pago" },
-  pago: { "pt-BR": "Pago", es: "Pagado" },
-  em_separacao: { "pt-BR": "Em separação", es: "En preparación" },
-  enviado: { "pt-BR": "Enviado", es: "Enviado" },
-  entregue: { "pt-BR": "Entregue", es: "Entregado" },
-  pos_venda: { "pt-BR": "Pós-venda", es: "Posventa" },
-  cancelado: { "pt-BR": "Cancelado", es: "Cancelado" },
+  carrinho_abandonado: { "pt-BR": "Carrinho abandonado", es: "Carrito abandonado", en: "Abandoned cart" },
+  aguardando_pagamento: { "pt-BR": "Aguardando pagamento", es: "Esperando el pago", en: "Awaiting payment" },
+  pago: { "pt-BR": "Pago", es: "Pagado", en: "Paid" },
+  em_separacao: { "pt-BR": "Em separação", es: "En preparación", en: "Packing" },
+  enviado: { "pt-BR": "Enviado", es: "Enviado", en: "Shipped" },
+  entregue: { "pt-BR": "Entregue", es: "Entregado", en: "Delivered" },
+  pos_venda: { "pt-BR": "Pós-venda", es: "Posventa", en: "After-sales" },
+  cancelado: { "pt-BR": "Cancelado", es: "Cancelado", en: "Canceled" },
 };
 
 /** Os tipos de agendamento semeados, pelo slug. */
 export const TIPOS_DE_AGENDAMENTO_SEMEADOS: Record<string, NomePorIdioma> = {
-  consulta: { "pt-BR": "Consulta", es: "Consulta" },
-  reuniao: { "pt-BR": "Reunião", es: "Reunión" },
-  atendimento: { "pt-BR": "Atendimento", es: "Atención" },
+  consulta: { "pt-BR": "Consulta", es: "Consulta", en: "Consultation" },
+  reuniao: { "pt-BR": "Reunião", es: "Reunión", en: "Meeting" },
+  atendimento: { "pt-BR": "Atendimento", es: "Atención", en: "Appointment" },
 };
 
 /** Os nomes semeados que NÃO são o do idioma pedido — só eles são trocados. */
