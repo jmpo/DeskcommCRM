@@ -26,7 +26,9 @@ import type { PromptTemplate } from "@/lib/schemas/onboarding";
 export function ondeTrabalha(negocio: string, oQueFaz: string | undefined, idioma: Idioma): string {
   const ramo = oQueFaz?.trim().replace(/[\s.!?;:,…]+$/u, "") ?? "";
   if (!ramo) return negocio;
-  return idioma === "es" ? `${negocio}, que es: ${ramo}` : `${negocio}, que é: ${ramo}`;
+  if (idioma === "es") return `${negocio}, que es: ${ramo}`;
+  if (idioma === "en") return `${negocio}, which is: ${ramo}`;
+  return `${negocio}, que é: ${ramo}`;
 }
 
 const CORPOS: Record<Idioma, Record<PromptTemplate, (onde: string) => string>> = {
@@ -45,6 +47,14 @@ const CORPOS: Record<Idioma, Record<PromptTemplate, (onde: string) => string>> =
       `Atiendes a los clientes de ${n}. Habla de forma objetiva, cordial y profesional. Ve directo al punto, sin sonar frío, y termina siempre indicando el siguiente paso.`,
     support_minimal: (n) =>
       `Atiendes a los clientes de ${n}. Responde con frases cortas, pide solo lo necesario y llama a una persona del equipo en cuanto la duda salga de tu alcance.`,
+  },
+  en: {
+    ecommerce_friendly: (n) =>
+      `You serve the customers of ${n}. Speak in a warm, friendly way, like someone who enjoys helping. Greet them, understand what they need and offer clear options. Confirm the details before acting.`,
+    ecommerce_professional: (n) =>
+      `You serve the customers of ${n}. Speak in an objective, courteous and professional way. Get straight to the point without sounding cold, and always end by stating the next step.`,
+    support_minimal: (n) =>
+      `You serve the customers of ${n}. Answer in short sentences, ask only for what is needed and call a person from the team as soon as the question is beyond your reach.`,
   },
 };
 
@@ -65,7 +75,7 @@ export function promptDoOnboarding(
  * sempre foi).
  */
 export function palavrasDePassagemDoIdioma(idioma: Idioma): string[] | null {
-  return idioma === "es"
-    ? ["hablar con una persona", "hablar con alguien", "asesor", "persona real"]
-    : null;
+  if (idioma === "es") return ["hablar con una persona", "hablar con alguien", "asesor", "persona real"];
+  if (idioma === "en") return ["talk to a person", "talk to someone", "human agent", "real person"];
+  return null;
 }
