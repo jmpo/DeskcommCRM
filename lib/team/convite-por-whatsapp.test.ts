@@ -230,7 +230,7 @@ describe("convite de equipe pelo WhatsApp", () => {
       papel: "agent",
     });
 
-    expect(texto).toContain("Te invitaron a Clínica Sorriso como");
+    expect(texto).toContain("Le invitaron a Clínica Sorriso como");
     expect(texto).not.toContain("convidado");
   });
 });

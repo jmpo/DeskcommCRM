@@ -10,7 +10,7 @@
  * kit que gravam essa chave escreviam português FIXO — `_common.sh`
  * (`gravar_modelos_do_gotrue`) e `marca-emails.sh`. O resultado é o defeito
  * que a #4302 descreve, meio e-mail traduzido: instalação em espanhol, corpo
- * « Confirma tu correo », caixa de entrada « Confirme seu e-mail ».
+ * « Confirme su correo », caixa de entrada « Confirme seu e-mail ».
  *
  * ─── Por que a frase é LITERAL, e não um molde com variável ────────────────
  *
@@ -104,12 +104,12 @@ function gravar(appEnv: string, sbEnv: string) {
 describe("a frase do assunto é a do dicionário, no idioma pedido", () => {
   it("confirmação: português e espanhol, literais", () => {
     expect(assunto("confirmation", "pt-BR")).toBe("Confirme seu e-mail");
-    expect(assunto("confirmation", "es")).toBe("Confirma tu correo");
+    expect(assunto("confirmation", "es")).toBe("Confirme su correo");
   });
 
   it("recuperação: português e espanhol, literais", () => {
     expect(assunto("recovery", "pt-BR")).toBe("Redefinir sua senha");
-    expect(assunto("recovery", "es")).toBe("Restablecer tu contraseña");
+    expect(assunto("recovery", "es")).toBe("Restablecer su contraseña");
   });
 
   it("não drifa do dicionário da interface: a mesma frase do corpo, em cada idioma", () => {
@@ -123,7 +123,7 @@ describe("a frase do assunto é a do dicionário, no idioma pedido", () => {
 
   it("a marca entra DEPOIS da frase, com travessão — nunca dentro dela", () => {
     expect(assunto("confirmation", "pt-BR", "Acme")).toBe("Confirme seu e-mail — Acme");
-    expect(assunto("confirmation", "es", "Acme")).toBe("Confirma tu correo — Acme");
+    expect(assunto("confirmation", "es", "Acme")).toBe("Confirme su correo — Acme");
   });
 });
 
@@ -134,8 +134,8 @@ describe("gravar_modelos_do_gotrue: o assunto nasce no idioma da instalação", 
     const { app, sb } = instalacao("es");
     gravar(app, sb);
 
-    expect(valor(sb, "GOTRUE_MAILER_SUBJECTS_CONFIRMATION")).toBe("Confirma tu correo");
-    expect(valor(sb, "GOTRUE_MAILER_SUBJECTS_RECOVERY")).toBe("Restablecer tu contraseña");
+    expect(valor(sb, "GOTRUE_MAILER_SUBJECTS_CONFIRMATION")).toBe("Confirme su correo");
+    expect(valor(sb, "GOTRUE_MAILER_SUBJECTS_RECOVERY")).toBe("Restablecer su contraseña");
   });
 
   it("instalação em português: nada muda — é o texto que já saía", () => {
@@ -157,7 +157,7 @@ describe("gravar_modelos_do_gotrue: o assunto nasce no idioma da instalação", 
     const { app, sb } = instalacao("es-MX");
     gravar(app, sb);
 
-    expect(valor(sb, "GOTRUE_MAILER_SUBJECTS_CONFIRMATION")).toBe("Confirma tu correo");
+    expect(valor(sb, "GOTRUE_MAILER_SUBJECTS_CONFIRMATION")).toBe("Confirme su correo");
   });
 
   it("o assunto que o operador escreveu não é sobrescrito, nem em espanhol", () => {
@@ -165,14 +165,14 @@ describe("gravar_modelos_do_gotrue: o assunto nasce no idioma da instalação", 
     gravar(app, sb);
 
     expect(valor(sb, "GOTRUE_MAILER_SUBJECTS_RECOVERY")).toBe("Sua senha nova na Loja");
-    expect(valor(sb, "GOTRUE_MAILER_SUBJECTS_CONFIRMATION")).toBe("Confirma tu correo");
+    expect(valor(sb, "GOTRUE_MAILER_SUBJECTS_CONFIRMATION")).toBe("Confirme su correo");
   });
 
   it("quem já instalou em espanhol com a semente em português é corrigido", () => {
     const { app, sb } = instalacao("es", "GOTRUE_MAILER_SUBJECTS_CONFIRMATION=Confirme seu e-mail\n");
     gravar(app, sb);
 
-    expect(valor(sb, "GOTRUE_MAILER_SUBJECTS_CONFIRMATION")).toBe("Confirma tu correo");
+    expect(valor(sb, "GOTRUE_MAILER_SUBJECTS_CONFIRMATION")).toBe("Confirme su correo");
   });
 });
 
@@ -249,8 +249,8 @@ describe("marca-emails.sh: o assunto enviado à nuvem segue o idioma da instala�
   it("instalação em espanhol envia assunto em espanhol", () => {
     const enviado = assuntosEnviados("es");
 
-    expect(enviado.mailer_subjects_confirmation).toBe("Confirma tu correo — Acme");
-    expect(enviado.mailer_subjects_recovery).toBe("Restablecer tu contraseña — Acme");
+    expect(enviado.mailer_subjects_confirmation).toBe("Confirme su correo — Acme");
+    expect(enviado.mailer_subjects_recovery).toBe("Restablecer su contraseña — Acme");
   });
 
   it("instalação em português envia o de sempre", () => {

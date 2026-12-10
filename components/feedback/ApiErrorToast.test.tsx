@@ -124,7 +124,7 @@ describe("ApiErrorToast", () => {
       idioma.atual = "pt-BR";
     }
     expect(toast.warning).toHaveBeenCalledWith(
-      "Demasiados intentos seguidos. Espera un minuto e inténtalo de nuevo.",
+      "Demasiados intentos seguidos. Espere un minuto e inténtelo de nuevo.",
       expect.objectContaining({ description: "ID: req-es" }),
     );
   });

@@ -672,9 +672,10 @@ idioma_da_instalacao() {  # idioma_da_instalacao [.env do app]
 assunto_do_email_de_acesso() {  # assunto_do_email_de_acesso <confirmation|recovery> <idioma> [marca]
   local modelo="$1" idioma="$2" marca="${3:-}" frase
   case "$modelo:$idioma" in
-    confirmation:es) frase="Confirma tu correo" ;;
+    # Fork: o espanhol desta instalação trata por «usted» (lib/i18n/espanhol-de-usted.ts).
+    confirmation:es) frase="Confirme su correo" ;;
     confirmation:*)  frase="Confirme seu e-mail" ;;
-    recovery:es)     frase="Restablecer tu contraseña" ;;
+    recovery:es)     frase="Restablecer su contraseña" ;;
     recovery:*)      frase="Redefinir sua senha" ;;
     *) return 1 ;;
   esac
