@@ -5,7 +5,7 @@ import { Toaster } from "sonner";
 import { coresDaBarraDoNavegador } from "@/lib/branding/barra-do-navegador";
 import { MarcaDaInstalacaoProvider } from "@/lib/branding/contexto";
 import { cssDaMarca } from "@/lib/branding/css";
-import { iconeDaAba } from "@/lib/branding/icone";
+import { iconeDaAba, simboloDaMarca } from "@/lib/branding/icone";
 import { folhaPersonalizadaDaInstalacao } from "@/lib/branding/folha-personalizada";
 import { CABECALHO_SEM_CSS } from "@/lib/branding/sem-css-personalizado";
 import {
@@ -313,10 +313,12 @@ async function MarcaNoNavegador() {
  * mesma resposta antes de o documento ser liberado.
  */
 async function MarcaDosClientComponents({ children }: { children: React.ReactNode }) {
-  const { marca } = await marcaResolvida();
-  // Só os três campos de `Branding`: `marca` carrega junto `cor`, `origens` e
+  const { linha, marca } = await marcaResolvida();
+  // Só os campos de `Branding`: `marca` carrega junto `cor`, `origens` e
   // `motivos`, que são diagnóstico do servidor e não têm leitor no navegador —
   // mandá-los engordaria o payload do RSC de TODA página com dado que ninguém lê.
+  // O símbolo sai da LINHA CRUA, como o ícone da aba em `generateMetadata`: o
+  // `favicon_path` não é camada de marca, é um arquivo da instalação.
   return (
     <MarcaDaInstalacaoProvider
       marca={{
@@ -324,6 +326,7 @@ async function MarcaDosClientComponents({ children }: { children: React.ReactNod
         logoUrl: marca.logoUrl,
         logoDarkUrl: marca.logoDarkUrl,
         initial: marca.initial,
+        simboloUrl: simboloDaMarca(linha?.favicon_path),
       }}
     >
       {children}
