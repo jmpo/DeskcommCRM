@@ -392,7 +392,7 @@ describe("a restrição a contatos novos do WhatsApp (#5891)", () => {
     const a = avisoDaConexao(TIMELOCK, "Vendas", "es");
     expect(a?.title).toBe('WhatsApp restringió el envío del número "Vendas" a contactos nuevos');
     expect(a?.body).toContain("La sesión sigue conectada");
-    expect(a?.body).toContain("No vuelvas a conectar");
+    expect(a?.body).toContain("No vuelva a conectar");
     expect(avisoDaConexao(CAPPING, "Vendas", "es")?.body).toContain("cuota de contactos nuevos");
   });
 
