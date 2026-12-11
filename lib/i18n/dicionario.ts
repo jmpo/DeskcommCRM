@@ -38,6 +38,7 @@ import type { Idioma } from "./idiomas";
 import { TEXTOS_AGENDA_CONFIGURACAO } from "./agenda-configuracao";
 import { TEXTOS_AGENDA_SERVICOS } from "./agenda-servicos";
 import { TEXTOS_ONBOARDING_ENTENDIVEL } from "./onboarding-entendivel";
+import { TEXTOS_COBRANCA_POR_CLIENTES } from "./cobranca-por-clientes";
 import { aplicarEspanholDeUsted } from "./espanhol-de-usted";
 import { TEXTOS_PAINEL_GOOGLE_ADS } from "./painel-google-ads";
 import { TEXTOS_APARENCIA } from "./aparencia";
@@ -628,6 +629,7 @@ export const DICIONARIO: Traducoes = {
   ...TEXTOS_AGENDA_SERVICOS,
   ...TEXTOS_AGENDA_CONFIGURACAO,
   ...TEXTOS_ONBOARDING_ENTENDIVEL,
+  ...TEXTOS_COBRANCA_POR_CLIENTES,
   // O número de pé, mas não inteiro (lib/channels/health.ts, 27/10/2026): não
   // recebe mensagens, ou a Meta restringiu o envio. Cartão de Conexões e aviso da
   // Central. Espanhol com «usted» (decisão do dono do produto).

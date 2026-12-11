@@ -52,6 +52,22 @@ export function PainelDaAssinatura({
   // e sem repetir a mesma data na linha da situação.
   const emReais = (moedaDaEmpresa ?? "BRL") === "BRL";
   const gratisAte = !emReais && a.estado === "trial" && a.trial_ate && !a.pagamento_inicial_pendente;
+  // Fork (9991): fora do teste, o preço em reais de quem não opera em reais
+  // também não diz nada — some, e o nome do plano (que já traz o preço na moeda
+  // da empresa, ex. «Empresa · 3.000 conv. · ₲5.990.000») fala por ele.
+  const precoIlegivel = !emReais && p.moeda === "BRL";
+  // Fork (9991): plano vendido por CLIENTES ATENDIDOS. A linha principal é
+  // «x de N clientes», e a IA aparece em porcentagem: o teto é CUSTO de IA, sem
+  // margem, e em dólares ele expunha o custo e não a unidade que a empresa comprou.
+  // «always»: o espanhol não agrupa 4 dígitos por padrão («3000»), e o plano se chama «3.000».
+  const numero = new Intl.NumberFormat(idioma, { useGrouping: "always" });
+  const cota = p.cota_clientes_mes ?? null;
+  const clientes = dados.clientesAtendidosNoMes ?? null;
+  const porClientes = cota !== null && clientes !== null;
+  const pctIa =
+    porClientes && p.teto_ia_usd_cents !== null && p.teto_ia_usd_cents > 0
+      ? Math.round((dados.gastoIaUsdCents / p.teto_ia_usd_cents) * 100)
+      : null;
 
   return (
     <Card className="max-w-xl space-y-4 p-6">
@@ -63,7 +79,7 @@ export function PainelDaAssinatura({
           <p className="text-sm text-muted-foreground" data-testid="gratis-ate">
             {t("Grátis até {data}").replace("{data}", dia(a.trial_ate))}
           </p>
-        ) : (
+        ) : precoIlegivel ? null : (
           <p className="text-sm text-muted-foreground">
             {formatCents(p.preco_cents, p.moeda)} {p.intervalo === "mes" ? t("por mês") : t("por ano")}
           </p>
@@ -81,20 +97,65 @@ export function PainelDaAssinatura({
           {t("Prazo extra até")} {data.format(new Date(a.prazo_extra_ate))}
         </p>
       )}
+      {porClientes && (
+        <div className="space-y-3">
+          <div className="space-y-1">
+            <div className="flex justify-between gap-4 text-sm">
+              <span>{t("Clientes atendidos no mês")}</span>
+              <span data-uso="clientes">{deLimite(numero.format(clientes), numero.format(cota))}</span>
+            </div>
+            <Barra pct={(clientes / cota) * 100} rotulo={t("Clientes atendidos no mês")} />
+          </div>
+          {pctIa !== null && (
+            <div className="space-y-1">
+              <div className="flex justify-between gap-4 text-sm">
+                <span>{t("IA do plano")}</span>
+                <span data-uso="ia">{t("{pct}% usado").replace("{pct}", String(pctIa))}</span>
+              </div>
+              <Barra pct={pctIa} rotulo={t("IA do plano")} />
+              <p className="text-xs text-muted-foreground">
+                {t("Ao chegar a 100%, a IA para e as conversas passam para a equipe.")}
+              </p>
+            </div>
+          )}
+        </div>
+      )}
       <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 text-sm">
         <dt>{t("Pessoas")}</dt>
         <dd data-uso="assentos">{deLimite(String(uso.assentos), limite(p.max_assentos))}</dd>
         <dt>{t("Números conectados")}</dt>
         <dd data-uso="canais">{deLimite(String(uso.canais), limite(p.max_canais))}</dd>
-        <dt>{t("Uso de IA no mês")}</dt>
-        <dd data-uso="ia">
-          {deLimite(
-            usd.format(dados.gastoIaUsdCents / 100),
-            p.teto_ia_usd_cents === null ? null : usd.format(p.teto_ia_usd_cents / 100),
-          )}
-        </dd>
+        {pctIa === null && (
+          <>
+            <dt>{t("Uso de IA no mês")}</dt>
+            <dd data-uso="ia">
+              {deLimite(
+                usd.format(dados.gastoIaUsdCents / 100),
+                p.teto_ia_usd_cents === null ? null : usd.format(p.teto_ia_usd_cents / 100),
+              )}
+            </dd>
+          </>
+        )}
       </dl>
     </Card>
+  );
+}
+
+/** Fork (9991): a barra do uso — verde, amarela a partir de 80%, vermelha em 100%. */
+function Barra({ pct, rotulo }: { pct: number; rotulo: string }) {
+  const largura = Math.max(0, Math.min(100, pct));
+  const cor = pct >= 100 ? "bg-destructive" : pct >= 80 ? "bg-warning" : "bg-primary";
+  return (
+    <div
+      className="h-2 w-full overflow-hidden rounded-full bg-muted"
+      role="progressbar"
+      aria-label={rotulo}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={Math.round(largura)}
+    >
+      <div className={`h-full rounded-full ${cor}`} style={{ width: `${largura}%` }} />
+    </div>
   );
 }
 
