@@ -6021,6 +6021,7 @@ export type Database = {
       cobranca_planos: {
         Row: {
           arquivado_em: string | null;
+          cota_clientes_mes: number | null;
           created_at: string;
           id: string;
           intervalo: string;
@@ -6039,6 +6040,7 @@ export type Database = {
         ComputedFields: never;
         Insert: {
           arquivado_em?: string | null;
+          cota_clientes_mes?: number | null;
           created_at?: string;
           id?: string;
           intervalo: string;
@@ -6056,6 +6058,7 @@ export type Database = {
         };
         Update: {
           arquivado_em?: string | null;
+          cota_clientes_mes?: number | null;
           created_at?: string;
           id?: string;
           intervalo?: string;
@@ -16890,6 +16893,7 @@ export type Database = {
         Returns: number;
       };
       fn_followup_turno_descartado: { Args: { p_job: string; p_org: string }; Returns: boolean };
+      fn_clientes_atendidos_do_mes: { Args: { p_org: string }; Returns: number };
       fn_gasto_de_ia_do_mes: { Args: { p_org: string }; Returns: number };
       fn_go_live_solta_numero_formado: { Args: Record<PropertyKey, never>; Returns: number };
       fn_google_appointment: {

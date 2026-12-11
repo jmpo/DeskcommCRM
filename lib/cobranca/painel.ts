@@ -47,8 +47,15 @@ export interface DadosDoPainel {
     max_assentos: number | null;
     max_canais: number | null;
     teto_ia_usd_cents: number | null;
+    /** Fork (9991): clientes atendidos por mês que o plano inclui; null = o plano não é vendido por clientes. */
+    cota_clientes_mes?: number | null;
   } | null;
   uso: UsoDaOrganizacao;
+  /**
+   * Fork (9991): clientes atendidos no mês (`fn_clientes_atendidos_do_mes`).
+   * Só é lido quando o plano tem cota; sem cota fica null e o painel não mostra a linha.
+   */
+  clientesAtendidosNoMes?: number | null;
   /** Na moeda de `fn_gasto_de_ia_do_mes` (centavos de dólar), a régua única de gasto. */
   gastoIaUsdCents: number;
   /** Planos ativos e oferecidos às empresas, do MESMO intervalo, fora o atual (a troca não muda o intervalo). */
@@ -68,6 +75,7 @@ interface PlanoLido extends PlanoParaTroca {
   max_canais: number | null;
   teto_ia_usd_cents: number | null;
   arquivado_em: string | null;
+  cota_clientes_mes: number | null;
   /** false = plano negociado: só o dono atribui (Task 4A), a empresa não o vê na troca. */
   oferecido_ao_cliente: boolean;
 }
@@ -91,7 +99,7 @@ export async function lerPainelDaAssinatura(db: SupabaseClient, orgId: string): 
   const [planos, uso, gasto, org, daInstalacao] = await Promise.all([
     db
       .from("cobranca_planos")
-      .select("id, nome, preco_cents, moeda, intervalo, max_assentos, max_canais, teto_ia_usd_cents, arquivado_em, oferecido_ao_cliente"),
+      .select("id, nome, preco_cents, moeda, intervalo, max_assentos, max_canais, teto_ia_usd_cents, cota_clientes_mes, arquivado_em, oferecido_ao_cliente"),
     lerUsoDaOrganizacao(db, orgId),
     db.rpc("fn_gasto_de_ia_do_mes", { p_org: orgId }),
     db.from("organizations").select("timezone, cnpj").eq("id", orgId).maybeSingle(),
@@ -102,6 +110,14 @@ export async function lerPainelDaAssinatura(db: SupabaseClient, orgId: string): 
   const todos = (planos.data ?? []) as PlanoLido[];
   const plano = a ? (todos.find((p) => p.id === a.plano_id) ?? null) : null;
   const agendado = a?.plano_agendado_id ? (todos.find((p) => p.id === a.plano_agendado_id) ?? null) : null;
+  // Fork (9991): a contagem só roda para plano vendido por clientes — os demais não mostram a linha.
+  const cota = plano?.cota_clientes_mes ?? null;
+  let clientesAtendidosNoMes: number | null = null;
+  if (cota !== null) {
+    const clientes = await db.rpc("fn_clientes_atendidos_do_mes", { p_org: orgId });
+    if (clientes.error) throw new Error(`painel da assinatura: leitura falhou (${clientes.error.code})`);
+    clientesAtendidosNoMes = Number(clientes.data ?? 0);
+  }
   return {
     assinatura: a
       ? {
@@ -129,9 +145,11 @@ export async function lerPainelDaAssinatura(db: SupabaseClient, orgId: string): 
           // linha que não trouxe uma coluna lança aqui, em vez de a tela mostrar
           // "sem limite" para um SELECT que só esqueceu o campo.
           ...limitesDaTela(declararPlano(plano)),
+          cota_clientes_mes: cota,
         }
       : null,
     uso,
+    clientesAtendidosNoMes,
     gastoIaUsdCents: Number(gasto.data ?? 0),
     fuso: (org.data as { timezone: string | null } | null)?.timezone ?? null,
     checkout: {

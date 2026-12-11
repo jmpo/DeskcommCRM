@@ -105,7 +105,9 @@ describe("rodadaDaCobranca", () => {
     const r = await rodar();
     const avisos = banco.rpcs.filter((x) => x.nome === "fn_cobranca_avisar_teto_de_ia");
     expect(avisos.map((a) => a.args.p_org)).toEqual(["A"]);
-    expect(String(avisos[0]?.args.p_corpo)).toContain("US$ 8.50 de US$ 10.00");
+    // Fork (9991): o aviso fala em porcentagem — o teto é custo de IA, sem margem, e não vai à empresa em dólares.
+    expect(String(avisos[0]?.args.p_corpo)).toContain("85%");
+    expect(String(avisos[0]?.args.p_corpo)).not.toContain("US$");
     expect(r.avisosDeIa).toBe(1);
   });
 });
