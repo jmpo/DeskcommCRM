@@ -41,7 +41,9 @@
  */
 import { z } from "zod";
 
-import { lerEnvelope, type LeituraDeEnvelope } from "@/lib/webhooks/contrato";
+import { conferirEnvelope, type LeituraDeEnvelope } from "@/lib/webhooks/contrato";
+
+import { traduzirEnvelopeV2 } from "./webhook-v2";
 
 const texto = z.string().nullish();
 
@@ -152,6 +154,19 @@ export const zernioEnvelopeSchema = z.looseObject({
 
 export type ZernioEnvelope = z.infer<typeof zernioEnvelopeSchema>;
 
+/**
+ * O corpo da entrega, conferido contra o contrato. Uma entrega da API v2 é
+ * traduzida para a forma v1 ANTES da conferência (`./webhook-v2.ts`): é este o
+ * único leitor do corpo, então todo o resto — ingestão, avisos, edição e o
+ * reprocessamento do arquivo — passa a entender as duas versões sem saber que
+ * há duas.
+ */
 export function lerEnvelopeZernio(rawBody: string): LeituraDeEnvelope<ZernioEnvelope> {
-  return lerEnvelope(rawBody, zernioEnvelopeSchema);
+  let cru: unknown;
+  try {
+    cru = JSON.parse(rawBody);
+  } catch {
+    return { ok: false, motivo: "json_invalido", campos: [] };
+  }
+  return conferirEnvelope(traduzirEnvelopeV2(cru), zernioEnvelopeSchema);
 }

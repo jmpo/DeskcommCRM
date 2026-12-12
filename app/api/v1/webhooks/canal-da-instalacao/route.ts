@@ -76,6 +76,7 @@ export async function POST(req: NextRequest): Promise<Response> {
     rawBody,
     headers: req.headers,
     secret: entrada.secret,
+    segredoCandidato: entrada.segredoCandidato,
     requestId,
   });
 }

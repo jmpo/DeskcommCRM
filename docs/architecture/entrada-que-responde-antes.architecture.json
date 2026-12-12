@@ -25,7 +25,8 @@
     { "id": "arquivo", "lane": "dados", "col": 3, "type": "tabela", "label": "webhook_events_log", "sublabel": "received+aceita = pendente · processed · error (contrato) · dead (desistiu)" },
     { "id": "mensagens", "lane": "dados", "col": 6, "type": "tabela", "label": "messages", "sublabel": "unique (organization_id, external_id): a repetição vira 23505 → duplicate" },
     { "id": "central", "lane": "humano", "col": 6, "type": "frontend", "label": "Central de avisos", "sublabel": "event_dead «Uma mensagem do número oficial não entrou no CRM» ou, quando entrou e passou da janela sem o pedido de despacho, «ficou sem atendimento» · um aberto por organização e por título" },
-    { "id": "auditoria", "lane": "humano", "col": 5, "type": "tabela", "label": "api_audit_log", "sublabel": "webhook.replay_run, só quando a rodada processou ou desistiu de algo" }
+    { "id": "auditoria", "lane": "humano", "col": 5, "type": "tabela", "label": "api_audit_log", "sublabel": "webhook.replay_run, só quando a rodada processou ou desistiu de algo" },
+    { "id": "sombra", "lane": "rota", "col": 3, "type": "regra", "label": "conferirEntregaDoCanal", "sublabel": "entrega do webhook CANDIDATO (troca para a API v2): arquivada, nunca processada" }
   ],
   "edges": [
     { "id": "e1", "from": "provedor", "to": "rota", "label": "POST assinado" },
@@ -41,7 +42,9 @@
     { "id": "e11", "from": "ingest", "to": "mensagens", "label": "ingestão do canal; a segunda vez é duplicate, e no reprocessamento o duplicate sem pedido de despacho retoma carimbo e efeitos" },
     { "id": "e12", "from": "ingest", "to": "arquivo", "label": "fecha processed / error; falha deixa received" },
     { "id": "e13", "from": "replay", "to": "central", "label": "no teto de tentativas, ou passada a janela de 6 h: dead + aviso (laço de retorno), com o pedido de sair gravado antes" },
-    { "id": "e14", "from": "replay", "to": "auditoria", "label": "rodada com efeito audita; rodada vazia não" }
+    { "id": "e14", "from": "replay", "to": "auditoria", "label": "rodada com efeito audita; rodada vazia não" },
+    { "id": "e15", "from": "rota", "to": "sombra", "label": "o segredo da OUTRA versão confere (whsec_ = v2): entrega em sombra" },
+    { "id": "e16", "from": "sombra", "to": "arquivo", "label": "fecha processed / entrega_em_sombra; 200 para o provedor não desligar o webhook novo" }
   ],
   "cards": [
     { "titulo": "O arquivo é a caixa de entrada durável", "texto": "200 só sai com a linha gravada E marcada como aceita. Sem isso, um processo que morresse depois do 200 perderia a mensagem: o provedor não reentrega o que recebeu 200. Por isso a falha do arquivo, que antes era só um warn, virou 503 nesta entrada." },

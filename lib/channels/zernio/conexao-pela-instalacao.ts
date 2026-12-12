@@ -354,7 +354,15 @@ export async function whatsappDoPerfil(
 }
 
 const webhooksSchema = z.object({
-  webhooks: z.array(z.object({ _id: z.string(), url: z.string(), isActive: z.boolean() })),
+  webhooks: z.array(
+    z.object({
+      _id: z.string(),
+      url: z.string(),
+      isActive: z.boolean(),
+      /** `2` = webhook da API v2 (o candidato da troca, `./webhook-candidato.ts`). */
+      payloadVersion: z.number().nullish(),
+    }),
+  ),
 });
 
 /**
@@ -375,7 +383,9 @@ export async function garantirWebhook(
   w: { url: string; segredo: string; segredoNovo: boolean; accountId: string; nome: string },
 ): Promise<string> {
   const { webhooks } = webhooksSchema.parse(await pedirAoProvedor(chave, "webhooks/settings"));
-  const achada = webhooks.find((h) => h.url === w.url);
+  // O candidato da API v2 entrega na MESMA URL. Achá-lo aqui faria a v1 editar
+  // (ou apagar) o webhook que está sendo comparado — ele é de outro dono.
+  const achada = webhooks.find((h) => h.url === w.url && h.payloadVersion !== 2);
   if (achada && w.segredoNovo) {
     await apagarWebhook(chave, achada._id);
   } else if (achada) {

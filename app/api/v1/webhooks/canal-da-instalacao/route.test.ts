@@ -59,12 +59,14 @@ it("evento de ninguém: 200 ignorado, para o provedor não reentregar para sempr
 
 it("sessão achada: o MESMO processamento da rota por token, com o corpo cru e o segredo da instalação", async () => {
   const sessao = { id: "s-1", organization_id: "org-1", provider: "parceiro" };
-  h.resolver.mockResolvedValue({ tipo: "sessao", sessao, secret: "segredo" });
+  h.resolver.mockResolvedValue({ tipo: "sessao", sessao, secret: "segredo", segredoCandidato: "whsec_x" });
   const corpo = '{"event":"message.received","account":{"id":"x"}}';
   const r = await chamar(corpo);
   expect(r.status).toBe(200);
   const [, entrada] = h.processar.mock.calls[0] ?? [];
-  expect(entrada).toMatchObject({ sessao, rawBody: corpo, secret: "segredo" });
+  // O segredo do candidato (troca para a API v2) vai junto: é o seam que decide
+  // se a entrega processa ou só fica no arquivo.
+  expect(entrada).toMatchObject({ sessao, rawBody: corpo, secret: "segredo", segredoCandidato: "whsec_x" });
   expect((entrada as { headers: Headers }).headers.get("x-qualquer")).toBe("1");
 });
 

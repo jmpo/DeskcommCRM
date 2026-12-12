@@ -21,10 +21,11 @@ import { fail, ok } from "@/lib/api/wrappers";
 import { abrirArquivoDoWebhook, fecharArquivoDoWebhook } from "@/lib/channels/arquivo-de-webhook";
 import { aceitarEntrada, processarDepoisDaResposta } from "@/lib/channels/entrada-aceita";
 import {
+  conferirEntregaDoCanal,
   handleInboundWebhook,
   inboundPayloadBelongsToSession,
+  MOTIVO_ENTREGA_EM_SOMBRA,
   processaDepoisDeResponder,
-  verifyInboundWebhookSignature,
   type InboundWebhookInput,
 } from "@/lib/channels/inbound";
 import { logger } from "@/lib/logger";
@@ -60,6 +61,8 @@ export async function processarEntradaDoCanal(
     rawBody: string;
     headers: Headers;
     secret: string | null;
+    /** O segredo do webhook candidato, quando quem chama já o tem (ver o seam). */
+    segredoCandidato?: string | null;
     requestId: string;
   },
 ): Promise<Response> {
@@ -93,7 +96,14 @@ export async function processarEntradaDoCanal(
     headers: req.headers,
   });
 
-  if (!verifyInboundWebhookSignature(sessao.provider, rawBody, req.headers, secret)) {
+  const conferencia = await conferirEntregaDoCanal(admin, {
+    session: sessao,
+    rawBody,
+    headers: req.headers,
+    secret,
+    ...(entrada.segredoCandidato !== undefined ? { segredoCandidato: entrada.segredoCandidato } : {}),
+  });
+  if (!conferencia.valida) {
     await fecharArquivoDoWebhook(admin, arquivo, {
       status: "error",
       validSignature: false,
@@ -128,6 +138,23 @@ export async function processarEntradaDoCanal(
       erro: "evento_de_outra_conta",
     });
     return ok({ status: "ignored", reason: "evento_de_outra_conta" }, { requestId });
+  }
+
+  // ─── A entrega do webhook CANDIDATO fica só no arquivo ────────────────────
+  //
+  // Assinatura boa, conta certa, mas veio pela assinatura que ainda está sendo
+  // provada (a troca de versão do provedor, ver `conferirEntregaDoCanal`). A
+  // mensagem desta mesma entrega chega também pela principal, que é quem a
+  // processa: ingerir as duas criaria corrida entre elas. O corpo cru fica no
+  // arquivo, que é onde a comparação o procura, e o 200 conta para o provedor
+  // como entrega bem-sucedida — sem ele o webhook novo seria desligado lá.
+  if (conferencia.sombra) {
+    await fecharArquivoDoWebhook(admin, arquivo, {
+      status: "processed",
+      validSignature: true,
+      erro: MOTIVO_ENTREGA_EM_SOMBRA,
+    });
+    return ok({ status: "ignored", reason: MOTIVO_ENTREGA_EM_SOMBRA }, { requestId });
   }
 
   // ─── Responder primeiro, processar depois ──────────────────────────────────
