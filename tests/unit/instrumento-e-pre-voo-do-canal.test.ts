@@ -179,8 +179,12 @@ describe("a rota chama o arquivo nos dois lados", () => {
     // responde 200 antes não fecha aqui — entrega a linha a quem fecha depois
     // (`processarDepoisDaResposta` e o cron), vigiado em
     // `assinatura-recusada-deixa-rastro.test.ts`.
+    //
+    // E 7 desde a troca do webhook do provedor para a API v2: a entrega do
+    // webhook CANDIDATO fecha a linha como processada (`entrega_em_sombra`) sem
+    // ingerir — mais um desfecho, também fechado.
     const fechamentos = [...ROTA.matchAll(/await fecharArquivoDoWebhook\(/g)];
-    expect(fechamentos.length, "algum desfecho deixa a linha eternamente 'received'").toBe(6);
+    expect(fechamentos.length, "algum desfecho deixa a linha eternamente 'received'").toBe(7);
   });
 });
 

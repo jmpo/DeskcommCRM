@@ -55,7 +55,7 @@ describe("a recusa por assinatura é arquivada e logada", () => {
     // Este é o defeito, na sua forma mais crua: uma linha depois da outra.
     const s = fonte();
     const abertura = onde(s, "await abrirArquivoDoWebhook(");
-    const conferencia = onde(s, "if (!verifyInboundWebhookSignature(");
+    const conferencia = onde(s, "await conferirEntregaDoCanal(");
     expect(abertura).toBeGreaterThan(-1);
     expect(conferencia).toBeGreaterThan(-1);
     expect(
@@ -69,7 +69,7 @@ describe("a recusa por assinatura é arquivada e logada", () => {
     // automáticas mostraria "sem informação" para todo webhook recusado.
     const s = fonte();
     const bloco = s.slice(
-      onde(s, "if (!verifyInboundWebhookSignature("),
+      onde(s, "if (!conferencia.valida) {"),
       onde(s, 'return fail("unauthorized", "bad_signature"'),
     );
     expect(bloco).toMatch(/fecharArquivoDoWebhook\(/);
@@ -137,6 +137,24 @@ describe("o outro lado: assinatura BOA não pode ser marcada como inválida", ()
     expect(entrega, "a saída que responde antes sumiu — o caso de cima deixou de vigiá-la").toBeGreaterThan(-1);
     expect(agendamento).toBeGreaterThan(-1);
     expect(agendamento).toBeLessThan(entrega);
+  });
+});
+
+describe("a entrega do webhook candidato (troca de versão do provedor) só é arquivada", () => {
+  it("fecha a linha com assinatura BOA e sai ANTES de qualquer processamento", () => {
+    // Ingerir a entrega do candidato E a da principal criaria corrida entre as
+    // duas (contato em dobro). A saída da sombra tem de vir depois da conta
+    // conferida e antes de qualquer caminho que processe.
+    const s = fonte();
+    const sombra = onde(s, "if (conferencia.sombra) {");
+    expect(sombra, "o ramo da entrega em sombra sumiu").toBeGreaterThan(-1);
+    expect(sombra).toBeGreaterThan(onde(s, "await inboundPayloadBelongsToSession("));
+    expect(sombra).toBeLessThan(onde(s, "if (processaDepoisDeResponder("));
+    expect(sombra).toBeLessThan(onde(s, "await handleInboundWebhook("));
+    const bloco = s.slice(sombra, s.indexOf("return ok(", sombra));
+    expect(bloco).toMatch(/fecharArquivoDoWebhook\(/);
+    expect(bloco).toMatch(/validSignature:\s*true/);
+    expect(bloco).toMatch(/erro:\s*MOTIVO_ENTREGA_EM_SOMBRA/);
   });
 });
 

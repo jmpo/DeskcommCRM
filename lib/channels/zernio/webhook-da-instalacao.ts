@@ -49,6 +49,15 @@ import { EVENTOS_DO_WEBHOOK, apagarWebhook } from "./conexao-pela-instalacao";
 export const CHAVE_DO_SEGREDO = "ZERNIO_PLATFORM_WEBHOOK_SECRET";
 export const CHAVE_DO_ID = "ZERNIO_PLATFORM_WEBHOOK_ID";
 
+/**
+ * O webhook CANDIDATO da instalação: o da API v2, criado ao lado do que entrega
+ * hoje, enquanto as duas versões são comparadas. As entregas dele são
+ * verificadas e arquivadas, nunca processadas (`conferirEntregaDoCanal`, em
+ * `../inbound.ts`). Promover é trocar estas duas chaves com as de cima.
+ */
+export const CHAVE_DO_SEGREDO_CANDIDATO = "ZERNIO_PLATFORM_WEBHOOK_CANDIDATO_SECRET";
+export const CHAVE_DO_ID_CANDIDATO = "ZERNIO_PLATFORM_WEBHOOK_CANDIDATO_ID";
+
 /** Teto do provedor para `profileIds` numa assinatura. */
 export const MAXIMO_DE_PERFIS_NO_FILTRO = 50;
 
@@ -58,6 +67,11 @@ export const CAMINHO_DA_ENTRADA_DA_INSTALACAO = "/api/v1/webhooks/canal-da-insta
 /** O segredo em vigor, ou `null` quando a instalação ainda não registrou o webhook. */
 export async function segredoDoWebhookDaInstalacao(): Promise<string | null> {
   return (await valorDaInstalacao(CHAVE_DO_SEGREDO)).valor;
+}
+
+/** O segredo do webhook candidato, ou `null` quando não há troca em andamento. */
+export async function segredoCandidatoDaInstalacao(): Promise<string | null> {
+  return (await valorDaInstalacao(CHAVE_DO_SEGREDO_CANDIDATO)).valor;
 }
 
 /** O id da assinatura que a instalação registrou, ou `null`. */
@@ -101,7 +115,13 @@ export async function perfisDaInstalacao(
 
 const webhooksSchema = z.object({
   webhooks: z.array(
-    z.object({ _id: z.string(), url: z.string(), isActive: z.boolean().optional() }),
+    z.object({
+      _id: z.string(),
+      url: z.string(),
+      isActive: z.boolean().optional(),
+      /** `2` = webhook da API v2 (o candidato da troca, `./webhook-candidato.ts`). */
+      payloadVersion: z.number().nullish(),
+    }),
   ),
 });
 
@@ -120,9 +140,11 @@ async function aplicar(
 ): Promise<string | null> {
   const { webhooks } = webhooksSchema.parse(await pedirAoProvedor(chave, "webhooks/settings"));
   const gravado = await idDoWebhookDaInstalacao();
+  // Pela URL, só a da v1: o candidato da API v2 entrega na MESMA URL, e esta
+  // passada não pode editá-lo nem apagá-lo achando que é a principal.
   let achada =
     webhooks.find((w) => w._id === gravado) ??
-    (alvo.url ? webhooks.find((w) => w.url === alvo.url) : undefined);
+    (alvo.url ? webhooks.find((w) => w.url === alvo.url && w.payloadVersion !== 2) : undefined);
 
   // Segredo recém-gerado e uma assinatura antiga na mesma URL: ela assina com um
   // segredo que ninguém mais tem, e toda entrega seria recusada. Sai e nasce outra.

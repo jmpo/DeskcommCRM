@@ -5758,6 +5758,7 @@ export type Database = {
           zernio_credencial_da_instalacao: boolean;
           zernio_profile_id: string | null;
           zernio_token_encrypted: string | null;
+          zernio_webhook_candidato_secret_encrypted: string | null;
           zernio_webhook_id: string | null;
         };
         ComputedFields: never;
@@ -5806,6 +5807,7 @@ export type Database = {
           zernio_credencial_da_instalacao?: boolean;
           zernio_profile_id?: string | null;
           zernio_token_encrypted?: string | null;
+          zernio_webhook_candidato_secret_encrypted?: string | null;
           zernio_webhook_id?: string | null;
         };
         Update: {
@@ -5853,6 +5855,7 @@ export type Database = {
           zernio_credencial_da_instalacao?: boolean;
           zernio_profile_id?: string | null;
           zernio_token_encrypted?: string | null;
+          zernio_webhook_candidato_secret_encrypted?: string | null;
           zernio_webhook_id?: string | null;
         };
         Relationships: [

@@ -98537,3 +98537,15 @@ alter table public.calendar_event_types
   drop constraint if exists calendar_event_types_reminder_meta_template_id_fkey;
 
 drop function if exists public.fn_definir_aviso_de_caso(uuid, uuid, text, text, boolean, boolean, boolean, uuid);
+
+-- ---- fork: segredo do webhook candidato do provedor intermediado (migration 9992) ----
+-- manifest: channel_sessions.zernio_webhook_candidato_secret_encrypted — o segredo do webhook da API v2, criado ao lado do v1 para comparar as entregas antes de trocar.
+-- O porquê está no cabeçalho da migration. Só coluna nullable, sem função nem
+-- grant: a posição em relação à VARREDURA anon é neutra.
+alter table public.channel_sessions
+  add column if not exists zernio_webhook_candidato_secret_encrypted bytea;
+
+comment on column public.channel_sessions.zernio_webhook_candidato_secret_encrypted is
+  'Segredo cifrado do webhook CANDIDATO do provedor intermediado (a troca para a API v2): suas entregas são arquivadas, não processadas. Nulo fora de troca.';
+
+notify pgrst, 'reload schema';

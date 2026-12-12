@@ -28,12 +28,23 @@ import {
   type InboundWebhookInput,
 } from "./inbound";
 import { samePhone } from "./phone-variants";
-import { segredoDoWebhookDaInstalacao } from "./zernio/webhook-da-instalacao";
+import {
+  segredoCandidatoDaInstalacao,
+  segredoDoWebhookDaInstalacao,
+} from "./zernio/webhook-da-instalacao";
+import { ehEntregaV2, lerCorpoDaEntrega, versaoDoSegredo } from "./zernio/webhook-v2";
 
 export type SessaoDaEntrada = InboundWebhookInput["session"] & { archived_at?: string | null };
 
 export type EntradaDaInstalacao =
-  | { tipo: "sessao"; sessao: SessaoDaEntrada; secret: string }
+  | {
+      tipo: "sessao";
+      sessao: SessaoDaEntrada;
+      /** O segredo do webhook principal (o que entrega para a conversa). */
+      secret: string | null;
+      /** O do candidato, quando há troca de versão em andamento. */
+      segredoCandidato: string | null;
+    }
   | { tipo: "recusa"; status: 401 | 404; motivo: string }
   | { tipo: "ignorar"; motivo: string };
 
@@ -41,15 +52,10 @@ const COLUNAS = "id, organization_id, provider, display_name, phone_number, arch
 
 /** O número de um evento `whatsapp.number.*`, ou `null`. */
 function numeroDoEvento(rawBody: string): string | null {
-  try {
-    const p = JSON.parse(rawBody) as { event?: unknown; number?: { phoneNumber?: unknown } };
-    if (typeof p.event !== "string" || !p.event.startsWith("whatsapp.number.")) return null;
-    return typeof p.number?.phoneNumber === "string" && p.number.phoneNumber
-      ? p.number.phoneNumber
-      : null;
-  } catch {
-    return null;
-  }
+  // Já traduzido, como a conta: na v2 o número mora em `data.object.phoneNumber`.
+  const p = lerCorpoDaEntrega(rawBody) as { event?: unknown; number?: { phoneNumber?: unknown } } | null;
+  if (!p || typeof p.event !== "string" || !p.event.startsWith("whatsapp.number.")) return null;
+  return typeof p.number?.phoneNumber === "string" && p.number.phoneNumber ? p.number.phoneNumber : null;
 }
 
 export async function resolverEntradaDaInstalacao(
@@ -58,9 +64,18 @@ export async function resolverEntradaDaInstalacao(
   headers: Headers,
 ): Promise<EntradaDaInstalacao> {
   const secret = await segredoDoWebhookDaInstalacao();
+  const segredoCandidato = await segredoCandidatoDaInstalacao();
   // Sem webhook registrado, esta entrada não existe: 404, como token desconhecido.
-  if (!secret) return { tipo: "recusa", status: 404, motivo: "sem_webhook_da_instalacao" };
-  if (!verifyInboundWebhookSignature(CHANNEL_PROVIDER_ZERNIO, rawBody, headers, secret)) {
+  if (!secret && !segredoCandidato) {
+    return { tipo: "recusa", status: 404, motivo: "sem_webhook_da_instalacao" };
+  }
+  // Cada assinatura confere só a entrega da SUA versão (o candidato é o webhook
+  // da API v2 durante a troca). Qual delas processa e qual só arquiva é decidido
+  // depois, no mesmo seam da rota por token — aqui basta que uma confira, para o
+  // corpo poder escolher a sessão.
+  const versao = ehEntregaV2(headers) ? 2 : 1;
+  const queAssina = [secret, segredoCandidato].find((s) => !!s && versaoDoSegredo(s) === versao) ?? null;
+  if (!queAssina || !verifyInboundWebhookSignature(CHANNEL_PROVIDER_ZERNIO, rawBody, headers, queAssina)) {
     return { tipo: "recusa", status: 401, motivo: "bad_signature" };
   }
 
@@ -88,7 +103,7 @@ export async function resolverEntradaDaInstalacao(
     }
     const [sessao] = sessoes;
     return sessao
-      ? { tipo: "sessao", sessao, secret }
+      ? { tipo: "sessao", sessao, secret, segredoCandidato }
       : { tipo: "ignorar", motivo: "conta_desconhecida" };
   }
 
@@ -101,7 +116,7 @@ export async function resolverEntradaDaInstalacao(
     );
     const [sessao] = doNumero;
     return doNumero.length === 1 && sessao
-      ? { tipo: "sessao", sessao, secret }
+      ? { tipo: "sessao", sessao, secret, segredoCandidato }
       : { tipo: "ignorar", motivo: "numero_desconhecido" };
   }
 

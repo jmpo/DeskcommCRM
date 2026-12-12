@@ -22,6 +22,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { idiomaDoAviso } from "@/lib/i18n/idioma-do-aviso";
 import { logger } from "@/lib/logger";
+import { decryptWebhookSecret } from "@/lib/webhooks/secrets";
 
 import { ingestTelegramInbound } from "./bot/ingest";
 import { TELEGRAM_SECRET_HEADER, verifyTelegramSecretToken } from "./bot/webhook";
@@ -61,6 +62,12 @@ import { ingestZernioComment } from "./zernio/ingest-comentario";
 import { parseZernioComment } from "./zernio/comentario";
 import { lerEnvelopeZernio } from "./zernio/envelope";
 import {
+  ehEntregaV2,
+  lerCorpoDaEntrega,
+  verifyZernioV2Signature,
+  versaoDoSegredo,
+} from "./zernio/webhook-v2";
+import {
   parseZernioEdicao,
   parseZernioInbound,
   verifyZernioSignature,
@@ -86,6 +93,12 @@ export interface InboundWebhookInput {
   headers: Headers;
   /** Segredo já decifrado pela rota, ou null quando não foi possível. */
   secret: string | null;
+  /**
+   * O segredo do webhook CANDIDATO, quando quem chama já o tem (a entrada da
+   * instalação guarda o dela em `platform_config`). Ausente = o seam procura o
+   * da sessão; `null` = sabidamente não há. Ver `conferirEntregaDoCanal`.
+   */
+  segredoCandidato?: string | null;
 }
 
 export type InboundWebhookOutcome =
@@ -133,7 +146,111 @@ export function verifyInboundWebhookSignature(provider: string, raw: string, hea
   if (provider === CHANNEL_PROVIDER_TELEGRAM) {
     return verifyTelegramSecretToken(headers.get(TELEGRAM_SECRET_HEADER), secret);
   }
-  return verifyZernioSignature(raw, headers.get("x-zernio-signature"), secret);
+  return verificarEntregaZernio(raw, headers, secret);
+}
+
+/**
+ * A assinatura do provedor intermediado, na versão em que a entrega veio: a v2
+ * assina à moda Standard Webhooks (`./zernio/webhook-v2.ts`), a v1 em
+ * `X-Zernio-Signature`. Quem decide é o CABEÇALHO, e o segredo tem de ser o da
+ * mesma versão — um segredo da v1 nunca confere uma entrega da v2, e vice-versa.
+ */
+function verificarEntregaZernio(raw: string, headers: Headers, secret: string): boolean {
+  return ehEntregaV2(headers)
+    ? verifyZernioV2Signature(raw, headers, secret)
+    : verifyZernioSignature(raw, headers.get("x-zernio-signature"), secret);
+}
+
+/** O desfecho da entrega que chegou pelo webhook candidato: arquivada, não processada. */
+export const MOTIVO_ENTREGA_EM_SOMBRA = "entrega_em_sombra";
+
+export interface ConferenciaDaEntrega {
+  /** A assinatura confere com o segredo de uma das assinaturas desta conexão. */
+  valida: boolean;
+  /**
+   * Veio pelo webhook CANDIDATO: vale como prova, não como mensagem. Quem chama
+   * arquiva e responde 200, sem ingerir.
+   */
+  sombra: boolean;
+}
+
+/**
+ * A entrega é desta conexão? E por qual das assinaturas dela?
+ *
+ * ─── Por que existe um webhook "candidato" (a troca para a API v2) ──────────
+ *
+ * O provedor não converte um webhook da v1 em v2: é preciso criar outro, que
+ * assina com segredo dele e manda outro formato. Trocar de uma vez arriscaria a
+ * mensagem do cliente numa tradução que ninguém viu funcionar com tráfego real.
+ * Então as duas assinaturas convivem por um tempo:
+ *
+ *   - a PRINCIPAL (`secret`, o segredo de sempre) é a que entra na conversa;
+ *   - a CANDIDATA (`segredoCandidato`) é verificada e arquivada, mas não
+ *     processada — o que permite comparar, entrega por entrega, o que cada
+ *     versão disse antes de promover a nova. Sem dupla ingestão: um contato
+ *     criado duas vezes na corrida entre as duas entregas não existe.
+ *
+ * Qual é qual se decide pela VERSÃO: a do segredo (`whsec_` é da v2) contra a
+ * da entrega (o cabeçalho). Promover é trocar os dois de lugar — e voltar atrás
+ * é trocar de novo.
+ *
+ * Os outros canais não têm candidato: a conferência é a de sempre.
+ */
+export async function conferirEntregaDoCanal(
+  admin: SupabaseClient,
+  input: InboundWebhookInput,
+): Promise<ConferenciaDaEntrega> {
+  const { provider } = input.session;
+  if (provider !== CHANNEL_PROVIDER_ZERNIO) {
+    return {
+      valida: verifyInboundWebhookSignature(provider, input.rawBody, input.headers, input.secret),
+      sombra: false,
+    };
+  }
+
+  const versaoDaEntrega = ehEntregaV2(input.headers) ? 2 : 1;
+  const principal = input.secret && input.secret.length >= MIN_SECRET_LEN ? input.secret : null;
+  if (principal && versaoDoSegredo(principal) === versaoDaEntrega) {
+    return { valida: verificarEntregaZernio(input.rawBody, input.headers, principal), sombra: false };
+  }
+
+  // Só se pergunta pelo candidato quando a versão não é a da principal: a
+  // entrega de todo dia não paga a consulta.
+  const candidato =
+    input.segredoCandidato !== undefined
+      ? input.segredoCandidato
+      : await segredoCandidatoDaSessao(admin, input.session);
+  if (candidato && candidato.length >= MIN_SECRET_LEN && versaoDoSegredo(candidato) === versaoDaEntrega) {
+    return { valida: verificarEntregaZernio(input.rawBody, input.headers, candidato), sombra: true };
+  }
+  return { valida: false, sombra: false };
+}
+
+/**
+ * O segredo do webhook candidato desta sessão, em claro, ou `null`.
+ *
+ * Nunca lança: falhar aqui só pode virar "não há candidato" (a entrega da outra
+ * versão é recusada com 401 e o provedor tenta de novo), jamais um 500 para a
+ * entrega da versão principal — que nem chega a esta consulta.
+ */
+async function segredoCandidatoDaSessao(
+  admin: SupabaseClient,
+  session: InboundWebhookInput["session"],
+): Promise<string | null> {
+  try {
+    const { data, error } = await admin
+      .from("channel_sessions")
+      .select("zernio_webhook_candidato_secret_encrypted")
+      .eq("organization_id", session.organization_id)
+      .eq("id", session.id)
+      .maybeSingle();
+    const cifrado = (data as { zernio_webhook_candidato_secret_encrypted?: string | null } | null)
+      ?.zernio_webhook_candidato_secret_encrypted;
+    if (error || !cifrado) return null;
+    return await decryptWebhookSecret(admin, cifrado);
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -210,14 +327,10 @@ export function contaDoEventoZernio(rawBody: string): string | null {
 }
 
 function cabecalhoDoEventoZernio(rawBody: string): { evento: string | null; conta: string | null } {
-  let p: unknown;
-  try {
-    p = JSON.parse(rawBody);
-  } catch {
-    return { evento: null, conta: null };
-  }
-  if (!p || typeof p !== "object") return { evento: null, conta: null };
-  const o = p as Record<string, unknown>;
+  // Já traduzido: uma entrega da v2 tem a conta em `data.object.accountId`, e a
+  // guarda tem de achá-la no MESMO lugar em que acha a da v1.
+  const o = lerCorpoDaEntrega(rawBody);
+  if (!o) return { evento: null, conta: null };
   const conta = o.account && typeof o.account === "object" ? (o.account as Record<string, unknown>) : null;
   const valor = conta?.id ?? conta?.accountId ?? o.accountId;
   return {
@@ -344,8 +457,7 @@ async function zernioInbound(
     return { ok: false, code: "unauthorized", message: "webhook_secret_unavailable" };
   }
 
-  const assinatura = input.headers.get("x-zernio-signature");
-  if (!verifyZernioSignature(input.rawBody, assinatura, input.secret)) {
+  if (!verificarEntregaZernio(input.rawBody, input.headers, input.secret)) {
     return { ok: false, code: "unauthorized", message: "bad_signature" };
   }
 
