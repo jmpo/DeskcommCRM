@@ -25,11 +25,23 @@ const h = vi.hoisted(() => ({
   chave: vi.fn(),
   sincronizar: vi.fn(),
   idCompartilhado: vi.fn(),
+  idCandidato: vi.fn(),
+  listarV2: vi.fn(),
+  apagarV2: vi.fn(),
+  editarV2: vi.fn(),
+  criarV2: vi.fn(),
 }));
 vi.mock("./zernio/webhook-da-instalacao", () => ({
   CAMINHO_DA_ENTRADA_DA_INSTALACAO: "/api/v1/webhooks/canal-da-instalacao",
   sincronizarWebhookDaInstalacao: h.sincronizar,
   idDoWebhookDaInstalacao: h.idCompartilhado,
+  idDoCandidatoDaInstalacao: h.idCandidato,
+}));
+vi.mock("./zernio/webhook-candidato", () => ({
+  listarWebhooksV2: h.listarV2,
+  apagarWebhookV2: h.apagarV2,
+  editarWebhookV2: h.editarV2,
+  criarWebhookV2: h.criarV2,
 }));
 vi.mock("./zernio/conexao-pela-instalacao", () => ({
   garantirWebhook: h.garantirWebhook,
@@ -41,7 +53,13 @@ vi.mock("./zernio/credentials", () => ({
   chaveDaInstalacao: h.chave,
   zernioBaseUrl: () => "https://p.test",
 }));
-vi.mock("@/lib/webhooks/secrets", () => ({ decryptWebhookSecret: async () => "chave-propria" }));
+// `cifrado-v2` abre no segredo de um webhook da API v2; o resto, na chave própria.
+const SEGREDO_V2 = `whsec_${Buffer.from("segredo-da-v2").toString("base64")}`;
+vi.mock("@/lib/webhooks/secrets", () => ({
+  decryptWebhookSecret: async (_db: unknown, v: string) =>
+    v === "cifrado-v2" ? `whsec_${Buffer.from("segredo-da-v2").toString("base64")}` : "chave-propria",
+  encryptWebhookSecret: async (_db: unknown, v: string) => `enc:${v}`,
+}));
 vi.mock("@/lib/logger", () => ({ logger: { warn: vi.fn(), info: vi.fn(), error: vi.fn() } }));
 
 import {
@@ -92,8 +110,12 @@ beforeEach(() => {
   vi.clearAllMocks();
   h.apagarWebhook.mockResolvedValue(undefined);
   h.idCompartilhado.mockResolvedValue("w-instalacao");
+  h.idCandidato.mockResolvedValue(null);
   h.sincronizar.mockResolvedValue("w-instalacao");
   h.contaEstaNoPerfil.mockResolvedValue(true);
+  h.listarV2.mockResolvedValue([]);
+  h.apagarV2.mockResolvedValue(undefined);
+  h.editarV2.mockResolvedValue(undefined);
 });
 
 describe("savePartnerSession pela instalação", () => {
@@ -168,6 +190,21 @@ describe("registrarWebhookDoNumero", () => {
         tabela: "channel_sessions",
         op: "update",
         valor: { zernio_webhook_id: "w-1" },
+        filtros: { organization_id: ORG, id: "sessao-1" },
+      },
+    ]);
+  });
+
+  it("segredo da v2 com o webhook da v2 sumido: nasce outro, e o segredo NOVO é gravado junto com o id", async () => {
+    h.criarV2.mockResolvedValue({ id: "v2-novo", segredo: "whsec_bm92bw==" });
+    const { db, escritas } = dbFalso();
+    expect(await registrarWebhookDoNumero(db, { ...entrada, segredo: SEGREDO_V2 })).toBe("v2-novo");
+    expect(h.garantirWebhook).not.toHaveBeenCalled();
+    expect(escritas).toEqual([
+      {
+        tabela: "channel_sessions",
+        op: "update",
+        valor: { zernio_webhook_id: "v2-novo", webhook_secret_encrypted: "enc:whsec_bm92bw==" },
         filtros: { organization_id: ORG, id: "sessao-1" },
       },
     ]);
@@ -260,6 +297,62 @@ describe("desfazerNoProvedor", () => {
     expect(h.sincronizar).not.toHaveBeenCalled();
   });
 
+  it("um clique com o id do CANDIDATO da instalação na sessão: ele é poupado (é o caminho de volta)", async () => {
+    h.chave.mockResolvedValue("chave-da-instalacao");
+    h.idCompartilhado.mockResolvedValue("v2-instalacao");
+    h.idCandidato.mockResolvedValue("v1-instalacao");
+    const { db } = dbFalso({
+      ...base,
+      zernio_credencial_da_instalacao: true,
+      zernio_webhook_id: "v1-instalacao",
+      zernio_profile_id: "perfil-1",
+    });
+    expect(await desfazerNoProvedor(db, ORG, "sessao-1")).toBe("desfeito");
+    expect(h.apagarWebhook).not.toHaveBeenCalled();
+    expect(h.apagarV2).not.toHaveBeenCalled();
+    expect(h.desconectarConta).toHaveBeenCalledWith("chave-da-instalacao", "conta-1");
+  });
+
+  it("⭐ chave própria na v2: apaga o principal PELA v2 e o da v1 guardado na URL do número", async () => {
+    h.listarV2.mockResolvedValue([
+      { id: "v2-num", url: "https://crm/api/v1/webhooks/channel/tok-1", isActive: true, payloadVersion: 2 },
+      { id: "v1-num", url: "https://crm/api/v1/webhooks/channel/tok-1", isActive: false, payloadVersion: 1 },
+      { id: "alheio", url: "https://outro/api/v1/webhooks/channel/tok-9", isActive: true, payloadVersion: 1 },
+    ]);
+    const { db } = dbFalso({
+      ...base,
+      zernio_token_encrypted: "cifrada",
+      zernio_webhook_id: "v2-num",
+      webhook_secret_encrypted: "cifrado-v2",
+      webhook_path_token: "tok-1",
+      zernio_webhook_candidato_secret_encrypted: "cifrado-v1",
+    });
+    expect(await desfazerNoProvedor(db, ORG, "sessao-1")).toBe("desfeito");
+    expect(h.apagarV2).toHaveBeenCalledWith({ apiKey: "chave-propria", baseUrl: "https://p.test" }, "v2-num");
+    expect(h.apagarWebhook).toHaveBeenCalledWith("chave-propria", "v1-num");
+    expect(h.apagarWebhook).not.toHaveBeenCalledWith("chave-propria", "v2-num");
+    expect(h.apagarWebhook).not.toHaveBeenCalledWith("chave-propria", "alheio");
+    expect(h.apagarV2).toHaveBeenCalledTimes(1);
+  });
+
+  it("chave própria ainda na v1, com candidato da v2: a v1 sai pela v1 e o candidato pela v2", async () => {
+    h.listarV2.mockResolvedValue([
+      { id: "v1-num", url: "https://crm/api/v1/webhooks/channel/tok-1", isActive: true, payloadVersion: 1 },
+      { id: "v2-num", url: "https://crm/api/v1/webhooks/channel/tok-1", isActive: true, payloadVersion: 2 },
+    ]);
+    const { db } = dbFalso({
+      ...base,
+      zernio_token_encrypted: "cifrada",
+      zernio_webhook_id: "v1-num",
+      webhook_secret_encrypted: "cifrado-v1",
+      webhook_path_token: "tok-1",
+      zernio_webhook_candidato_secret_encrypted: "cifrado-v2",
+    });
+    expect(await desfazerNoProvedor(db, ORG, "sessao-1")).toBe("desfeito");
+    expect(h.apagarWebhook).toHaveBeenCalledWith("chave-propria", "v1-num");
+    expect(h.apagarV2).toHaveBeenCalledWith({ apiKey: "chave-propria", baseUrl: "https://p.test" }, "v2-num");
+  });
+
   it("webhook colado à mão: nada a desfazer, nenhuma chamada ao provedor", async () => {
     const { db } = dbFalso({ ...base, zernio_token_encrypted: "cifrada" });
     expect(await desfazerNoProvedor(db, ORG, "sessao-1")).toBe("nada_a_desfazer");
@@ -311,6 +404,14 @@ describe("registrarNoWebhookDaInstalacao", () => {
     const { db } = dbFalso();
     await registrarNoWebhookDaInstalacao(db, { ...entrada, legado: "w-do-numero" });
     expect(h.apagarWebhook).toHaveBeenCalledWith("chave-da-instalacao", "w-do-numero");
+  });
+
+  it("o id guardado é o do CANDIDATO da instalação: não é apagado (é o caminho de volta da troca)", async () => {
+    h.idCandidato.mockResolvedValue("w-versao-anterior");
+    const { db } = dbFalso();
+    await registrarNoWebhookDaInstalacao(db, { ...entrada, legado: "w-versao-anterior" });
+    expect(h.apagarWebhook).not.toHaveBeenCalled();
+    expect(h.apagarV2).not.toHaveBeenCalled();
   });
 
   it("provedor recusa: devolve null e não lança — a conexão já está gravada", async () => {

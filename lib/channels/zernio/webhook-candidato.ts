@@ -42,8 +42,13 @@ export interface WebhookV2 {
   payloadVersion: number | null;
 }
 
-/** O filtro de quem o webhook ouve: perfis (instalação) ou contas (número com chave própria). */
-export type FiltroDoWebhook = { profileIds: string[] } | { accountIds: string[] };
+/**
+ * O filtro de quem o webhook ouve: perfis (instalação) ou contas (número com
+ * chave própria). `semFiltro` é a instalação acima do teto de perfis — o mesmo
+ * desenho da v1 (`webhook-da-instalacao.ts`), e só por pedido explícito: lista
+ * vazia por engano abriria o webhook para todas as contas.
+ */
+export type FiltroDoWebhook = { profileIds: string[] } | { accountIds: string[] } | { semFiltro: true };
 
 export class ErroDoWebhookV2 extends Error {
   constructor(
@@ -64,12 +69,15 @@ export async function criarWebhookV2(
   credencial: CredencialDaV2,
   w: { nome: string; url: string; filtro: FiltroDoWebhook },
 ): Promise<{ id: string; segredo: string }> {
-  const filtro = "profileIds" in w.filtro ? w.filtro.profileIds : w.filtro.accountIds;
-  if (filtro.length > MAXIMO_DE_PERFIS_NO_FILTRO) {
-    // Lista vazia no provedor quer dizer "todos": nunca a mandamos por engano.
-    throw new ErroDoWebhookV2("criar", 0, "filtro_acima_do_teto");
+  if (!("semFiltro" in w.filtro)) {
+    const filtro = "profileIds" in w.filtro ? w.filtro.profileIds : w.filtro.accountIds;
+    if (filtro.length > MAXIMO_DE_PERFIS_NO_FILTRO) {
+      // Lista vazia no provedor quer dizer "todos": nunca a mandamos por engano.
+      throw new ErroDoWebhookV2("criar", 0, "filtro_acima_do_teto");
+    }
+    if (filtro.length === 0) throw new ErroDoWebhookV2("criar", 0, "filtro_vazio");
   }
-  if (filtro.length === 0) throw new ErroDoWebhookV2("criar", 0, "filtro_vazio");
+  const filtroNoCorpo = "semFiltro" in w.filtro ? {} : w.filtro;
 
   const r = await chamarV2<{ id?: unknown; secret?: unknown }>(credencial, "POST", "/webhooks", {
     corpo: {
@@ -77,7 +85,7 @@ export async function criarWebhookV2(
       url: w.url,
       events: [...EVENTOS_DO_WEBHOOK],
       isActive: true,
-      ...w.filtro,
+      ...filtroNoCorpo,
     },
     idempotente: true,
     tempoLimiteMs: 15_000,
@@ -93,6 +101,24 @@ export async function criarWebhookV2(
     throw new ErroDoWebhookV2("criar", r.status, "sem_segredo");
   }
   return { id, segredo };
+}
+
+/**
+ * Edita um webhook pela v2. Alcança também os da v1: a lista da v2 os mostra
+ * (`payloadVersion: 1`) e o PATCH não muda a versão — é por ele que a troca liga
+ * e desliga o webhook da outra versão sem apagá-lo. `isActive: true` num webhook
+ * desligado o religa e zera a contagem de falhas.
+ */
+export async function editarWebhookV2(
+  credencial: CredencialDaV2,
+  id: string,
+  campos: { isActive?: boolean; profileIds?: string[]; accountIds?: string[]; url?: string },
+): Promise<void> {
+  const r = await chamarV2(credencial, "PATCH", `/webhooks/${encodeURIComponent(id)}`, {
+    corpo: campos,
+    tempoLimiteMs: 15_000,
+  });
+  if (!r.ok) throw new ErroDoWebhookV2("editar", r.status, r.erro.codigo);
 }
 
 /** Apaga um webhook da v2. 404 é "já saiu": uma nova tentativa converge. */

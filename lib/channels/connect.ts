@@ -17,21 +17,27 @@ import { logger } from "@/lib/logger";
 import { metadataInicialDoCanal } from "@/lib/ai/elegibilidade/pre-go-live";
 
 import { ARCHIVED_AT, queryTolerantToMissingArchived } from "./archived";
-import { decryptWebhookSecret } from "@/lib/webhooks/secrets";
+import { decryptWebhookSecret, encryptWebhookSecret } from "@/lib/webhooks/secrets";
 import { CHANNEL_PROVIDER_ZERNIO } from "./capabilities";
 import { limparModelosDeOutraConta } from "./modelos-de-outra-conta";
 import {
   apagarWebhook,
   contaEstaNoPerfil,
   desconectarConta,
-  garantirWebhook,
 } from "./zernio/conexao-pela-instalacao";
 import { chaveDaInstalacao, zernioBaseUrl } from "./zernio/credentials";
 import {
   CAMINHO_DA_ENTRADA_DA_INSTALACAO,
+  idDoCandidatoDaInstalacao,
   idDoWebhookDaInstalacao,
   sincronizarWebhookDaInstalacao,
 } from "./zernio/webhook-da-instalacao";
+import {
+  apagarOutrasVersoesDoNumero,
+  apagarWebhookDoNumero,
+  garantirWebhookDoNumero,
+} from "./zernio/webhook-por-versao";
+import { versaoDoSegredo } from "./zernio/webhook-v2";
 import type { ChannelProvider } from "./types";
 
 /**
@@ -431,20 +437,35 @@ export async function registrarWebhookDoNumero(
   },
 ): Promise<string | null> {
   try {
-    const webhookId = await garantirWebhook(input.apiKey, {
+    // Na versão do segredo em vigor: depois da troca para a v2, reconectar o
+    // mesmo número não pode religar o webhook da v1 guardado na mesma URL.
+    const garantido = await garantirWebhookDoNumero(input.apiKey, {
       url: input.url,
       segredo: input.segredo,
       segredoNovo: input.segredoNovo,
       accountId: input.accountId,
       nome: `CRM WhatsApp ${input.accountId.slice(-8)}`,
     });
+    // O webhook da v2 tinha sumido e nasceu outro, com segredo do provedor: o
+    // gravado não assina mais nada. Sem cifra para guardar o novo, ele sai.
+    let segredoCifrado: string | null = null;
+    if (garantido.segredoCriado) {
+      segredoCifrado = await encryptWebhookSecret(admin, garantido.segredoCriado);
+      if (!segredoCifrado) {
+        await apagarWebhookDoNumero(input.apiKey, { id: garantido.id, versao: 2 }).catch(() => undefined);
+        throw new Error("cifra indisponível: o segredo do webhook v2 não foi gravado");
+      }
+    }
     const { error } = await admin
       .from("channel_sessions")
-      .update({ zernio_webhook_id: webhookId })
+      .update({
+        zernio_webhook_id: garantido.id,
+        ...(segredoCifrado ? { webhook_secret_encrypted: segredoCifrado } : {}),
+      })
       .eq("organization_id", input.organizationId)
       .eq("id", input.sessionId);
     if (error) throw new Error(error.message);
-    return webhookId;
+    return garantido.id;
   } catch (erro) {
     logger.warn("[channels.connect] webhook do número não registrado no provedor", {
       session_id: input.sessionId,
@@ -481,7 +502,10 @@ export async function registrarNoWebhookDaInstalacao(
       nome: input.nome,
     });
     if (!webhookId) throw new Error("o webhook da instalação ficou sem a conexão");
-    if (input.legado && input.legado !== webhookId) {
+    // O candidato da instalação nunca é "assinatura antiga do número": depois
+    // da troca de versão, é o webhook da versão anterior guardado para voltar
+    // atrás, e as sessões ainda podem ter o id dele.
+    if (input.legado && input.legado !== webhookId && input.legado !== (await idDoCandidatoDaInstalacao())) {
       await apagarWebhook(input.apiKey, input.legado).catch((erro: unknown) =>
         logger.warn("[channels.connect] assinatura antiga do número não apagada", {
           session_id: input.sessionId,
@@ -529,7 +553,7 @@ export async function desfazerNoProvedor(
   const { data, error } = await admin
     .from("channel_sessions")
     .select(
-      "zernio_account_id, zernio_token_encrypted, zernio_credencial_da_instalacao, zernio_webhook_id, zernio_profile_id",
+      "zernio_account_id, zernio_token_encrypted, zernio_credencial_da_instalacao, zernio_webhook_id, zernio_profile_id, webhook_secret_encrypted, webhook_path_token, zernio_webhook_candidato_secret_encrypted",
     )
     .eq("organization_id", organizationId)
     .eq("id", sessionId)
@@ -541,10 +565,16 @@ export async function desfazerNoProvedor(
     zernio_credencial_da_instalacao: boolean | null;
     zernio_webhook_id: string | null;
     zernio_profile_id: string | null;
+    webhook_secret_encrypted?: string | null;
+    webhook_path_token?: string | null;
+    zernio_webhook_candidato_secret_encrypted?: string | null;
   } | null;
   if (!linha) return "nada_a_desfazer";
   const pelaInstalacao = linha.zernio_credencial_da_instalacao === true;
-  if (!linha.zernio_webhook_id && !pelaInstalacao) return "nada_a_desfazer";
+  // O candidato da troca de versão também é do CRM: com ele, há o que desfazer
+  // mesmo sem o id do principal (o webhook da v1 colado à mão, por exemplo).
+  const comCandidato = !!linha.zernio_webhook_candidato_secret_encrypted && !!linha.webhook_path_token;
+  if (!linha.zernio_webhook_id && !pelaInstalacao && !comCandidato) return "nada_a_desfazer";
   const chave = pelaInstalacao
     ? await chaveDaInstalacao()
     : linha.zernio_token_encrypted
@@ -552,14 +582,37 @@ export async function desfazerNoProvedor(
       : null;
   if (!chave) return "sem_credencial";
   if (!pelaInstalacao) {
-    if (linha.zernio_webhook_id) await apagarWebhook(chave, linha.zernio_webhook_id);
+    if (linha.zernio_webhook_id) {
+      // A versão do principal é a do segredo em vigor da sessão. Sem conseguir
+      // lê-lo, vale a v1 — o caminho de antes da troca.
+      const segredo = linha.webhook_secret_encrypted
+        ? await decryptWebhookSecret(admin, linha.webhook_secret_encrypted)
+        : null;
+      await apagarWebhookDoNumero(chave, {
+        id: linha.zernio_webhook_id,
+        versao: segredo ? versaoDoSegredo(segredo) : 1,
+      });
+    }
+    if (comCandidato && linha.webhook_path_token) {
+      await apagarOutrasVersoesDoNumero(chave, {
+        token: linha.webhook_path_token,
+        exceto: linha.zernio_webhook_id,
+      });
+    }
     return "desfeito";
   }
   const conta = linha.zernio_account_id;
   const perfil = linha.zernio_profile_id;
   if (conta && perfil && (await contaEstaNoPerfil(chave, perfil, conta))) {
     const compartilhado = await idDoWebhookDaInstalacao();
-    if (linha.zernio_webhook_id && linha.zernio_webhook_id !== compartilhado) {
+    // O candidato da instalação também é compartilhado: depois da troca de
+    // versão, as sessões ainda guardam o id do webhook da versão anterior.
+    const candidato = await idDoCandidatoDaInstalacao();
+    if (
+      linha.zernio_webhook_id &&
+      linha.zernio_webhook_id !== compartilhado &&
+      linha.zernio_webhook_id !== candidato
+    ) {
       await apagarWebhook(chave, linha.zernio_webhook_id);
     }
     await desconectarConta(chave, conta);
