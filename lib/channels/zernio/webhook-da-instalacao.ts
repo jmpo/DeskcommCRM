@@ -45,6 +45,9 @@ import { gravarPelaTela, gravarSeAusente, valorDaInstalacao } from "@/lib/instal
 import { CHANNEL_PROVIDER_ZERNIO } from "../capabilities";
 import { socialRequest as pedirAoProvedor } from "../social/client";
 import { EVENTOS_DO_WEBHOOK, apagarWebhook } from "./conexao-pela-instalacao";
+import { zernioBaseUrl } from "./credentials";
+import { apagarWebhookV2, criarWebhookV2, editarWebhookV2, listarWebhooksV2 } from "./webhook-candidato";
+import { versaoDoSegredo } from "./webhook-v2";
 
 export const CHAVE_DO_SEGREDO = "ZERNIO_PLATFORM_WEBHOOK_SECRET";
 export const CHAVE_DO_ID = "ZERNIO_PLATFORM_WEBHOOK_ID";
@@ -77,6 +80,15 @@ export async function segredoCandidatoDaInstalacao(): Promise<string | null> {
 /** O id da assinatura que a instalação registrou, ou `null`. */
 export async function idDoWebhookDaInstalacao(): Promise<string | null> {
   return (await valorDaInstalacao(CHAVE_DO_ID)).valor;
+}
+
+/**
+ * O id do webhook candidato, ou `null`. Depois da troca de versão é o da versão
+ * ANTERIOR, desligado e guardado para voltar atrás: quem limpa assinaturas
+ * "que não são a compartilhada" tem de poupá-lo.
+ */
+export async function idDoCandidatoDaInstalacao(): Promise<string | null> {
+  return (await valorDaInstalacao(CHAVE_DO_ID_CANDIDATO)).valor;
 }
 
 /** O segredo, gerado na primeira vez. `novo` = acabou de nascer (nenhuma assinatura o conhece). */
@@ -140,10 +152,12 @@ async function aplicar(
 ): Promise<string | null> {
   const { webhooks } = webhooksSchema.parse(await pedirAoProvedor(chave, "webhooks/settings"));
   const gravado = await idDoWebhookDaInstalacao();
-  // Pela URL, só a da v1: o candidato da API v2 entrega na MESMA URL, e esta
-  // passada não pode editá-lo nem apagá-lo achando que é a principal.
+  // Só a da v1, pelo id E pela URL: o webhook da API v2 entrega na MESMA URL, e
+  // esta passada não pode editá-lo nem apagá-lo achando que é a principal. Pelo
+  // id também: uma troca de versão que caiu no meio pode deixar gravado o id do
+  // da v2 com o segredo ainda da v1.
   let achada =
-    webhooks.find((w) => w._id === gravado) ??
+    webhooks.find((w) => w._id === gravado && w.payloadVersion !== 2) ??
     (alvo.url ? webhooks.find((w) => w.url === alvo.url && w.payloadVersion !== 2) : undefined);
 
   // Segredo recém-gerado e uma assinatura antiga na mesma URL: ela assina com um
@@ -211,6 +225,70 @@ async function aplicar(
 }
 
 /**
+ * A mesma passada de `aplicar`, quando o webhook PRINCIPAL da instalação é o da
+ * API v2 — o segredo em vigor começa por `whsec_`, depois da troca de versão
+ * (`./troca-de-versao.ts`). A edição vai pela v2 (`PATCH /v2/webhooks/{id}`):
+ * o `webhooks/settings` da v1 não cria nem edita webhook da v2, e acharia pela
+ * URL o da v1 que ficou desligado para voltar atrás.
+ *
+ * Sem o webhook no provedor (apagado lá fora), cria outro e guarda o segredo que
+ * o provedor devolve: o gravado não assina mais nada.
+ */
+async function aplicarNaV2(chave: string, alvo: Alvo, perfis: string[]): Promise<string | null> {
+  const credencial = { apiKey: chave, baseUrl: zernioBaseUrl() };
+  const webhooks = await listarWebhooksV2(credencial);
+  const gravado = await idDoWebhookDaInstalacao();
+  const achada =
+    webhooks.find((w) => w.id === gravado && w.payloadVersion === 2) ??
+    (alvo.url ? webhooks.find((w) => w.url === alvo.url && w.payloadVersion === 2) : undefined);
+
+  if (perfis.length === 0) {
+    if (achada?.isActive) await editarWebhookV2(credencial, achada.id, { isActive: false });
+    return achada?.id ?? null;
+  }
+
+  // Acima do teto, sem filtro (lista vazia = todos os perfis): ver o cabeçalho.
+  const acimaDoTeto = perfis.length > MAXIMO_DE_PERFIS_NO_FILTRO;
+  if (acimaDoTeto) {
+    logger.warn("[webhook-da-instalacao] mais perfis que o teto do filtro; assinatura sem filtro", {
+      perfis: perfis.length,
+      teto: MAXIMO_DE_PERFIS_NO_FILTRO,
+    });
+  }
+
+  let id: string;
+  if (achada) {
+    await editarWebhookV2(credencial, achada.id, {
+      profileIds: acimaDoTeto ? [] : perfis,
+      isActive: true,
+      ...(alvo.url ? { url: alvo.url } : {}),
+    });
+    id = achada.id;
+  } else {
+    if (!alvo.url) return null;
+    const criado = await criarWebhookV2(credencial, {
+      nome: alvo.nome,
+      url: alvo.url,
+      filtro: acimaDoTeto ? { semFiltro: true } : { profileIds: perfis },
+    });
+    const r = await gravarPelaTela(CHAVE_DO_SEGREDO, criado.segredo, { ehSegredo: true, ator: null });
+    if (!r.ok) {
+      // Um webhook que entrega com segredo que ninguém guardou seria recusado
+      // até o provedor desligá-lo: sai na hora.
+      await apagarWebhookV2(credencial, criado.id).catch(() => undefined);
+      throw new Error("o segredo do webhook v2 da instalação não foi gravado (cifra indisponível?)");
+    }
+    id = criado.id;
+  }
+  if (id !== gravado) {
+    const r = await gravarPelaTela(CHAVE_DO_ID, id, { ehSegredo: false, ator: null });
+    if (!r.ok)
+      logger.warn("[webhook-da-instalacao] id da assinatura não gravado", { motivo: r.motivo });
+  }
+  return id;
+}
+
+/**
  * Deixa o webhook da instalação com os perfis das conexões ativas. Recalcula
  * depois de escrever e repete (até 3 vezes) se outra conexão entrou ou saiu no
  * meio: o filtro é sempre o da base, nunca o de quem escreveu por último.
@@ -223,11 +301,17 @@ export async function sincronizarWebhookDaInstalacao(
   chave: string,
   alvo: Alvo & { excluirSessao?: string },
 ): Promise<string | null> {
-  const { segredo, novo } = await garantirSegredo();
+  // A versão do webhook que entrega é a do segredo em vigor. Instalação nova
+  // (sem segredo) nasce na v1, como sempre; a v2 entra pela troca de versão.
+  const emVigor = await segredoDoWebhookDaInstalacao();
+  const naV2 = emVigor !== null && versaoDoSegredo(emVigor) === 2;
+  const { segredo, novo } = naV2 ? { segredo: emVigor, novo: false } : await garantirSegredo();
   let perfis = await perfisDaInstalacao(admin, alvo.excluirSessao);
   let id: string | null = null;
   for (let passada = 0; passada < 3; passada++) {
-    id = await aplicar(chave, alvo, { valor: segredo, novo: novo && passada === 0 }, perfis);
+    id = naV2
+      ? await aplicarNaV2(chave, alvo, perfis)
+      : await aplicar(chave, alvo, { valor: segredo, novo: novo && passada === 0 }, perfis);
     const depois = await perfisDaInstalacao(admin, alvo.excluirSessao);
     if (depois.join() === perfis.join()) return perfis.length ? id : null;
     perfis = depois;
