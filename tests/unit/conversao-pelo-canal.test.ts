@@ -55,6 +55,11 @@ const VENDA = {
 const resposta = (corpo: unknown, status = 200, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(corpo), { status, headers });
 
+/** O evento que saiu: na v2 ele vai dentro de `events`, um por chamada. */
+const eventoEnviado = (f: { mock: { calls: unknown[][] } }) =>
+  (JSON.parse((f.mock.calls[0]![1] as RequestInit | undefined)?.body as string) as { events: Record<string, unknown>[] })
+    .events[0]!;
+
 beforeEach(() => {
   vi.restoreAllMocks();
   vi.mocked(resolveZernioCreds).mockResolvedValue(CREDS);
@@ -70,17 +75,21 @@ describe("o envio pelo canal (o adapter)", () => {
 
     expect(r).toEqual({ outcome: "ok", detail: "via canal (trace T1)" });
     const [url, init] = f.mock.calls[0]!;
-    expect(url).toBe("https://z.test/api/v1/whatsapp/conversions");
+    expect(url).toBe("https://z.test/api/v2/tracking/conversions");
     expect((init?.headers as Record<string, string>).Authorization).toBe("Bearer k");
     expect(JSON.parse(init?.body as string)).toEqual({
       accountId: "ACC",
-      eventName: "Purchase",
-      eventId: `${LEAD}:Purchase`,
-      eventTime: Math.floor(VENDA.occurredAt.getTime() / 1000),
-      value: 1_500,
-      currency: "BRL",
-      conversationId: "CONV1",
-      phoneE164: "5511988880000",
+      events: [
+        {
+          eventName: "Purchase",
+          eventId: `${LEAD}:Purchase`,
+          eventTime: Math.floor(VENDA.occurredAt.getTime() / 1000),
+          value: 1_500,
+          currency: "BRL",
+          conversationId: "CONV1",
+          phoneE164: "5511988880000",
+        },
+      ],
     });
   });
 
@@ -107,18 +116,18 @@ describe("o envio pelo canal (o adapter)", () => {
     expect(await zernioReportConversion(VENDA)).toMatchObject({ outcome: "retry" });
 
     vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
-      resposta({ code: "INVALID", error: "currency" }, 422),
+      resposta({ error: { code: "invalid_field_value", message: "currency" } }, 422),
     );
     expect(await zernioReportConversion(VENDA)).toEqual({
       outcome: "rejected",
-      detail: "zernio_422 INVALID: currency",
+      detail: "zernio_422 invalid_field_value: currency",
     });
   });
 
   it("evento de etapa sem valor sai sem `value` e sem `currency` — zero seria mentira", async () => {
     const f = vi.spyOn(globalThis, "fetch").mockResolvedValue(resposta({ eventsReceived: 1, eventsFailed: 0 }));
     await zernioReportConversion({ ...VENDA, event: "InitiateCheckout", valueCents: null });
-    const corpo = JSON.parse(f.mock.calls[0]![1]?.body as string);
+    const corpo = eventoEnviado(f);
     expect(corpo.eventName).toBe("InitiateCheckout");
     expect(corpo).not.toHaveProperty("value");
     expect(corpo).not.toHaveProperty("currency");
@@ -127,7 +136,7 @@ describe("o envio pelo canal (o adapter)", () => {
   it("sem conversa conhecida, manda só o telefone", async () => {
     const f = vi.spyOn(globalThis, "fetch").mockResolvedValue(resposta({ eventsReceived: 1, eventsFailed: 0 }));
     await zernioReportConversion({ ...VENDA, providerConversationId: null });
-    const corpo = JSON.parse(f.mock.calls[0]![1]?.body as string);
+    const corpo = eventoEnviado(f);
     expect(corpo).not.toHaveProperty("conversationId");
     expect(corpo.phoneE164).toBe("5511988880000");
   });
@@ -280,8 +289,8 @@ describe("o handler escolhe UM caminho", () => {
 
     expect(r.status).toBe("ok");
     expect(f).toHaveBeenCalledOnce();
-    expect(String(f.mock.calls[0]![0])).toContain("/v1/whatsapp/conversions");
-    expect(JSON.parse(f.mock.calls[0]![1]?.body as string)).toMatchObject({
+    expect(String(f.mock.calls[0]![0])).toContain("/v2/tracking/conversions");
+    expect(eventoEnviado(f)).toMatchObject({
       eventName: "Purchase",
       eventId: `${LEAD}:Purchase`,
       value: 1_500,
@@ -303,7 +312,7 @@ describe("o handler escolhe UM caminho", () => {
     expect(r.status).toBe("ok");
     expect(f).toHaveBeenCalledOnce();
     expect(String(f.mock.calls[0]![0])).toContain("graph.facebook.com");
-    expect(String(f.mock.calls[0]![0])).not.toContain("/v1/whatsapp/conversions");
+    expect(String(f.mock.calls[0]![0])).not.toContain("/v2/tracking/conversions");
   });
 
   it("com a conexão direta DESLIGADA, o canal não passa por cima: a pendência de sempre", async () => {
@@ -438,8 +447,8 @@ describe("o evento de ETAPA da Meta também sai pelo canal", () => {
 
     expect(r.status).toBe("ok");
     expect(f).toHaveBeenCalledOnce();
-    expect(String(f.mock.calls[0]![0])).toContain("/v1/whatsapp/conversions");
-    const corpo = JSON.parse(f.mock.calls[0]![1]?.body as string);
+    expect(String(f.mock.calls[0]![0])).toContain("/v2/tracking/conversions");
+    const corpo = eventoEnviado(f);
     expect(corpo).toMatchObject({
       eventName: "InitiateCheckout",
       eventId: `${LEAD}:${CHAVE_DA_ETAPA}`,
@@ -483,7 +492,7 @@ describe("o evento de ETAPA da Meta também sai pelo canal", () => {
     expect(r.status).toBe("ok");
     expect(f).toHaveBeenCalledOnce();
     expect(String(f.mock.calls[0]![0])).toContain("graph.facebook.com");
-    expect(String(f.mock.calls[0]![0])).not.toContain("/v1/whatsapp/conversions");
+    expect(String(f.mock.calls[0]![0])).not.toContain("/v2/tracking/conversions");
   });
 
   it("o reprocessamento de uma etapa parada em `sem_conexao` sai pelo canal com o RETRATO, não com a regra de agora", async () => {
@@ -515,7 +524,7 @@ describe("o evento de ETAPA da Meta também sai pelo canal", () => {
     });
 
     expect(r.status).toBe("ok");
-    expect(JSON.parse(f.mock.calls[0]![1]?.body as string)).toMatchObject({
+    expect(eventoEnviado(f)).toMatchObject({
       eventName: "InitiateCheckout",
       eventTime: Math.floor(Date.parse(ENTROU_NA_ETAPA) / 1000),
     });
@@ -524,7 +533,7 @@ describe("o evento de ETAPA da Meta também sai pelo canal", () => {
   // Até 27/10/2026 `QualifiedLead` e `ViewContent` estavam na lista da tela
   // (EVENTOS_DA_META) e fora da do canal: a regra ficava em
   // `evento_fora_do_canal` e nada saía. O provedor os aceita em
-  // `POST /v1/whatsapp/conversions` (changelog de 23/10/2026; OpenAPI v1.370.0).
+  // `POST /v1/whatsapp/conversions` (changelog de 23/10/2026; OpenAPI v1.370.0) — na v2, `POST /v2/tracking/conversions`.
   it.each(["QualifiedLead", "ViewContent"] as const)(
     "⭐ %s sai pelo canal com o nome padrão, o instante da etapa e sem valor",
     async (eventoMeta) => {
@@ -539,8 +548,8 @@ describe("o evento de ETAPA da Meta também sai pelo canal", () => {
 
       expect(r.status).toBe("ok");
       expect(f).toHaveBeenCalledOnce();
-      expect(String(f.mock.calls[0]![0])).toContain("/v1/whatsapp/conversions");
-      const corpo = JSON.parse(f.mock.calls[0]![1]?.body as string);
+      expect(String(f.mock.calls[0]![0])).toContain("/v2/tracking/conversions");
+      const corpo = eventoEnviado(f);
       expect(corpo).toMatchObject({
         eventName: eventoMeta,
         eventId: `${LEAD}:${CHAVE_DA_ETAPA}`,
