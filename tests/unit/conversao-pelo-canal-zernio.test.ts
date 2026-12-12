@@ -55,18 +55,37 @@ describe("o envio pelo canal", () => {
 
     expect(r).toEqual({ outcome: "ok", detail: "via canal (trace T1)" });
     const [url, init] = f.mock.calls[0]!;
-    expect(url).toBe("https://z.test/api/v1/whatsapp/conversions");
+    // v2: `/v2/tracking/conversions`, com o evento dentro de `events`.
+    expect(url).toBe("https://z.test/api/v2/tracking/conversions");
     expect((init?.headers as Record<string, string>).Authorization).toBe("Bearer k");
     expect(JSON.parse(init?.body as string)).toEqual({
       accountId: "ACC",
-      eventName: "Purchase",
-      eventId: `${LEAD}:Purchase`,
-      eventTime: Math.floor(VENDA.occurredAt.getTime() / 1000),
-      value: 150_000,
-      currency: "PYG",
-      conversationId: "CONV1",
-      phoneE164: "595981000000",
+      events: [
+        {
+          eventName: "Purchase",
+          eventId: `${LEAD}:Purchase`,
+          eventTime: Math.floor(VENDA.occurredAt.getTime() / 1000),
+          value: 150_000,
+          currency: "PYG",
+          conversationId: "CONV1",
+          phoneE164: "595981000000",
+        },
+      ],
     });
+  });
+
+  it("evento que o provedor pôs na fila DELE é entregue — reenviar daqui seria contar dobrado", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      resposta({ eventsReceived: 0, eventsFailed: 0, eventsQueued: 1, traceId: "T3" }),
+    );
+    expect(await zernioReportConversion(VENDA)).toEqual({ outcome: "ok", detail: "na fila do provedor (trace T3)" });
+  });
+
+  it("retryable:true no 200 é a plataforma ocupada: o pedido inteiro espera", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      resposta({ eventsReceived: 0, eventsFailed: 0, retryable: true }),
+    );
+    expect(await zernioReportConversion(VENDA)).toMatchObject({ outcome: "retry" });
   });
 
   it("200 com eventsFailed é RECUSA, não sucesso", async () => {
@@ -92,20 +111,20 @@ describe("o envio pelo canal", () => {
     expect(await zernioReportConversion(VENDA)).toMatchObject({ outcome: "retry" });
 
     vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
-      resposta({ code: "INVALID", error: "currency" }, 422),
+      resposta({ error: { code: "invalid_field_value", message: "currency" } }, 422),
     );
     expect(await zernioReportConversion(VENDA)).toEqual({
       outcome: "rejected",
-      detail: "zernio_422 INVALID: currency",
+      detail: "zernio_422 invalid_field_value: currency",
     });
   });
 
   it("sem conversa conhecida, manda só o telefone", async () => {
     const f = vi.spyOn(globalThis, "fetch").mockResolvedValue(resposta({ eventsReceived: 1, eventsFailed: 0 }));
     await zernioReportConversion({ ...VENDA, providerConversationId: null });
-    const corpo = JSON.parse(f.mock.calls[0]![1]?.body as string);
-    expect(corpo).not.toHaveProperty("conversationId");
-    expect(corpo.phoneE164).toBe("595981000000");
+    const evento = JSON.parse(f.mock.calls[0]![1]?.body as string).events[0];
+    expect(evento).not.toHaveProperty("conversationId");
+    expect(evento.phoneE164).toBe("595981000000");
   });
 
   it("sem credencial não chama a rede", async () => {
@@ -202,7 +221,7 @@ describe("o handler escolhe UM caminho", () => {
 
     expect(r.status).toBe("ok");
     expect(f).toHaveBeenCalledOnce();
-    expect(String(f.mock.calls[0]![0])).toContain("/v1/whatsapp/conversions");
+    expect(String(f.mock.calls[0]![0])).toContain("/v2/tracking/conversions");
     expect(gravados.at(-1)).toMatchObject({ status: "sent", platform: "meta_ads" });
   });
 
@@ -219,7 +238,7 @@ describe("o handler escolhe UM caminho", () => {
 
     expect(f).toHaveBeenCalledOnce();
     expect(String(f.mock.calls[0]![0])).toContain("graph.facebook.com");
-    expect(String(f.mock.calls[0]![0])).not.toContain("/v1/whatsapp/conversions");
+    expect(String(f.mock.calls[0]![0])).not.toContain("/tracking/conversions");
   });
 
   it("canal sem a capacidade (ou arquivado): segue o caminho da Meta direta", async () => {
