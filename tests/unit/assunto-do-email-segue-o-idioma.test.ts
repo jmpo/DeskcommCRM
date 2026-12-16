@@ -251,7 +251,7 @@ describe("install-single-server.sh: o idioma da instalação não é fixo", () =
     expect(r.codigo, r.saida.slice(-800)).toBe(0);
     expect(valor(path.join(raiz, ".env"), "APP_LOCALE")).toBe("es");
     expect(valor(path.join(raiz, ".runtime", "supabase", ".env"), "GOTRUE_MAILER_SUBJECTS_CONFIRMATION")).toBe(
-      "Confirma tu correo",
+      "Confirme su correo",
     );
   });
 });

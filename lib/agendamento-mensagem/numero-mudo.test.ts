@@ -223,7 +223,7 @@ describe("textoDoNumeroMudo", () => {
     );
     expect(texto.title).toBe("El número +55 11 99999-0000 parece conectado, pero los mensajes no están saliendo");
     expect(texto.body).toContain("21 envíos de este número no llegaron al servidor de mensajes");
-    expect(texto.body).toContain("Reconecta una vez en Conexiones");
+    expect(texto.body).toContain("Reconecte una vez en Conexiones");
     expect(`${texto.title}${texto.body}`).not.toMatch(/\{[a-z]+\}/);
   });
 });

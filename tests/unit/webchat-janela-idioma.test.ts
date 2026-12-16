@@ -121,7 +121,7 @@ describe("o HTML da janela", () => {
   it("em espanhol, o HTML e as frases do script saem em espanhol", () => {
     const html = janela("es");
     expect(html).toContain('<html lang="es"');
-    expect(html).toContain('placeholder="Escribe tu mensaje"');
+    expect(html).toContain('placeholder="Escriba su mensaje"');
     expect(configDoHtml(html).textos["Fechar chat"]).toBe("Cerrar chat");
   });
 

@@ -702,14 +702,19 @@ describe("o evento de ETAPA da Meta também sai pelo canal", () => {
       expect(comCampoNulo).toEqual(deAntes);
       expect(deAntes.chamadas).toEqual([
         {
-          url: "https://z.test/api/v1/whatsapp/conversions",
+          // Fork: o provedor recebe a conversão pela API v2 (o evento dentro de `events`).
+          url: "https://z.test/api/v2/tracking/conversions",
           corpo: {
             accountId: "ACC",
-            eventName: "InitiateCheckout",
-            eventId: `${LEAD}:${CHAVE_DA_ETAPA}`,
-            eventTime: Math.floor(Date.parse(ENTROU_NA_ETAPA) / 1000),
-            conversationId: "CONV1",
-            phoneE164: "5511988880000",
+            events: [
+              {
+                eventName: "InitiateCheckout",
+                eventId: `${LEAD}:${CHAVE_DA_ETAPA}`,
+                eventTime: Math.floor(Date.parse(ENTROU_NA_ETAPA) / 1000),
+                conversationId: "CONV1",
+                phoneE164: "5511988880000",
+              },
+            ],
           },
         },
       ]);

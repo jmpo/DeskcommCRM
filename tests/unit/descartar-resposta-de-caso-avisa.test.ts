@@ -304,7 +304,7 @@ it("organização em espanhol: o aviso sai traduzido, com os valores depois da t
   expect(aviso.body).toBe(
     "La demanda cambió después de que se escribió la respuesta: el mensaje no se envió. " +
       "Era sobre Reforma da cozinha. " +
-      "Abre la conversación para revisar la atención y volver a escribir, si todavía tiene sentido.",
+      "Abra la conversación para revisar la atención y volver a escribir, si todavía tiene sentido.",
   );
 });
 

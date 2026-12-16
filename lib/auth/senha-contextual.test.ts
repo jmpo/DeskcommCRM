@@ -63,7 +63,7 @@ describe("senhaContemContextoPessoal (#6142)", () => {
   it("traduz a mensagem via traduzir() para os idiomas servidos", () => {
     expect(traduzir(MENSAGEM_DA_SENHA_CONTEXTUAL, "pt-BR")).toBe(MENSAGEM_DA_SENHA_CONTEXTUAL);
     expect(traduzir(MENSAGEM_DA_SENHA_CONTEXTUAL, "es")).toBe(
-      "La contraseña no puede contener el nombre de la marca ni tu correo",
+      "La contraseña no puede contener el nombre de la marca ni su correo",
     );
     expect(traduzir(MENSAGEM_DA_SENHA_CONTEXTUAL, "en")).toBe(
       "The password cannot contain the brand name or your email",
