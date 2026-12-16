@@ -215,6 +215,12 @@ const MARCA_CONGELADA: Record<string, EntradaDeMarca> = {
       "header que o webhook de ENTRADA exige de quem envia. Renomear invalida a assinatura de todo integrador já configurado, e o sintoma para ele é 401 sem explicação. A rota que confere e a tela que ensina importam ESTA constante — o literal não se repete mais em nenhuma das duas",
     marcas: ["x-deskcomm-signature"],
   },
+  "lib/hotelaria/cabecalho.ts": {
+    categoria: "PROTOCOLO",
+    motivo:
+      "header do segredo que o webhook da HOTELARIA aceita de quem não sabe assinar (PMS como a Cloudbeds, Zapier, Make). É configurado uma vez no sistema do hotel; renomear faz toda entrega voltar 401. A rota, o teste e a tela da aba Conexão importam ESTA constante (mora fora de autenticacao.ts para o navegador poder importá-la sem node:crypto)",
+    marcas: ["x-deskcomm-segredo"],
+  },
   "lib/automation/actions/call-webhook.ts": {
     categoria: "PROTOCOLO",
     motivo:
@@ -878,6 +884,11 @@ const HOSTS_DECLARADOS: Record<string, EntradaDeHost> = {
     categoria: "FORNECEDOR",
     motivo:
       "API do sistema de clínicas Amigo, origem FIXA do transporte (`lib/amigo/transport.ts`): só é chamada com o módulo `amigo` instalado e um token cadastrado pela empresa. Não há campo para URL livre — o host fixo é o que impede a credencial de ir a outro destino.",
+  },
+  "api.feegow.com": {
+    categoria: "FORNECEDOR",
+    motivo:
+      "API oficial do Feegow, origem fixa em `lib/feegow/cliente.ts`. O CRM usa o token da clínica e recusa redirecionamentos.",
   },
   // ── Web Push: o serviço de push do navegador, destino do envio ──
   "fcm.googleapis.com": {

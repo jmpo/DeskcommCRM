@@ -6,6 +6,7 @@
  * (admin client bypasses RLS). PII is NEVER logged — only ids and counts.
  */
 
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { agenteAtende } from "@/lib/ai/agents/no-ar";
 import {
@@ -24,6 +25,8 @@ import { textoLegivelDeMencao } from "@/lib/notifications/mentions";
 import { camposLegiveis, perguntasDosGrafos, type CampoLegivel } from "@/lib/lgpd/campos-personalizados";
 import { maskPhone } from "@/lib/lgpd/mask";
 import { phoneLookupVariants } from "@/lib/channels/phone-variants";
+import { trechoDaAmostraDoTitular } from "@/lib/hotelaria/amostra-do-titular";
+import { mapeamentoSchema } from "@/lib/hotelaria/mapeamento";
 import type { Json } from "@/lib/database.types";
 
 // ---------------------------------------------------------------------------
@@ -158,6 +161,32 @@ export interface LeadRow {
   value_cents: number | null;
   currency: string | null;
   created_at: string;
+}
+
+/** Reserva do módulo `hotelaria` (migration 9636), como sai na cópia do titular. */
+export interface HotelariaReservaRow {
+  propriedade_id: string;
+  external_id: string;
+  status: string;
+  chegada: string;
+  saida: string;
+  quarto: string | null;
+  tipo_de_quarto: string | null;
+  adultos: number | null;
+  criancas: number | null;
+  valor_total_cents: number | null;
+  valor_em_aberto_cents: number | null;
+  currency: string;
+  canal: string | null;
+  observacoes: string | null;
+}
+
+/** Amostra capturada de uma propriedade `hotelaria` que menciona o titular. */
+export interface HotelariaAmostraRow {
+  propriedade_id: string;
+  nome: string;
+  amostra_em: string | null;
+  amostra: unknown;
 }
 
 export interface OrderRow {
@@ -877,6 +906,19 @@ export interface ExportPayload {
   cadencias_eventos?: { id: string; enrollment_id: string; tipo: string; created_at: string }[];
   /** Módulo `amigo` (#4227): o vínculo do titular com o cadastro de paciente no sistema da clínica. */
   amigo_vinculos?: { connection_id: string; patient_id: number; lead_id: string | null }[];
+  feegow_cadastros?: { paciente_id: number | null }[];
+  feegow_recibos?: {
+    dia: string;
+    horario: string;
+    fuso: string | null;
+    estado: string;
+    protocolo: number | null;
+    criado_em: string;
+  }[];
+  /** Módulo `hotelaria` (migration 9636): as reservas do titular nos hotéis da empresa. */
+  hotelaria_reservas?: HotelariaReservaRow[];
+  /** Módulo `hotelaria`: a amostra do PMS em captura, só quando o titular aparece nela. */
+  hotelaria_amostras?: HotelariaAmostraRow[];
   lead_field_proposals: LeadFieldProposalRow[];
   orders: OrderRow[];
   activities: ActivityRow[];
@@ -1821,6 +1863,82 @@ export async function collectExportData(args: CollectArgs): Promise<ExportPayloa
         .eq("organization_id", organizationId).eq("contact_id", contactId).limit(500);
       if (erroVinculos) throw new Error("amigo_export_load_failed");
       if (vinculos) { conferirTeto("amigo_vinculos", vinculos, 500); amigo_vinculos = vinculos; }
+    }
+  }
+
+  // As tabelas opcionais existem após a instalação, inclusive se o módulo for suspenso.
+  let feegow: Pick<ExportPayload, "feegow_cadastros" | "feegow_recibos"> = {};
+  if (contactId) {
+    const { data: modulo, error: erroModulo } = await admin
+      .from("modulos_instalados")
+      .select("modulo")
+      .eq("modulo", "feegow")
+      .maybeSingle();
+    if (erroModulo) throw new Error("feegow_export_module_read_failed");
+    if (modulo) {
+      // O catálogo gerado não inclui tabelas provisionadas sob demanda.
+      const banco = admin as unknown as SupabaseClient;
+      const [cadastros, recibos] = await Promise.all([
+        banco
+          .from("feegow_cadastros")
+          .select("paciente_id")
+          .eq("organization_id", organizationId)
+          .eq("contact_id", contactId)
+          .limit(500),
+        banco
+          .from("feegow_recibos")
+          .select("dia, horario, fuso, estado, protocolo, criado_em")
+          .eq("organization_id", organizationId)
+          .eq("contact_id", contactId)
+          .order("criado_em", { ascending: false })
+          .limit(500),
+      ]);
+      if (cadastros.error || recibos.error) throw new Error("feegow_export_load_failed");
+      conferirTeto("feegow_cadastros", cadastros.data, 500);
+      conferirTeto("feegow_recibos", recibos.data, 500);
+      feegow = { feegow_cadastros: cadastros.data, feegow_recibos: recibos.data };
+    }
+  }
+
+  // Módulo `hotelaria` (migration 9636), pelo mesmo caminho de amigo: o REGISTRO
+  // diz se o módulo existe; ausente, a chave nem aparece e a tabela nem é
+  // consultada. Suspenso também exporta. O hóspede não é copiado na reserva (a
+  // fonte é `contacts`), então a seção é a estadia: datas, quarto, valores e as
+  // observações que o hotel mandou.
+  let hotelariaInstalada = false;
+  let hotelaria_reservas: NonNullable<ExportPayload["hotelaria_reservas"]> = [];
+  let hotelaria_amostras: NonNullable<ExportPayload["hotelaria_amostras"]> = [];
+  if (contactId) {
+    const { data: moduloHotelaria, error: erroModuloHotelaria } = await admin.from("modulos_instalados").select("modulo").eq("modulo", "hotelaria").maybeSingle();
+    if (erroModuloHotelaria) throw new Error("hotelaria_export_module_read_failed");
+    if (moduloHotelaria) {
+      hotelariaInstalada = true;
+      const { data: reservas, error: erroReservas } = await admin.from("hotelaria_reservas")
+        .select("propriedade_id, external_id, status, chegada, saida, quarto, tipo_de_quarto, adultos, criancas, valor_total_cents, valor_em_aberto_cents, currency, canal, observacoes")
+        .eq("organization_id", organizationId).eq("contact_id", contactId).order("chegada", { ascending: false }).limit(500);
+      if (erroReservas) throw new Error("hotelaria_export_load_failed");
+      if (reservas) { conferirTeto("hotelaria_reservas", reservas, 500); hotelaria_reservas = reservas; }
+
+      // A amostra em captura é da organização e é apagada quando o titular pede
+      // anonimização (`fn_hotelaria_redigir_titular`). Entra na cópia só a que
+      // o menciona, e dela só o trecho dele: a entrega pode trazer reservas de
+      // outros hóspedes (o `lista` do tradutor diz onde elas estão).
+      const { data: amostras, error: erroAmostras } = await admin.from("hotelaria_propriedades")
+        .select("id, nome, amostra_em, amostra, mapeamento")
+        .eq("organization_id", organizationId).not("amostra", "is", null).limit(100);
+      if (erroAmostras) throw new Error("hotelaria_export_load_failed");
+      const titular = {
+        emails: contact?.email ? [contact.email] : [],
+        telefones: [
+          ...(contact?.phone_number ? [contact.phone_number] : []),
+          ...telefonesExtras.map((t) => t.phone_number),
+        ],
+      };
+      hotelaria_amostras = (amostras ?? []).flatMap((p) => {
+        const mapa = mapeamentoSchema.safeParse(p.mapeamento);
+        const trecho = trechoDaAmostraDoTitular(p.amostra, titular, mapa.success ? mapa.data.lista : undefined);
+        return trecho === null ? [] : [{ propriedade_id: p.id, nome: p.nome, amostra_em: p.amostra_em, amostra: trecho }];
+      });
     }
   }
 
@@ -2940,6 +3058,8 @@ export async function collectExportData(args: CollectArgs): Promise<ExportPayloa
     // (inclusive suspenso), entrega suas seções, mesmo sem linhas do titular.
     ...(cadenciasInstaladas ? { cadencias_inscricoes, cadencias_eventos } : {}),
     ...(amigoInstalado ? { amigo_vinculos } : {}),
+    ...feegow,
+    ...(hotelariaInstalada ? { hotelaria_reservas, hotelaria_amostras } : {}),
     orders,
     activities,
     ...(channel_comments.length > 0 ? { channel_comments } : {}),

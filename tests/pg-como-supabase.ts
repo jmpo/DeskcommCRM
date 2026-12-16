@@ -18,7 +18,7 @@
  *    organizações é medido pelos invariantes que usam papel restrito — não aqui.
  * 2. **Rede.** Timeout, retry e erro de transporte não existem neste caminho.
  * 3. **A superfície inteira do PostgREST.** Só o que está implementado abaixo:
- *    `select/insert` com `eq`, `order`, `limit`, `maybeSingle`, `single` e
+ *    `select/insert` com `eq`, `or`, `order`, `limit`, `maybeSingle`, `single` e
  *    embed to-one (`alias:coluna_fk(colunas)`, e o reverso 1:1 `tabela(colunas)`,
  *    traduzidos para subquery). Um
  *    método não implementado **estoura** em vez de ser ignorado em silêncio —
@@ -251,7 +251,8 @@ class ConsultaPg<T> implements PromiseLike<RespostaFalsa<T[]>> {
   private filtros: Array<[string, string, unknown]> = [];
   private ordem: { coluna: string; asc: boolean } | null = null;
   private teto: number | null = null;
-  private ou: ReturnType<typeof ouTemporal> | null = null;
+  /** Uma cláusula por `.or()` — o PostgREST conjunta chamadas seguidas com AND. */
+  private ous: Array<ReturnType<typeof ouTemporal>> = [];
   private fkReversa: ReadonlyMap<string, string> = new Map();
 
   constructor(
@@ -266,7 +267,7 @@ class ConsultaPg<T> implements PromiseLike<RespostaFalsa<T[]>> {
     return this;
   }
 
-  or(expressao: string): this { this.ou = ouTemporal(expressao); return this; }
+  or(expressao: string): this { this.ous.push(ouTemporal(expressao)); return this; }
 
   /**
    * `is` — a coluna contra `null`/`true`/`false`.
@@ -387,9 +388,9 @@ class ConsultaPg<T> implements PromiseLike<RespostaFalsa<T[]>> {
       if (op === "not = any") return `not (${colunaSql(c)} = any($${valores.length}))`;
       return `${colunaSql(c)} ${op} $${valores.length}`;
     });
-    if (this.ou) {
-      valores.push(this.ou.valor);
-      onde.push(`("${this.ou.coluna}" is null or "${this.ou.coluna}" ${this.ou.operador} $${valores.length})`);
+    for (const ou of this.ous) {
+      valores.push(ou.valor);
+      onde.push(`("${ou.coluna}" is null or "${ou.coluna}" ${ou.operador} $${valores.length})`);
     }
     const projecao = projecaoSql(this.colunas, "linha", this.fkReversa);
     let texto = `select ${contagem ? "count(*)::int as quantidade" : projecao.sql} from public."${this.tabela}"`;
@@ -549,7 +550,8 @@ class AtualizacaoPg<T> implements PromiseLike<RespostaFalsa<unknown>> {
   /** [operador, coluna, valor] — mesmo contrato do `ConsultaPg`. */
   private filtros: Array<[string, string, unknown]> = [];
   private colunasDeVolta: string | null = null;
-  private ou: ReturnType<typeof ouTemporal> | null = null;
+  /** Uma cláusula por `.or()` — o PostgREST conjunta chamadas seguidas com AND. */
+  private ous: Array<ReturnType<typeof ouTemporal>> = [];
 
   constructor(
     private readonly pool: pg.Pool,
@@ -563,7 +565,7 @@ class AtualizacaoPg<T> implements PromiseLike<RespostaFalsa<unknown>> {
   }
 
   lte(coluna: string, valor: unknown): this { this.filtros.push(["<=", coluna, valor]); return this; }
-  or(expressao: string): this { this.ou = ouTemporal(expressao); return this; }
+  or(expressao: string): this { this.ous.push(ouTemporal(expressao)); return this; }
 
   /**
    * `.is()` na ESCRITA — o caminho que motivou a peça.
@@ -614,9 +616,9 @@ class AtualizacaoPg<T> implements PromiseLike<RespostaFalsa<unknown>> {
       if (op === "not = any") return `not (${colunaSql(c)} = any($${valores.length}))`;
       return `${colunaSql(c)} ${op} $${valores.length}`;
     });
-    if (this.ou) {
-      valores.push(this.ou.valor);
-      onde.push(`("${this.ou.coluna}" is null or "${this.ou.coluna}" ${this.ou.operador} $${valores.length})`);
+    for (const ou of this.ous) {
+      valores.push(ou.valor);
+      onde.push(`("${ou.coluna}" is null or "${ou.coluna}" ${ou.operador} $${valores.length})`);
     }
     let texto = `update public."${this.tabela}" set ${sets.join(", ")}`;
     if (onde.length > 0) texto += ` where ${onde.join(" and ")}`;
@@ -685,9 +687,25 @@ async function chamarRpc(
   args: Record<string, unknown>,
 ): Promise<RespostaFalsa<unknown>> {
   const chaves = Object.keys(args);
+  // Lista vai como array do Postgres (`text[]`, `uuid[]`), MENOS onde a função
+  // pede `jsonb`: lá o PostgREST manda JSON, e `[]` como array do Postgres vira
+  // `'{}'::jsonb` — um objeto. `fn_conversation_patch` recusa isso (#6122).
+  const jsonb = new Set<string>();
+  if (chaves.some((k) => Array.isArray(args[k]))) {
+    const { rows } = await pool.query<{ nome: string }>(
+      `select a.nome
+         from pg_catalog.pg_proc p,
+              unnest(p.proargnames, coalesce(p.proallargtypes, p.proargtypes::oid[])) as a(nome, tipo)
+        where p.pronamespace = 'public'::regnamespace and p.proname = $1
+          and a.tipo in ('jsonb'::regtype, 'json'::regtype)`,
+      [nome],
+    );
+    for (const r of rows) jsonb.add(r.nome);
+  }
   const valores = chaves.map((k) => {
     const v = args[k];
-    return v !== null && typeof v === "object" && !Array.isArray(v) ? JSON.stringify(v) : v;
+    if (Array.isArray(v)) return jsonb.has(k) ? JSON.stringify(v) : v;
+    return v !== null && typeof v === "object" ? JSON.stringify(v) : v;
   });
   const nomeados = chaves.map((k, i) => `${k} => $${i + 1}`).join(", ");
   try {

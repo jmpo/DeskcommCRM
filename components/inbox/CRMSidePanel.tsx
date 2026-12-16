@@ -7,6 +7,7 @@ import { AcervoSearch } from "./AcervoSearch";
 import { LeadEnrichment } from "./LeadEnrichment";
 import { AnuncioDoContato, type AnuncioDeOrigem, type AnuncioMaisRecente } from "./AnuncioDoContato";
 import { UltimasComprasDoContato } from "@/components/contacts/UltimasCompras";
+import { HospedagemDoContato } from "./HospedagemDoContato";
 import type { ProspectEnrichment } from "@/lib/prospecting/schema";
 import type { PersonalizacaoProspeccao } from "@/lib/prospecting/personalizar";
 import type { SituacaoDaRecusaDeOfertas } from "@/lib/lgpd/sem-interesse";
@@ -781,7 +782,7 @@ function ValorDoNegocio({
         <Input
           id={`valor-${lead.id}`}
           data-testid="inbox-valor-input"
-          className="h-8 text-xs"
+          className="h-8 text-base md:text-xs"
           inputMode="decimal"
           placeholder="0,00"
           value={texto}
@@ -1223,6 +1224,9 @@ export function CRMSidePanel({
   modulosIniciais,
 }: Props) {
   const { user, activeOrg } = useAuth();
+  // As capacidades da organização decidem os blocos de módulo opcional
+  // (`CAPACIDADE_DO_MODULO`): sem `hotelaria`, nem o bloco nem o diálogo o mostram.
+  const capacidades = useMemo(() => activeOrg?.capacidades_ligadas ?? [], [activeOrg?.capacidades_ligadas]);
   const readonly = user.support?.access_mode === "support_readonly";
   // Criar tarefa é `agent`+ (a rota cobra `requireRole("agent")`): a MESMA régua
   // da tela de Tarefas (`app/app/tasks/page.tsx`). `readonly` sozinho deixava o
@@ -1565,7 +1569,11 @@ export function CRMSidePanel({
         </h3>
         <Card className="mt-2 space-y-2 p-3 text-sm">
           <div className="flex flex-wrap items-center gap-2">
-            <div className="font-medium">{displayName}</div>
+            {/* Nome longo sem espaço (#6269): o aside não rola mais para o lado,
+                então o nome trunca com reticências e o `title` guarda o inteiro. */}
+            <div className="min-w-0 truncate font-medium" title={displayName}>
+              {displayName}
+            </div>
             {/*
               O TIPO DO CONTATO (issue 3005, fatia 1): lido da COLUNA
               (`contacts.contact_type`, migration 0763), nunca da etiqueta
@@ -1862,6 +1870,7 @@ export function CRMSidePanel({
     followup: contactId && !contact?.is_anonymized ? (
       <>
         <FollowupDoContato
+          key={contactId}
           contactId={contactId}
           conversationId={conversation?.id ?? null}
           somenteLeitura={Boolean(user.support)}
@@ -1937,6 +1946,13 @@ export function CRMSidePanel({
         <Separator />
       </>
     ) : null,
+
+    /* HOSPEDAGEM (módulo opcional Hotelaria, T7): a estadia do contato. O bloco
+       some sozinho sem a capacidade `hotelaria` — o Separator vai junto. */
+    hospedagem:
+      contactId && !contact?.is_anonymized && capacidades.includes("hotelaria") ? (
+        <HospedagemDoContato contactId={contactId} comSeparador />
+      ) : null,
 
     pedidos: (
       <>
@@ -2037,7 +2053,7 @@ export function CRMSidePanel({
   };
 
   return (
-    <aside className="flex h-full flex-col gap-4 overflow-y-auto border-l border-border bg-background p-4">
+    <aside className="flex h-full min-w-0 flex-col gap-4 overflow-x-hidden overflow-y-auto border-l border-border bg-background p-4">
       {/* A FAIXA DO ALTO (#3004/#3008): o recolher do painel, no mesmo lugar do
           recolher do menu da esquerda, e o botão que abre a personalização da
           lateral. `sticky` para não rolar para fora com o conteúdo, e o
@@ -2061,7 +2077,7 @@ export function CRMSidePanel({
             className="flex items-center justify-between gap-2 border-b border-border py-1"
             data-testid="inbox-cabecalho-do-painel"
           >
-            <DialogoDosModulos modulos={modulos} onSalvos={setModulos} />
+            <DialogoDosModulos modulos={modulos} capacidades={capacidades} onSalvos={setModulos} />
             {onAlternarRecolhido ? (
               <BotaoDeRecolherDoPainel recolhido={false} onAlternar={onAlternarRecolhido} />
             ) : (

@@ -180,11 +180,15 @@ describe("a rota chama o arquivo nos dois lados", () => {
     // (`processarDepoisDaResposta` e o cron), vigiado em
     // `assinatura-recusada-deixa-rastro.test.ts`.
     //
-    // E 7 desde a troca do webhook do provedor para a API v2: a entrega do
-    // webhook CANDIDATO fecha a linha como processada (`entrega_em_sombra`) sem
-    // ingerir — mais um desfecho, também fechado.
+    // E 8 desde o #6119: o lote com gravação falhada ganhou duas saídas
+    // próprias — 503 quando a falha é transitória (o provedor reentrega) e 200
+    // com o motivo arquivado quando é permanente. Cada uma fecha a SUA linha;
+    // antes, o `failed` caía no fechamento de sucesso e virava `processed`.
+    // E 9 no fork desde a troca do webhook do provedor para a API v2: a entrega
+    // do webhook CANDIDATO fecha a linha como processada (`entrega_em_sombra`)
+    // sem ingerir — mais um desfecho, também fechado.
     const fechamentos = [...ROTA.matchAll(/await fecharArquivoDoWebhook\(/g)];
-    expect(fechamentos.length, "algum desfecho deixa a linha eternamente 'received'").toBe(7);
+    expect(fechamentos.length, "algum desfecho deixa a linha eternamente 'received'").toBe(9);
   });
 });
 
