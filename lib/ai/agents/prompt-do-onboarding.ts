@@ -40,6 +40,15 @@ const CORPOS: Record<Idioma, Record<PromptTemplate, (onde: string) => string>> =
     support_minimal: (n) =>
       `Você atende os clientes de ${n}. Responda em frases curtas, peça apenas o que for necessário e chame uma pessoa do time assim que a dúvida sair do seu alcance.`,
   },
+  // Fork: português de Portugal (a upstream o tornou idioma da interface na 1.149).
+  "pt-PT": {
+    ecommerce_friendly: (n) =>
+      `Atende os clientes de ${n}. Fale de forma calorosa e próxima, como alguém que gosta de ajudar. Cumprimente, perceba do que a pessoa precisa e ofereça opções claras. Confirme os pormenores antes de agir.`,
+    ecommerce_professional: (n) =>
+      `Atende os clientes de ${n}. Fale de forma objetiva, cordial e profissional. Vá direto ao assunto, sem parecer frio, e termine sempre a indicar o próximo passo.`,
+    support_minimal: (n) =>
+      `Atende os clientes de ${n}. Responda com frases curtas, peça apenas o necessário e chame uma pessoa da equipa assim que a dúvida sair do seu alcance.`,
+  },
   es: {
     ecommerce_friendly: (n) =>
       `Atiendes a los clientes de ${n}. Habla de forma cálida y cercana, como alguien a quien le gusta ayudar. Saluda, entiende lo que la persona necesita y ofrece opciones claras. Confirma los detalles antes de actuar.`,
@@ -75,7 +84,8 @@ export function promptDoOnboarding(
  * sempre foi).
  */
 export function palavrasDePassagemDoIdioma(idioma: Idioma): string[] | null {
-  if (idioma === "es") return ["hablar con una persona", "hablar con alguien", "asesor", "persona real"];
+  if (idioma === "es")
+    return ["hablar con una persona", "hablar con alguien", "asesor", "persona real"];
   if (idioma === "en") return ["talk to a person", "talk to someone", "human agent", "real person"];
   return null;
 }

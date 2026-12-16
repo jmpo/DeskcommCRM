@@ -24,9 +24,17 @@ const CV = (n: number) => `99910000-4444-4000-8000-00000000000${n}`;
  * Assunção = 03:00 UTC), para o teste valer em qualquer dia — inclusive nas
  * primeiras horas de um mês UTC, quando Assunção ainda está no mês anterior.
  */
-const MES = (offset: string) => `(select f.inicio from public.fn_mes_de_custo('${ORG}') f) + interval '${offset}'`;
+const MES = (offset: string) =>
+  `(select f.inicio from public.fn_mes_de_custo('${ORG}') f) + interval '${offset}'`;
 
-function msg(org: string, sessao: string, conversa: string, contato: string, direcao: string, quando: string): string {
+function msg(
+  org: string,
+  sessao: string,
+  conversa: string,
+  contato: string,
+  direcao: string,
+  quando: string,
+): string {
   return `insert into public.messages (organization_id, conversation_id, channel_session_id, contact_id, type, direction, status, sent_via, body, sent_at)
     values ('${org}', '${conversa}', '${sessao}', '${contato}', 'text', '${direcao}', '${direcao === "inbound" ? "received" : "sent"}', 'crm', 'x', ${quando});`;
 }
@@ -90,12 +98,16 @@ describe("fn_clientes_atendidos_do_mes (fork 9991)", () => {
   });
 
   it("organização sem mensagem no mês dá zero, não nulo", () => {
-    expect(sql(`select public.fn_clientes_atendidos_do_mes('99910000-0000-4000-8000-0000000000ff');`)).toBe("0");
+    expect(
+      sql(`select public.fn_clientes_atendidos_do_mes('99910000-0000-4000-8000-0000000000ff');`),
+    ).toBe("0");
   });
 
   it("só service_role executa: a anon key e a sessão do navegador não alcançam", () => {
     const pode = (papel: string) =>
-      sql(`select has_function_privilege('${papel}', 'public.fn_clientes_atendidos_do_mes(uuid)', 'execute');`);
+      sql(
+        `select has_function_privilege('${papel}', 'public.fn_clientes_atendidos_do_mes(uuid)', 'execute');`,
+      );
     expect(pode("anon")).toBe("f");
     expect(pode("authenticated")).toBe("f");
     expect(pode("service_role")).toBe("t");
@@ -108,8 +120,14 @@ describe("fn_clientes_atendidos_do_mes (fork 9991)", () => {
            insert into public.cobranca_planos (nome, preco_cents, intervalo, trial_dias, cota_clientes_mes)
              values ('inv-9991', 1000, 'mes', 0, 3000) returning cota_clientes_mes;`),
     ).toContain("3000");
-    expect(sql(`update public.cobranca_planos set cota_clientes_mes = null where nome = 'inv-9991' returning coalesce(cota_clientes_mes, -1);`)).toContain("-1");
-    expect(() => sql(`update public.cobranca_planos set cota_clientes_mes = 0 where nome = 'inv-9991';`)).toThrow(/cota_clientes_mes/);
+    expect(
+      sql(
+        `update public.cobranca_planos set cota_clientes_mes = null where nome = 'inv-9991' returning coalesce(cota_clientes_mes, -1);`,
+      ),
+    ).toContain("-1");
+    expect(() =>
+      sql(`update public.cobranca_planos set cota_clientes_mes = 0 where nome = 'inv-9991';`),
+    ).toThrow(/cota_clientes_mes/);
     sql(`delete from public.cobranca_planos where nome = 'inv-9991';`);
   });
 });

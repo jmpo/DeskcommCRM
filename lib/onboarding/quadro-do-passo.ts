@@ -20,7 +20,11 @@ import { generateText } from "ai";
 import { idiomaDaEmpresa, loadOnboardingState } from "@/app/actions/onboarding/_shared";
 import { buildModel, chaveDePlataforma } from "@/lib/ai/runtime/agent";
 import { loadCredential } from "@/lib/ai/credentials";
-import { escolherPacotePorTexto, sugerirFunil, type Sugestao } from "@/lib/onboarding/sugerir-funil";
+import {
+  escolherPacotePorTexto,
+  sugerirFunil,
+  type Sugestao,
+} from "@/lib/onboarding/sugerir-funil";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 /** O funil que o gatilho semeou — o que a pessoa tem antes deste passo. */
@@ -166,18 +170,22 @@ export async function dadosDoPasso(orgId: string, negocio: string): Promise<Dado
   }
 
   const idioma = await idiomaDaEmpresa(orgId);
-  const sugestao = await sugerirFunil(ctx, async ({ system, prompt }) => {
-    const r = await generateText({
-      model: buildModel(cerebro.provider, cerebro.apiKey, cerebro.model),
-      system,
-      prompt,
-      // Teto baixo de propósito: são sete linhas de JSON. Um modelo que resolva
-      // discursar bate no teto em vez de queimar o crédito de quem acabou de
-      // colar a chave.
-      maxOutputTokens: 900,
-    });
-    return r.text;
-  }, idioma);
+  const sugestao = await sugerirFunil(
+    ctx,
+    async ({ system, prompt }) => {
+      const r = await generateText({
+        model: buildModel(cerebro.provider, cerebro.apiKey, cerebro.model),
+        system,
+        prompt,
+        // Teto baixo de propósito: são sete linhas de JSON. Um modelo que resolva
+        // discursar bate no teto em vez de queimar o crédito de quem acabou de
+        // colar a chave.
+        maxOutputTokens: 900,
+      });
+      return r.text;
+    },
+    idioma,
+  );
 
   return { atual, sugestao };
 }

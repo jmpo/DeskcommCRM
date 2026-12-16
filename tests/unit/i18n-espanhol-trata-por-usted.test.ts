@@ -59,6 +59,7 @@ const FICA_EM_TU: Record<string, string> = {
   "Seu compromisso está marcado para": "texto do compromisso ou lembrete que vai ao cliente final pelo WhatsApp (lib/agenda, cron agenda-reminder)",
   "Sua reunião está marcada para": "texto do compromisso ou lembrete que vai ao cliente final pelo WhatsApp (lib/agenda, cron agenda-reminder)",
   "Sua viagem para {{destino}}": "exemplo de assunto do e-mail que o contato recebe (placeholder da automação)",
+  "Oi {{primeiro_nome}}, mandei o link no seu direct.": "exemplo de resposta da empresa ao comentário no Instagram (placeholder da automação) — fork, sync 1.152",
   "Você não cuida de nada — textos, fotos, publicação e manutenção por nossa conta. Só uma conversa curta para entender o negócio.": "resposta a objeção que o vendedor diz ao prospecto (lib/prospecting): voz da empresa",
   "Você é um assistente da loja. Responda com clareza e cordialidade…": "exemplo de instrução para a IA (prompt)",
   "Você é um atendente. Responda de forma educada e clara, em pt-BR.": "exemplo de instrução para a IA (prompt)",
