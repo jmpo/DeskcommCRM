@@ -87,6 +87,7 @@ Detalham schema SQL e payloads exatos. **Consulte antes de modelar qualquer cois
 | [`specs/extensoes-declarativas-v1.md`](specs/extensoes-declarativas-v1.md) | **Extensões declarativas v1** — pacote JSON estrito, catálogo admitido pelo dono da instalação, ativação por organização, guia no hub CRM |
 | [`integracao/webhooks-de-saida.md`](integracao/webhooks-de-saida.md) | Webhook de saída do lado de quem recebe: cabeçalhos, assinatura com carimbo de tempo, id de entrega, exemplos em Node e Python |
 | [`integracao/mcp-oauth-por-contato.md`](integracao/mcp-oauth-por-contato.md) | Servidores MCP por agente com OAuth por contato: cadastro, link de autorização na conversa, escrita delegada, revogação e LGPD |
+| [`integracao/hotelaria-adaptadores.md`](integracao/hotelaria-adaptadores.md) | Hotelaria: ligar qualquer PMS pela conexão universal (webhook + tradutor) e construir um adaptador (contrato, kit de conformidade, exemplo Cloudbeds); mapa em [`architecture/hotelaria.architecture.json`](architecture/hotelaria.architecture.json) |
 | [`specs/RECONCILIATION-LOG.md`](specs/RECONCILIATION-LOG.md) | Log de reconciliação entre specs |
 
 ## 4. Doutrina e arquitetura
@@ -223,3 +224,8 @@ anterior à v1.0.0; regenere (`/graphify .`) antes de confiar em detalhe fino.
 - [Contratos e limites documentados](research/2026-11-06-amigo-api.md)
 - [Evidências e limites da validação local](research/2026-11-07-amigo-api-validation.md)
 - [Mapa de integração](architecture/amigo-api.architecture.json)
+
+### Feegow
+
+- [Configuração e operação do módulo piloto](feegow-api.md)
+- [Mapa de integração](architecture/feegow-api.architecture.json)

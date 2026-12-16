@@ -44,7 +44,9 @@ const admin = {
         return {
           select: () => ({
             maybeSingle: async () =>
-              erroInsert ? { data: null, error: erroInsert } : { data: { id: "log-1" }, error: null },
+              erroInsert
+                ? { data: null, error: erroInsert }
+                : { data: { id: "log-1" }, error: null },
           }),
         };
       },
@@ -102,7 +104,10 @@ describe("o arquivo do corpo cru", () => {
     // parsear perderia exatamente o payload que se quer investigar.
     const id = await abrir("<html>erro do proxy</html>", new Headers());
     expect(id).toBe("log-1");
-    expect(inserido).toMatchObject({ raw_body: "<html>erro do proxy</html>", payload_parsed: null });
+    expect(inserido).toMatchObject({
+      raw_body: "<html>erro do proxy</html>",
+      payload_parsed: null,
+    });
   });
 
   it("payload que é LISTA não vai para a coluna de objeto", async () => {
@@ -122,7 +127,9 @@ describe("o arquivo do corpo cru", () => {
     await abrir("{}", h);
     const cabecalhos = inserido?.headers as Record<string, string>;
     expect(cabecalhos["x-zernio-signature"]).toBe("abc123");
-    expect(Object.keys(cabecalhos), "vazou credencial para o arquivo").not.toContain("authorization");
+    expect(Object.keys(cabecalhos), "vazou credencial para o arquivo").not.toContain(
+      "authorization",
+    );
     expect(Object.keys(cabecalhos)).not.toContain("x-api-key");
     expect(Object.keys(cabecalhos)).not.toContain("cookie");
   });
@@ -180,11 +187,15 @@ describe("a rota chama o arquivo nos dois lados", () => {
     // (`processarDepoisDaResposta` e o cron), vigiado em
     // `assinatura-recusada-deixa-rastro.test.ts`.
     //
-    // E 7 desde a troca do webhook do provedor para a API v2: a entrega do
-    // webhook CANDIDATO fecha a linha como processada (`entrega_em_sombra`) sem
-    // ingerir — mais um desfecho, também fechado.
+    // E 8 desde o #6119: o lote com gravação falhada ganhou duas saídas
+    // próprias — 503 quando a falha é transitória (o provedor reentrega) e 200
+    // com o motivo arquivado quando é permanente. Cada uma fecha a SUA linha;
+    // antes, o `failed` caía no fechamento de sucesso e virava `processed`.
+    // E 9 no fork desde a troca do webhook do provedor para a API v2: a entrega
+    // do webhook CANDIDATO fecha a linha como processada (`entrega_em_sombra`)
+    // sem ingerir — mais um desfecho, também fechado.
     const fechamentos = [...ROTA.matchAll(/await fecharArquivoDoWebhook\(/g)];
-    expect(fechamentos.length, "algum desfecho deixa a linha eternamente 'received'").toBe(7);
+    expect(fechamentos.length, "algum desfecho deixa a linha eternamente 'received'").toBe(9);
   });
 });
 

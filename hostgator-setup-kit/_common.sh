@@ -81,6 +81,31 @@ waha_pin_antigo_do_kit() {  # waha_pin_antigo_do_kit <WAHA_IMAGE do .env> → 0 
   return 1
 }
 
+# O padrão do WAHA que o `enter_project` exportou veio do kit que estava no
+# disco quando ele rodou. No `update.sh` esse é o kit da versão de ORIGEM: ele
+# roda antes do checkout, e a releitura do kit depois do checkout não reavalia
+# variável já exportada. Com `WAHA_IMAGE` fora do `.env`, o Compose preferia
+# esse ambiente ao padrão do compose novo, e o WAHA era recriado na imagem
+# velha (#5975, v1.124.0 → v1.143.0 em x86_64).
+#
+# Troca SÓ no ambiente, nunca no `.env`, e só quando o valor exportado é um
+# padrão do kit: a marca `WAHA_IMAGE_PADRAO_DO_KIT` (de um `enter_project` a
+# partir deste conserto) ou, para kits de antes dela, um pin de
+# `waha_pin_antigo_do_kit`. A escolha do operador — no `.env` ou exportada à
+# mão — fica como está.
+reavaliar_waha_padrao_no_ambiente() {  # reavaliar_waha_padrao_no_ambiente <envfile>
+  local no_env
+  no_env="$(sed -n 's/^WAHA_IMAGE=//p' "${1:-.env}" 2>/dev/null | tail -1 | tr -d "\"'")"
+  [ -z "$no_env" ] || return 0
+  if [ -z "${WAHA_IMAGE:-}" ] \
+     || [ "${WAHA_IMAGE}" = "${WAHA_IMAGE_PADRAO_DO_KIT:-}" ] \
+     || waha_pin_antigo_do_kit "$WAHA_IMAGE"; then
+    WAHA_IMAGE="$(imagem_waha_padrao_para_host)"
+    WAHA_IMAGE_PADRAO_DO_KIT="$WAHA_IMAGE"
+    export WAHA_IMAGE WAHA_IMAGE_PADRAO_DO_KIT
+  fi
+}
+
 # ── JÁ EXISTE UMA INSTALAÇÃO REAL AQUI? (#1266, corrigido pelo #1778) ───────
 #
 # A guarda do #1042 vivia no TOPO dos dois scripts, e por isso matava antes de
@@ -653,13 +678,17 @@ BASE_INTERNA_DO_APP="http://app:3000"
 # de `GOTRUE_MAILER_SUBJECTS_*`, e quem grava essa chave é este kit. Enquanto
 # ela era português fixo, uma instalação em espanhol recebia « Confirma tu
 # correo » no corpo e « Confirme seu e-mail » na caixa de entrada — meio e-mail
-# traduzido, que é o defeito relatado na issue.
+# traduzido, que é o defeito relatado na issue. O mesmo valia para o inglês
+# (#6284): `idioma_da_instalacao` e o `case` do assunto não conheciam `en` e
+# tudo o que não era `es` caía em português.
 idioma_da_instalacao() {  # idioma_da_instalacao [.env do app]
   local env_app="${1:-${PROJECT_DIR:-$PWD}/.env}" valor
   valor="$(valor_do_env "$env_app" APP_LOCALE)"
   case "$valor" in
     es|es-*) printf 'es' ;;
     2)       printf 'es' ;;
+    en|en-*) printf 'en' ;;
+    3)       printf 'en' ;;
     *)       printf 'pt-BR' ;;
   esac
 }
@@ -674,8 +703,10 @@ assunto_do_email_de_acesso() {  # assunto_do_email_de_acesso <confirmation|recov
   case "$modelo:$idioma" in
     # Fork: o espanhol desta instalação trata por «usted» (lib/i18n/espanhol-de-usted.ts).
     confirmation:es) frase="Confirme su correo" ;;
+    confirmation:en) frase="Confirm your email" ;;
     confirmation:*)  frase="Confirme seu e-mail" ;;
     recovery:es)     frase="Restablecer su contraseña" ;;
+    recovery:en)     frase="Reset your password" ;;
     recovery:*)      frase="Redefinir sua senha" ;;
     *) return 1 ;;
   esac
@@ -721,8 +752,8 @@ gravar_modelos_do_gotrue() {  # gravar_modelos_do_gotrue <.env do Supabase> <htt
   # O IDIOMA segue o `.env` do app (#4302): corpo em espanhol com assunto em
   # português é o meio-e-mail que a issue descreve. A única exceção ao "valor
   # presente manda" é a semente que este próprio kit gravou em português antes
-  # deste conserto: numa instalação hoje em espanhol ela é reescrita, e o que o
-  # operador digitou (qualquer outro texto) continua intocado.
+  # deste conserto: numa instalação hoje em espanhol ou inglês ela é reescrita,
+  # e o que o operador digitou (qualquer outro texto) continua intocado.
   idioma="$(idioma_da_instalacao "$env_app")"
   for chave in GOTRUE_MAILER_SUBJECTS_CONFIRMATION GOTRUE_MAILER_SUBJECTS_RECOVERY; do
     case "$chave" in
@@ -733,7 +764,7 @@ gravar_modelos_do_gotrue() {  # gravar_modelos_do_gotrue <.env do Supabase> <htt
     semente_pt="$(assunto_do_email_de_acesso "$modelo" pt-BR)"
     atual="$(valor_do_env "$env_sb" "$chave")"
     if [ -n "$atual" ]; then
-      if [ "$idioma" = "es" ] && [ "$atual" = "$semente_pt" ]; then
+      if [ "$idioma" != "pt-BR" ] && [ "$atual" = "$semente_pt" ]; then
         set_env_var "$env_sb" "$chave" "$semente"
       fi
       continue
@@ -1683,6 +1714,7 @@ baixar_imagens_da_versao() {  # baixar_imagens_da_versao <envfile> <versão alvo
        || waha_pin_antigo_do_kit "$waha_atual"; then
       WAHA_IMAGE="$(imagem_waha_padrao_para_host)"; export WAHA_IMAGE
     fi
+    reavaliar_waha_padrao_no_ambiente "$envfile"
     if [ -z "${WAHA_PULL_POLICY:-}" ]; then
       WAHA_PULL_POLICY="$(politica_de_pull_do_waha "${WAHA_IMAGE:-$(imagem_waha_padrao_para_host)}")"
       export WAHA_PULL_POLICY
@@ -2651,7 +2683,10 @@ enter_project() {
   load_env .env
   if [ -z "${WAHA_IMAGE:-}" ]; then
     WAHA_IMAGE="$(imagem_waha_padrao_para_host)"
-    export WAHA_IMAGE
+    # A marca de que este valor é o padrão DESTE kit, e não uma escolha: é por
+    # ela que `reavaliar_waha_padrao_no_ambiente` o troca depois do checkout.
+    WAHA_IMAGE_PADRAO_DO_KIT="$WAHA_IMAGE"
+    export WAHA_IMAGE WAHA_IMAGE_PADRAO_DO_KIT
   fi
   PROJECT_DIR="$(pwd)"
 }
@@ -3328,6 +3363,9 @@ gravar_imagens() {
     set_env_var "$envfile" WAHA_IMAGE "$WAHA_IMAGE"
     c_ylw "$(t "  (WAHA atualizado para {1}: a versão anterior tem defeito conhecido no WhatsApp)" "$WAHA_IMAGE")"
   fi
+  # Sem `WAHA_IMAGE` no `.env`, o padrão exportado pelo kit da origem dá lugar
+  # ao desta versão, no ambiente do `up -d` (#5975).
+  reavaliar_waha_padrao_no_ambiente "$envfile"
   # O par dos avisos com o app fechado mora aqui pelo MESMO motivo do WAHA
   # acima: é a função que o update.sh antigo chama depois de reler o kit, então
   # o par chega já na primeira atualização. E chega antes do `up -d`.
@@ -3970,6 +4008,7 @@ _date_da_janela() { TZ="${SYSTEM_UPDATE_WINDOW_TZ:-$SYSTEM_UPDATE_WINDOW_TZ_PADR
 _item_cron() {
   local item="${1-}" min="$2" max="$3" passo="" n
   case "$item" in
+    */) return 1 ;;
     */*) passo="${item#*/}"; item="${item%%/*}" ;;
   esac
   case "$item" in
@@ -4003,7 +4042,8 @@ _item_cron() {
 _campo_cron_valido() {
   local campo="${1-}" min="$2" max="$3" item
   local -a itens=()
-  [ -n "$campo" ] || return 1
+  # Bash read drops the empty item after a trailing comma.
+  case "$campo" in ''|*,) return 1 ;; esac
   IFS=',' read -r -a itens <<<"$campo" || return 1
   [ "${#itens[@]}" -ge 1 ] || return 1
   for item in "${itens[@]}"; do

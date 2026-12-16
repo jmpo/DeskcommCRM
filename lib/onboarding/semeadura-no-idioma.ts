@@ -28,29 +28,54 @@ import { logger } from "@/lib/logger";
 
 type NomePorIdioma = Record<Idioma, string>;
 
-/** O funil que o gatilho semeia (slug `pedidos`). O nome é o mesmo em português e espanhol. */
+/** O funil que o gatilho semeia (slug `pedidos`). O nome é o mesmo em português do Brasil e espanhol; em Portugal, «Encomendas». */
 export const FUNIL_SEMEADO = {
   slug: "pedidos",
-  nome: { "pt-BR": "Pedidos", es: "Pedidos", en: "Orders" } satisfies NomePorIdioma,
+  nome: {
+    "pt-BR": "Pedidos",
+    "pt-PT": "Encomendas",
+    es: "Pedidos",
+    en: "Orders",
+  } satisfies NomePorIdioma,
 };
 
 /** As etapas semeadas, pelo slug que o gatilho grava. */
 export const ETAPAS_SEMEADAS: Record<string, NomePorIdioma> = {
-  carrinho_abandonado: { "pt-BR": "Carrinho abandonado", es: "Carrito abandonado", en: "Abandoned cart" },
-  aguardando_pagamento: { "pt-BR": "Aguardando pagamento", es: "Esperando el pago", en: "Awaiting payment" },
-  pago: { "pt-BR": "Pago", es: "Pagado", en: "Paid" },
-  em_separacao: { "pt-BR": "Em separação", es: "En preparación", en: "Packing" },
-  enviado: { "pt-BR": "Enviado", es: "Enviado", en: "Shipped" },
-  entregue: { "pt-BR": "Entregue", es: "Entregado", en: "Delivered" },
-  pos_venda: { "pt-BR": "Pós-venda", es: "Posventa", en: "After-sales" },
-  cancelado: { "pt-BR": "Cancelado", es: "Cancelado", en: "Canceled" },
+  carrinho_abandonado: {
+    "pt-BR": "Carrinho abandonado",
+    "pt-PT": "Carrinho abandonado",
+    es: "Carrito abandonado",
+    en: "Abandoned cart",
+  },
+  aguardando_pagamento: {
+    "pt-BR": "Aguardando pagamento",
+    "pt-PT": "A aguardar pagamento",
+    es: "Esperando el pago",
+    en: "Awaiting payment",
+  },
+  pago: { "pt-BR": "Pago", "pt-PT": "Pago", es: "Pagado", en: "Paid" },
+  em_separacao: {
+    "pt-BR": "Em separação",
+    "pt-PT": "Em preparação",
+    es: "En preparación",
+    en: "Packing",
+  },
+  enviado: { "pt-BR": "Enviado", "pt-PT": "Enviado", es: "Enviado", en: "Shipped" },
+  entregue: { "pt-BR": "Entregue", "pt-PT": "Entregue", es: "Entregado", en: "Delivered" },
+  pos_venda: { "pt-BR": "Pós-venda", "pt-PT": "Pós-venda", es: "Posventa", en: "After-sales" },
+  cancelado: { "pt-BR": "Cancelado", "pt-PT": "Cancelado", es: "Cancelado", en: "Canceled" },
 };
 
 /** Os tipos de agendamento semeados, pelo slug. */
 export const TIPOS_DE_AGENDAMENTO_SEMEADOS: Record<string, NomePorIdioma> = {
-  consulta: { "pt-BR": "Consulta", es: "Consulta", en: "Consultation" },
-  reuniao: { "pt-BR": "Reunião", es: "Reunión", en: "Meeting" },
-  atendimento: { "pt-BR": "Atendimento", es: "Atención", en: "Appointment" },
+  consulta: { "pt-BR": "Consulta", "pt-PT": "Consulta", es: "Consulta", en: "Consultation" },
+  reuniao: { "pt-BR": "Reunião", "pt-PT": "Reunião", es: "Reunión", en: "Meeting" },
+  atendimento: {
+    "pt-BR": "Atendimento",
+    "pt-PT": "Atendimento",
+    es: "Atención",
+    en: "Appointment",
+  },
 };
 
 /** Os nomes semeados que NÃO são o do idioma pedido — só eles são trocados. */
