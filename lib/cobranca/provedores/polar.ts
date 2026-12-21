@@ -522,7 +522,9 @@ export function criarAdaptadorPolar(dep: DependenciasDoPolar): AdaptadorDeCobran
     if (criadoAntes) return criadoAntes;
     const consulta = new URLSearchParams({ email: org.email, limit: "1" });
     const doEmail = ler(listaDe(clienteDoPolar), await chamar("GET", `/customers/?${consulta}`)).items[0];
-    if (!doEmail || doEmail.deleted_at) throw new ErroDoProvedor(422, "cliente_recusado", false);
+    // 422 sem cliente com o external_id nem com o e-mail: o que sobra é o próprio e-mail
+    // (o Polar recusa domínio que não recebe mensagem — medido no sandbox em 21/12/2026).
+    if (!doEmail || doEmail.deleted_at) throw new ErroDoProvedor(422, "email_recusado", false);
     if (doEmail.external_id && doEmail.external_id !== orgId) throw new ErroDoProvedor(422, "email_de_outra_empresa", false);
     if (!doEmail.external_id) {
       await chamar("PATCH", `/customers/${encodeURIComponent(doEmail.id)}`, { external_id: orgId, metadata: { organization_id: orgId } });

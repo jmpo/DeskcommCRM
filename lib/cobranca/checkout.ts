@@ -186,6 +186,14 @@ export async function gerarLinkDePagamento(
       // documento, e quem clicou consegue resolver. Nunca o 502 "fale com quem administra".
       return recusar(422, "documento_recusado", "O provedor de pagamento não aceitou este CPF ou CNPJ. Confira o número ou informe outro documento.");
     }
+    if (e.codigo === "email_recusado") {
+      // O Polar valida se o domínio recebe e-mail: endereço que não recebe é recusado na hora.
+      return recusar(422, "email_recusado", "O provedor de pagamento não aceitou o seu e-mail: o domínio dele precisa receber mensagens. Troque o e-mail da sua conta e tente de novo.");
+    }
+    if (e.codigo === "email_de_outra_empresa") {
+      // O e-mail é único na conta do Polar e já paga OUTRA empresa: misturar as duas faria uma ver as cobranças da outra.
+      return recusar(409, "email_de_outra_empresa", "Este e-mail já assina outra empresa no provedor de pagamento. Peça a outra pessoa que administra esta empresa para assinar, com o e-mail dela.");
+    }
     const r = recusaDoProvedor(e);
     return recusar(r.status, r.code, r.message);
   }
