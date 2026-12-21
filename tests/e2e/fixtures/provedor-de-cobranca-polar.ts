@@ -167,14 +167,14 @@ export function criarDialetoPolar(baseAtual: () => string): DialetoPolar {
       cancel_at_period_end: false, ends_at: null, ended_at: null, past_due_at: null, pending_update: null,
     };
     assinaturas.set(a.id, a);
+    // Com teste grátis, o Polar emite um pedido de US$ 0 PAGO (billing_reason subscription_create,
+    // medido no sandbox em 21/12/2026): ele não pode contar como pagamento.
+    const o: PedidoPolar = { id: randomUUID(), customer_id: c.customer_id, subscription_id: a.id, total_amount: fimDoTeste ? 0 : c.valor, paid: true, created_at: iso(agora) };
+    pedidos.set(o.id, o);
     await enviar("checkout.updated", objCheckout(c));
     await enviar("subscription.created", a);
-    if (!fimDoTeste) {
-      const o: PedidoPolar = { id: randomUUID(), customer_id: c.customer_id, subscription_id: a.id, total_amount: c.valor, paid: true, created_at: iso(agora) };
-      pedidos.set(o.id, o);
-      await enviar("subscription.active", a);
-      await enviar("order.paid", objPedido(o));
-    }
+    if (!fimDoTeste) await enviar("subscription.active", a);
+    await enviar("order.paid", objPedido(o));
   }
 
   async function api(req: IncomingMessage, res: ServerResponse, url: URL, bruto: string): Promise<void> {

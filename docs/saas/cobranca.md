@@ -180,9 +180,9 @@ Aba **Planos**:
    - **Efi Bank:** clique em **Assinar**, escolha **boleto** (ou cartão) na página do Efi e pague
      no ambiente de homologação; volte e clique em **Já paguei**. O boleto de homologação não é
      liquidado automaticamente, então use o simulador do próprio Efi ou o cartão de teste dele.
-   - **Polar:** clique em **Assinar** e pague na página do Polar com um cartão de teste do
-     sandbox (o que a documentação do Polar indicar). O teste grátis do plano vira o *trial* do
-     Polar, em dias inteiros.
+   - **Polar:** clique em **Assinar** e pague na página do Polar com o cartão de teste
+     `4242 4242 4242 4242` (ou a opção de banco do sandbox). O teste grátis do plano vira o *trial*
+     do Polar, em dias inteiros, e o Polar registra um pedido de US$ 0 que **não** conta como pagamento.
 3. Em **Cobrança › Visão geral**, a lista "Primeira cobrança: o que falta" mostra o que ainda
    falta.
 4. Deu certo? Volte à **Conexão** e troque pela credencial de produção (`sk_live_`/`rk_live_`,
@@ -196,8 +196,10 @@ Asaas, ela foi provada contra a conta de testes do Asaas por programa e, pela te
 simulador do Asaas; a compra **pela tela** contra a conta de testes de verdade ainda não foi
 feita. (Para quem audita: o teste de tela da Stripe passou em 08/10/2026, commit `f2a65a7ae`; o
 do Asaas é `scripts/smoke-asaas.ts` e `tests/e2e/cobranca-asaas.spec.ts`.) Com o Polar, o
-adaptador é provado por testes contra as formas da API 2026-10 (`lib/cobranca/provedores/polar.test.ts`);
-a compra contra o sandbox de verdade e o teste de tela com simulador **ainda não foram feitos**.
+adaptador foi provado contra o sandbox de verdade por programa em 21/12/2026 (`scripts/smoke-polar.ts`:
+aviso, cliente, produto privado, checkout com teste grátis pago, troca agendada, portal, ajuste avulso
+e cancelamento no fim) e, pela tela, contra um simulador do Polar (`tests/e2e/cobranca-polar.spec.ts`).
+O aviso entregue pelo próprio Polar a uma instalação com https público ainda não foi medido.
 
 ## A régua
 
