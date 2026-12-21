@@ -162,10 +162,15 @@ function FormularioDoAviso({ estado }: { estado: EstadoDaTelaDoAvisoDeAgendament
   const modeloDoCaso = usaCaso
     ? (modelosDaConexao.find((m) => m.id === estado.aviso_de_caso?.modelo_id) ?? null)
     : null;
+  // Nada escolhido e um modelo só serve: ele já vem escolhido (a regra da tela
+  // do aviso de caso). Com o do aviso de caso à mão, é ele que vem.
+  const modeloNoSeletor =
+    rascunho.modelo ||
+    (modeloDoCaso ? MODELO_DO_AVISO_DE_CASO : modelosDaConexao.length === 1 ? modelosDaConexao[0]!.id : "");
   const modeloEscolhido =
-    rascunho.modelo === MODELO_DO_AVISO_DE_CASO
+    modeloNoSeletor === MODELO_DO_AVISO_DE_CASO
       ? modeloDoCaso
-      : (modelosDaConexao.find((m) => m.id === rascunho.modelo) ?? null);
+      : (modelosDaConexao.find((m) => m.id === modeloNoSeletor) ?? null);
   const falta = oQueFaltaParaLigar({
     usaNumeroDoCaso: usaCaso,
     conexaoOferecida: oferecidas.some((c) => c.id === rascunho.canal),
@@ -195,7 +200,7 @@ function FormularioDoAviso({ estado }: { estado: EstadoDaTelaDoAvisoDeAgendament
         resumo_so_com_agendamento: rascunho.resumoSoComAgendamento === true,
         // "O mesmo do aviso de caso" grava nulo: a escolha fica lá, e trocar o
         // modelo do aviso de caso troca também o destes avisos.
-        modelo_id: precisaModelo && rascunho.modelo !== MODELO_DO_AVISO_DE_CASO ? (modeloEscolhido?.id ?? null) : null,
+        modelo_id: precisaModelo && modeloNoSeletor !== MODELO_DO_AVISO_DE_CASO ? (modeloEscolhido?.id ?? null) : null,
         ...(confirma ? { confirma_contato: true } : {}),
       });
       setConfirmarContato(null);
@@ -324,7 +329,7 @@ function FormularioDoAviso({ estado }: { estado: EstadoDaTelaDoAvisoDeAgendament
             {t("O modelo leva os avisos de agendamento, o resumo das 7h, o lembrete antes do horário e o teste.")}
           </p>
           <Label htmlFor="modelo">{t("Modelo aprovado que leva o aviso")}</Label>
-          <Select value={rascunho.modelo ?? ""} onValueChange={(v) => setRascunho((r) => ({ ...r, modelo: v }))}>
+          <Select value={modeloNoSeletor} onValueChange={(v) => setRascunho((r) => ({ ...r, modelo: v }))}>
             <SelectTrigger id="modelo" className="w-full sm:w-96">
               <SelectValue placeholder={t("Escolha um modelo aprovado")} />
             </SelectTrigger>
