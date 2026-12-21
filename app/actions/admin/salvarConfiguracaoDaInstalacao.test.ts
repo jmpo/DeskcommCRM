@@ -39,8 +39,9 @@ describe("as chaves da cobrança só se escrevem pela tela de Cobrança", () => 
   // #4056: o Efi Bank é o terceiro provedor do mesmo contrato, com o par de
   // credenciais dele (EFI_CLIENT e EFI_WEBHOOK_TOKEN). O número é exato de
   // propósito: é o controle de que a sonda enxerga TODAS as chaves da cobrança.
-  it("controle: a sonda enxerga as oito chaves da cobrança (Stripe, Asaas e Efi)", () => {
-    expect(DA_COBRANCA).toHaveLength(8);
+  // O Polar trouxe o par dele (POLAR_ACCESS_TOKEN e POLAR_WEBHOOK_SECRET).
+  it("controle: a sonda enxerga as dez chaves da cobrança (Stripe, Asaas, Efi e Polar)", () => {
+    expect(DA_COBRANCA).toHaveLength(10);
   });
 
   it.each(DA_COBRANCA)("salvar %s pela ação genérica é recusado sem gravar nem auditar", async (chave) => {

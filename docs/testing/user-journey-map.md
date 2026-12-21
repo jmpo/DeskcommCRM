@@ -4956,3 +4956,44 @@ A coluna "Prova" inclui o que o agente enxerga, lido do mesmo banco por `listarM
 
 **Sem spec de tela no CI.** **Não provado pela tela:** o agente mandando o arquivo pelo WhatsApp depois da edição (a
 rodada não subiu WAHA nem chave de IA).
+
+## J79 — Cobrar pelo Polar, em dólar, com teste grátis `[P0]` (2026-12-21)
+
+Quarto provedor da cobrança do revendedor, para quem vende a empresas fora do Brasil e cobra cartão
+em dólar (o Polar é merchant of record). Cobre só o que muda com o Polar; régua, suspensão e hub são
+os da J43. Spec: `tests/e2e/cobranca-polar.spec.ts`, contra o dialeto `/polar/v1` do dublê
+(`tests/e2e/fixtures/provedor-de-cobranca-polar.ts`).
+
+| Caso | Spec | Estado |
+|---|---|---|
+| O dono escolhe Polar na Conexão, o Ambiente Sandbox, e cola o token de organização. Token fora do formato `polar_oat_` é recusado antes do provedor. Conectado: selo MODO DE TESTE, só os 4 últimos, token e segredo cifrados, UM webhook criado pela API com a URL e os eventos do sistema | `tests/e2e/cobranca-polar.spec.ts` | CI |
+| Com o Polar conectado, plano em real é recusado ("o Polar cobra só em dólar"); plano em USD é salvo | idem | CI |
+| Assinar no teste grátis abre o checkout do Polar com os dias que faltam ("2 dias grátis, depois US$ 49.90."), cria UM produto privado por plano e volta com "1ª cobrança agendada" | idem | CI |
+| O aviso do Polar (Standard Webhooks, `v1,`) só acorda a leitura; aviso forjado leva 401. Cobrado: "Em dia". "Gerenciar pagamento" abre o portal do cliente do Polar | idem | CI |
+| O adaptador: troca de plano na renovação seguinte, link que não expira pela API, e-mail recusado pelo Polar (domínio que não recebe correio) com recusa clara, e-mail que já assina outra empresa | `lib/cobranca/provedores/polar.test.ts`, `app/api/v1/cobranca/assinatura/checkout/route.test.ts` | unit |
+| O sandbox real: token, webhook com segredo `whsec_`, cliente por `external_id`, produto privado, checkout com teste grátis pago (pedido de US$ 0), troca agendada, portal, ajuste e cancelar no fim | `scripts/smoke-polar.ts` | fora do CI (token do dono); medido em 21/12/2026 |
+
+**Não coberto pela tela:** o aviso entregue pelo Polar REAL a uma instalação https (o dublê assina
+como o Polar, mas a entrega de verdade só se mede com a instalação publicada).
+
+**Evidência** (PNG em `evidence/cobranca-polar/`):
+- `evidence/cobranca-polar/conexao-polar-modo-de-teste.png`
+- `evidence/cobranca-polar/planos-polar-em-dolar.png`
+- `evidence/cobranca-polar/checkout-polar.png`
+- `evidence/cobranca-polar/billing-polar-cobranca-agendada.png`
+- `evidence/cobranca-polar/billing-polar-em-dia.png`
+
+## J80 — Aviso de agendamento ao dono pelo número oficial `[P1]` (2026-12-21)
+
+Irmã da J59: o aviso de horário marcado, remarcado ou cancelado, o resumo das 7h, o lembrete antes
+do horário e o teste saem pelo número oficial, dentro de um modelo aprovado com UMA variável. Antes,
+nessa conexão, o aviso era recusado (`canal_nao_aceita_aviso_livre`). Spec:
+`tests/e2e/aviso-de-agendamento-pelo-numero-oficial.spec.ts` (sem rede: o teste passa da barreira do
+canal e para no provedor). A porta que grava o modelo, com as recusas por organização e papel, está em
+`tests/invariants/aviso-de-agendamento-por-modelo-escrita.test.ts`.
+
+**Evidência** (PNG em `evidence/aviso-de-agendamento-pelo-numero-oficial/`):
+- `evidence/aviso-de-agendamento-pelo-numero-oficial/10-oficial-com-modelo.png`
+- `evidence/aviso-de-agendamento-pelo-numero-oficial/20-salvo.png`
+- `evidence/aviso-de-agendamento-pelo-numero-oficial/30-teste-passa-do-canal.png`
+- `evidence/aviso-de-agendamento-pelo-numero-oficial/40-telefone.png`
