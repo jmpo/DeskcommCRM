@@ -283,8 +283,12 @@ está **Em dia**: no teste grátis, em atraso ou cancelada. Empresa isenta não 
   provedor, o botão devolve o link dela, sem criar outra assinatura. No Asaas, depois do aviso
   do provedor, a empresa vê o mesmo link em Configurações › Plano e cobrança › **Pagar agora**.
   Na Stripe ela não vê o link: o **Assinar** dela abre a mesma sessão enquanto ela vale.
-- **Na Stripe, o link vale 24 horas.** Passou disso, gere de novo.
-- **Trocar o plano no teste grátis** expira o link aberto: gere outro depois da troca.
+- **Na Stripe e no Polar, o link vale 24 horas.** Passou disso, gere de novo.
+- **Trocar o plano no teste grátis** expira o link aberto: gere outro depois da troca. No Polar o
+  link não expira pela API, então a troca espera ele ser pago ou vencer.
+- **Não crie link de checkout fixo por plano no painel do provedor** (no Polar, *Checkout Links*):
+  ele não diz qual empresa pagou, e o sistema não tem como liberá-la sozinho. O link certo é o
+  que o sistema gera, um por empresa.
 - **O link gerado com a chave de teste morre ao publicar.** Gere de novo depois de trocar pela
   chave de produção.
 - **Quem paga pela Stripe volta para a tela de login** do sistema, e não para uma página de
