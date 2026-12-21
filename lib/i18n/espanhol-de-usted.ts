@@ -2448,6 +2448,7 @@ export const ESPANHOL_DE_USTED: Readonly<Record<string, string>> = {
   "Este número no empieza por +55. ¿Es de fuera de Brasil? Si lo es, puedes seguir; si no, empieza por +55 y el código de área (DDD).": "Este número no empieza por +55. ¿Es de fuera de Brasil? Si lo es, puede seguir; si no, empiece por +55 y el código de área (DDD).",
   "Para activarlo, elige la conexión que envía y completa el número que recibe los avisos.": "Para activarlo, elija la conexión que envía y complete el número que recibe los avisos.",
   "Para activarlo, elige la conexión que envía los avisos.": "Para activarlo, elija la conexión que envía los avisos.",
+  "Para activarlo, elige la plantilla aprobada que lleva el aviso.": "Para activarlo, elija la plantilla aprobada que lleva el aviso.",
   "Para activarlo, completa el número entero que recibe los avisos.": "Para activarlo, complete el número entero que recibe los avisos.",
   "No se pudieron listar los grupos de esta conexión ahora. Revisa si está conectada.": "No se pudieron listar los grupos de esta conexión ahora. Revise si está conectada.",
   "El WhatsApp de esta conexión no respondió y no se pudo verificar el grupo. Inténtalo de nuevo.": "El WhatsApp de esta conexión no respondió y no se pudo verificar el grupo. Inténtelo de nuevo.",

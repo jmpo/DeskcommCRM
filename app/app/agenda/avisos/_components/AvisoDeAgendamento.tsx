@@ -38,6 +38,7 @@ import {
 import { useTelefoneExemplo } from "@/hooks/contacts/useTelefoneExemplo";
 import { useT } from "@/hooks/i18n/useT";
 import {
+  MODELO_DO_AVISO_DE_CASO,
   SEM_GRUPO,
   conexaoQueEnviaDoRascunho,
   mudarRascunhoDoAviso,
@@ -83,6 +84,7 @@ function rascunhoDoEstado(estado: EstadoDaTelaDoAvisoDeAgendamento): Rascunho {
       ligado: false,
       lembrarAntes: false,
       resumoSoComAgendamento: false,
+      modelo: estado.aviso_de_caso?.modelo_id ? MODELO_DO_AVISO_DE_CASO : "",
     };
   }
   return {
@@ -93,6 +95,9 @@ function rascunhoDoEstado(estado: EstadoDaTelaDoAvisoDeAgendamento): Rascunho {
     ligado: estado.config.ligado,
     lembrarAntes: estado.config.lembrar_antes === true,
     resumoSoComAgendamento: estado.config.resumo_so_com_agendamento === true,
+    modelo:
+      estado.config.modelo_id ??
+      (estado.config.usa_numero_do_aviso_de_caso && estado.aviso_de_caso?.modelo_id ? MODELO_DO_AVISO_DE_CASO : ""),
   };
 }
 
@@ -143,20 +148,35 @@ function FormularioDoAviso({ estado }: { estado: EstadoDaTelaDoAvisoDeAgendament
   const [rascunho, setRascunho] = useState<Rascunho>(() => rascunhoDoEstado(estado));
   const [confirmarContato, setConfirmarContato] = useState<string | null>(null);
 
-  const oferecidas = estado.conexoes.filter((c) => c.aceitaMensagemLivre);
+  // A conexão que só manda modelo entra quando já tem um modelo aprovado com
+  // uma variável para levar o aviso (migration 9994) — a regra da tela do
+  // aviso de caso.
+  const oferecidas = estado.conexoes.filter((c) => c.aceitaMensagemLivre || (c.modelos?.length ?? 0) > 0);
   const temAvisoDeCaso = estado.aviso_de_caso !== null;
   const usaCaso = rascunho.usaNumeroDoCaso && temAvisoDeCaso;
   const telefoneOk = telefoneDeAvisoValido(rascunho.telefone);
+  const conexaoQueEnvia = conexaoQueEnviaDoRascunho(rascunho, estado.aviso_de_caso);
+  const conexaoQueEnviaNaTela = estado.conexoes.find((c) => c.id === conexaoQueEnvia);
+  const precisaModelo = conexaoQueEnviaNaTela ? !conexaoQueEnviaNaTela.aceitaMensagemLivre : false;
+  const modelosDaConexao = precisaModelo ? (conexaoQueEnviaNaTela?.modelos ?? []) : [];
+  const modeloDoCaso = usaCaso
+    ? (modelosDaConexao.find((m) => m.id === estado.aviso_de_caso?.modelo_id) ?? null)
+    : null;
+  const modeloEscolhido =
+    rascunho.modelo === MODELO_DO_AVISO_DE_CASO
+      ? modeloDoCaso
+      : (modelosDaConexao.find((m) => m.id === rascunho.modelo) ?? null);
   const falta = oQueFaltaParaLigar({
     usaNumeroDoCaso: usaCaso,
     conexaoOferecida: oferecidas.some((c) => c.id === rascunho.canal),
     telefoneOk,
+    ...(precisaModelo ? { modeloOk: modeloEscolhido !== null } : {}),
   });
   const destinoOk = falta === null;
-  const podeSalvar = destinoOk && !salvar.isPending;
+  // Sem modelo, ainda dá para salvar com o aviso DESLIGADO — o que não dá é ligá-lo.
+  const podeSalvar = (destinoOk || (falta === "modelo" && !rascunho.ligado)) && !salvar.isPending;
   const jaSalvo = estado.config !== null;
   const conexaoDoCaso = estado.conexoes.find((c) => c.id === estado.aviso_de_caso?.channel_session_id);
-  const conexaoQueEnvia = conexaoQueEnviaDoRascunho(rascunho, estado.aviso_de_caso);
   const grupos = useGruposDaConexao(conexaoQueEnvia);
   // Trocar a conexão que envia zera o grupo: ele era da conexão anterior (R1, issue #1).
   const mudar = (mudanca: Partial<Rascunho>) =>
@@ -173,6 +193,9 @@ function FormularioDoAviso({ estado }: { estado: EstadoDaTelaDoAvisoDeAgendament
         // Desligar os avisos não apaga esta escolha: ela volta como estava
         // quando os avisos forem religados.
         resumo_so_com_agendamento: rascunho.resumoSoComAgendamento === true,
+        // "O mesmo do aviso de caso" grava nulo: a escolha fica lá, e trocar o
+        // modelo do aviso de caso troca também o destes avisos.
+        modelo_id: precisaModelo && rascunho.modelo !== MODELO_DO_AVISO_DE_CASO ? (modeloEscolhido?.id ?? null) : null,
         ...(confirma ? { confirma_contato: true } : {}),
       });
       setConfirmarContato(null);
@@ -253,7 +276,7 @@ function FormularioDoAviso({ estado }: { estado: EstadoDaTelaDoAvisoDeAgendament
               <SelectContent>
                 {oferecidas.map((c) => (
                   <SelectItem key={c.id} value={c.id}>
-                    {c.nome}
+                    {c.aceitaMensagemLivre ? c.nome : `${c.nome} · ${t("só modelo aprovado")}`}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -261,7 +284,9 @@ function FormularioDoAviso({ estado }: { estado: EstadoDaTelaDoAvisoDeAgendament
             <p className="text-xs text-muted-foreground">
               {oferecidas.length === 0
                 ? t("Nenhum número conectado consegue mandar estes avisos. Conecte um WhatsApp em Conexões.")
-                : t("Só aparecem aqui os números que conseguem mandar uma mensagem a qualquer hora.")}
+                : t(
+                    "Aparecem aqui os números que mandam mensagem a qualquer hora e os números oficiais que já têm um modelo aprovado com uma variável.",
+                  )}
             </p>
           </div>
 
@@ -291,6 +316,49 @@ function FormularioDoAviso({ estado }: { estado: EstadoDaTelaDoAvisoDeAgendament
             ) : null}
           </div>
         </>
+      ) : null}
+
+      {precisaModelo ? (
+        <div className="flex flex-col gap-1.5" data-testid="bloco-do-modelo">
+          <p className="text-sm font-medium">
+            {t("O modelo leva os avisos de agendamento, o resumo das 7h, o lembrete antes do horário e o teste.")}
+          </p>
+          <Label htmlFor="modelo">{t("Modelo aprovado que leva o aviso")}</Label>
+          <Select value={rascunho.modelo ?? ""} onValueChange={(v) => setRascunho((r) => ({ ...r, modelo: v }))}>
+            <SelectTrigger id="modelo" className="w-full sm:w-96">
+              <SelectValue placeholder={t("Escolha um modelo aprovado")} />
+            </SelectTrigger>
+            <SelectContent>
+              {modeloDoCaso ? (
+                <SelectItem value={MODELO_DO_AVISO_DE_CASO}>
+                  {`${t("O mesmo modelo do aviso de caso")} (${modeloDoCaso.nome})`}
+                </SelectItem>
+              ) : null}
+              {modelosDaConexao.map((m) => (
+                <SelectItem key={m.id} value={m.id}>
+                  {`${m.nome} · ${m.idioma}`}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          {modelosDaConexao.length === 0 ? (
+            <p className="text-xs text-destructive" data-testid="conexao-sem-modelo">
+              {t(
+                "Esta conexão não tem nenhum modelo aprovado com uma variável. Crie um na aba de modelos do número, em Conexões, ou escolha outra conexão.",
+              )}
+            </p>
+          ) : null}
+          {modeloEscolhido ? (
+            <p className="whitespace-pre-line rounded-md border bg-muted/40 p-2 text-xs" data-testid="previa-do-modelo">
+              {modeloEscolhido.corpo}
+            </p>
+          ) : null}
+          <p className="text-xs text-muted-foreground">
+            {t(
+              "Fora das 24 horas este número só manda modelo aprovado. O aviso vai dentro dele, numa linha só, no lugar da variável. Cada aviso é uma mensagem cobrada pela plataforma do número oficial.",
+            )}
+          </p>
+        </div>
       ) : null}
 
       <div className="flex flex-col gap-1.5">
@@ -349,7 +417,9 @@ function FormularioDoAviso({ estado }: { estado: EstadoDaTelaDoAvisoDeAgendament
                 ? t("Para ligar, escolha a conexão que envia e preencha o número que recebe os avisos.")
                 : falta === "conexao"
                   ? t("Para ligar, escolha a conexão que envia os avisos.")
-                  : t("Para ligar, preencha o número completo que recebe os avisos.")}
+                  : falta === "modelo"
+                    ? t("Para ligar, escolha o modelo aprovado que leva o aviso.")
+                    : t("Para ligar, preencha o número completo que recebe os avisos.")}
             </p>
           ) : null}
         </div>
