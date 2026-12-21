@@ -14859,7 +14859,8 @@ alter table public.webhook_events_log
     -- nasce com organization_id nulo e corpo {id,type}: é ponteiro, nunca o
     -- corpo do provedor, e fica invisível ao tenant pela própria policy.
     -- (migration 9418) o Efi Bank entra no mesmo encaixe (issue #4056).
-    'stripe', 'asaas', 'efi',
+    -- (migration 9995) o Polar também (cobrança em dólar, repasse fora do Brasil).
+    'stripe', 'asaas', 'efi', 'polar',
     -- (migration 9342, #3486) o robô do Telegram. Sem ele aqui, todo update do
     -- robô logava "não consegui abrir a linha" e o corpo cru não era guardado
     -- (medido na prova de tela). O corpo do update não carrega o token.
@@ -48015,7 +48016,7 @@ create table if not exists public.cobranca_assinaturas (
   plano_agendado_id uuid references public.cobranca_planos(id) on delete restrict,
   estado text not null default 'trial' check (estado in ('trial', 'ativa', 'em_atraso', 'cancelada')),
   trial_ate timestamptz,
-  provedor text check (provedor in ('stripe', 'asaas', 'efi')),
+  provedor text check (provedor in ('stripe', 'asaas', 'efi', 'polar')),
   modo text check (modo in ('teste', 'producao')),
   provedor_cliente_id text,
   provedor_assinatura_id text,
@@ -48081,7 +48082,7 @@ alter table public.cobranca_assinaturas
   drop constraint if exists cobranca_assinaturas_provedor_check;
 alter table public.cobranca_assinaturas
   add constraint cobranca_assinaturas_provedor_check check (provedor in (
-    'stripe', 'asaas', 'efi'
+    'stripe', 'asaas', 'efi', 'polar'
   ));
 
 -- Zero leitores em app, lib, workers, components, hooks e scripts (só os tipos);
@@ -49648,7 +49649,9 @@ grant execute on function public.fn_mesclar_contatos(uuid, uuid, uuid[]) to auth
 -- reemitir é inofensivo). Parcial: o arquivo dos canais não muda. Nenhuma
 -- linha desses provedores existia antes do CHECK acima, então não há o que
 -- deduplicar antes de criar o índice.
--- Recriado quando o predicado não cobre 'efi' (migration 9418): `if not exists`
+-- Recriado quando o predicado não cobre o provedor mais novo — 'efi' na
+-- migration 9418, 'polar' na 9995 (a guarda mira o último: quem não tem o
+-- último pode não ter nenhum dos anteriores, e o recriado leva todos): `if not exists`
 -- deixaria quem atualiza com o índice antigo, e o aviso do Efi sem 23505.
 -- Linha do Efi só existe depois que o CHECK a aceita, e ela nasce sob este
 -- índice: não há o que deduplicar antes de recriá-lo.
@@ -49656,12 +49659,12 @@ do $$
 begin
   if exists (select 1 from pg_indexes
              where schemaname = 'public' and indexname = 'uniq_webhook_events_log_cobranca'
-               and indexdef not like '%''efi''%') then
+               and indexdef not like '%''polar''%') then
     drop index public.uniq_webhook_events_log_cobranca;
   end if;
   create unique index if not exists uniq_webhook_events_log_cobranca
     on public.webhook_events_log (provider, external_id)
-    where provider in ('stripe', 'asaas', 'efi');
+    where provider in ('stripe', 'asaas', 'efi', 'polar');
 end $$;
 
 -- ── D. quem a reconciliação relê: um predicado só ────────────────────────────
@@ -94391,6 +94394,109 @@ comment on function public.fn_clientes_atendidos_do_mes(uuid) is
 
 revoke execute on function public.fn_clientes_atendidos_do_mes(uuid) from public, anon, authenticated;
 grant execute on function public.fn_clientes_atendidos_do_mes(uuid) to service_role;
+
+-- ---- fork: aviso de agendamento por modelo aprovado (migration 9994) ----
+-- Espelho idempotente de supabase/migrations/20261221150000_9994_aviso_de_agendamento_por_modelo.sql
+-- (o porquê inteiro está no cabeçalho de lá). Cria função: fica ANTES da VARREDURA anon (0116).
+-- 1. A coluna. Nula = texto livre, ou o modelo do aviso de caso quando a
+--    configuração usa aquele número.
+alter table public.config_aviso_de_agendamento
+  add column if not exists modelo_id uuid;
+
+-- Auto-cura antes da FK: uma linha que aponte para modelo de outra organização
+-- (só possível por escrita à mão) perde a escolha em vez de quebrar o update.
+update public.config_aviso_de_agendamento c
+   set modelo_id = null
+ where c.modelo_id is not null
+   and not exists (
+         select 1 from public.meta_templates t
+          where t.id = c.modelo_id
+            and t.organization_id = c.organization_id);
+
+-- A FK COMPOSTA da 9094: o modelo é DESTA organização, e apagar o modelo
+-- devolve a escolha a nulo sem apagar a configuração.
+do $$ begin
+  alter table public.config_aviso_de_agendamento
+    drop constraint if exists config_aviso_de_agendamento_modelo_org_fkey;
+  alter table public.config_aviso_de_agendamento add constraint config_aviso_de_agendamento_modelo_org_fkey
+    foreign key (organization_id, modelo_id)
+    references public.meta_templates(organization_id, id)
+    on delete set null (modelo_id) deferrable initially deferred;
+end $$;
+
+comment on column public.config_aviso_de_agendamento.modelo_id is
+  'Modelo aprovado (meta_templates) que leva o aviso de agendamento e o resumo das 7h quando a conexão só manda modelo fora da janela de 24 h. Uma variável só, no corpo: o aviso entra nela numa linha só. Nulo = texto livre; com usa_numero_do_aviso_de_caso, nulo = o modelo do aviso de caso. Gravado por fn_definir_modelo_do_aviso_de_agendamento (admin). Migration 9994 (fork).';
+
+-- 2. A porta de escrita. Mesmas guardas das irmãs: admin da organização,
+--    escrita de suporte permitida e MFA provado na sessão. O modelo tem que
+--    ser desta organização e da conexão que ENVIA (a própria ou a do aviso de
+--    caso) — a mesma conferência da 9094.
+create or replace function public.fn_definir_modelo_do_aviso_de_agendamento(
+  p_org uuid,
+  p_modelo uuid
+) returns uuid
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_antes uuid;
+  v_usa boolean;
+  v_channel uuid;
+begin
+  if auth.uid() is null or p_org is null
+     or not public.fn_role_at_least(p_org, 'admin')
+     or not public.fn_support_write_allowed(p_org) then
+    raise exception 'aviso_de_agendamento_forbidden' using errcode = '42501';
+  end if;
+  if not public.fn_session_mfa_proven() then
+    raise exception 'aviso_de_agendamento_mfa_required' using errcode = '42501';
+  end if;
+
+  select modelo_id, usa_numero_do_aviso_de_caso, channel_session_id
+    into v_antes, v_usa, v_channel
+    from public.config_aviso_de_agendamento
+   where organization_id = p_org
+   for update;
+  if not found then
+    raise exception 'aviso_de_agendamento_sem_config' using errcode = '22023';
+  end if;
+
+  if p_modelo is not null then
+    if v_usa then
+      select c.channel_session_id into v_channel
+        from public.config_aviso_de_caso c
+       where c.organization_id = p_org;
+    end if;
+    if v_channel is null or not exists (
+         select 1 from public.meta_templates t
+          where t.id = p_modelo
+            and t.organization_id = p_org
+            and (t.channel_session_id = v_channel
+                 or (t.channel_session_id is null and exists (
+                       select 1 from public.channel_sessions s
+                        where s.organization_id = p_org
+                          and s.id = v_channel
+                          and s.provider = 'meta_cloud'
+                          and s.meta_waba_id = t.waba_id)))) then
+      raise exception 'aviso_de_agendamento_modelo_invalido' using errcode = '22023';
+    end if;
+  end if;
+
+  update public.config_aviso_de_agendamento
+     set modelo_id      = p_modelo,
+         atualizado_por = auth.uid(),
+         updated_at     = now()
+   where organization_id = p_org;
+
+  return v_antes;
+end;
+$$;
+-- AS DUAS ORIGENS DE EXECUTE (item 9 da doutrina de migrations).
+revoke all     on function public.fn_definir_modelo_do_aviso_de_agendamento(uuid,uuid) from public, anon;
+grant  execute on function public.fn_definir_modelo_do_aviso_de_agendamento(uuid,uuid) to authenticated;
+
+notify pgrst, 'reload schema';
 
 -- ---- VARREDURA anon: função nova nasce exposta em quem ATUALIZA (migration 0116) ----
 --
