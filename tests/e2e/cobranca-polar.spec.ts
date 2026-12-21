@@ -66,7 +66,9 @@ test("[P0] Polar: conectar o sandbox, plano só em dólar, assinar com teste gr�
 
     const adminB = await criarPessoa("admin-polar", sufixo);
     pessoas.push(adminB.id);
-    const orgB = await inserir("organizations", { slug: `cob-polar-b-${sufixo}`, display_name: EMPRESA, legal_name: EMPRESA, onboarded_at: new Date().toISOString() });
+    // Em guaranis, como os clientes de quem cobra pelo Polar: a trava de moeda da
+    // tela de Plano e cobrança escondia o Assinar dela (21/12/2026).
+    const orgB = await inserir("organizations", { slug: `cob-polar-b-${sufixo}`, display_name: EMPRESA, legal_name: EMPRESA, currency: "PYG", onboarded_at: new Date().toISOString() });
     orgs.push(orgB);
     const vincB = await db.from("user_organizations").insert({ organization_id: orgB, user_id: adminB.id, role: "admin", accepted_at: new Date().toISOString() });
     if (vincB.error) throw vincB.error;
@@ -139,8 +141,8 @@ test("[P0] Polar: conectar o sandbox, plano só em dólar, assinar com teste gr�
     await pB.waitForURL((url) => url.origin === duble?.base && url.pathname.startsWith("/polar-checkout/"));
     await expect(pB.getByRole("heading", { name: "Checkout de teste do Polar" })).toBeVisible();
     await expect(pB.getByText(PLANO)).toBeVisible();
-    // trial_ate a 3 dias, menos os segundos até o clique: o Polar conta dias inteiros, para baixo.
-    await expect(pB.getByText("2 dias grátis, depois US$ 49.90.")).toBeVisible();
+    // trial_ate a 3 dias, menos os segundos até o clique: o Polar conta dias inteiros, para cima (21/12/2026).
+    await expect(pB.getByText("3 dias grátis, depois US$ 49.90.")).toBeVisible();
     await pB.screenshot({ path: `${EVIDENCIA}/checkout-polar.png`, fullPage: true });
     await pB.getByRole("button", { name: "Pagar com cartão de teste do Polar" }).click();
     await pB.waitForURL(/\/app\/settings\/billing\?voltou=1/);
@@ -152,7 +154,7 @@ test("[P0] Polar: conectar o sandbox, plano só em dólar, assinar com teste gr�
     const produtos = duble.polar.produtosDoPlano(planoId);
     expect(produtos, "o plano não virou UM produto privado em dólar").toEqual([{ id: expect.any(String), name: PLANO, visibility: "private", preco: 4990, moeda: "usd" }]);
     const pedido = duble.polar.chamadas.find((c) => c.metodo === "POST" && c.caminho === "/checkouts/")?.corpo;
-    expect(pedido).toMatchObject({ allow_trial: true, trial_interval: "day", trial_interval_count: 2, customer_id: cliente });
+    expect(pedido).toMatchObject({ allow_trial: true, trial_interval: "day", trial_interval_count: 3, customer_id: cliente });
 
     // ── 4. Os avisos chegaram assinados e viraram só ponteiro ───────────────
     const ids = duble.polar.avisos.map((a) => a.eventoId);

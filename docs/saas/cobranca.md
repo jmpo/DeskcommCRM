@@ -130,6 +130,15 @@ diz para conferir os dois. O **Testar e conectar** lê clientes e cadastra o avi
 não toca em produtos nem em checkout: um token sem esses acessos conecta, e o erro só aparece
 quando o primeiro cliente clica em **Assinar** — como na chave restrita da Stripe.
 
+**O checkout no idioma da empresa.** O sistema pede ao Polar o checkout na língua da empresa
+(espanhol, português ou inglês), e o Polar guarda essa língua no cliente para o portal. Só funciona
+com a tradução ligada no Polar: **Settings › Preview Features › Localized Checkout**. Desligada, o
+checkout sai em inglês, seja qual for o idioma da empresa.
+
+**Os dias de teste grátis.** O Polar conta o teste em dias inteiros, a partir do pagamento: o
+sistema manda os dias que faltam do teste da empresa, arredondados para cima (o plano de 7 dias,
+com o link gerado na hora, chega como 7).
+
 Quem avisa o pagador é a régua do sistema, e ele pede ao Asaas que não mande os avisos dele.
 Mesmo assim, quem paga pode receber também o aviso padrão do Asaas: na conta de testes, a
 configuração de avisos do cliente continuou ligada (8 de 8 avisos com algum canal, em

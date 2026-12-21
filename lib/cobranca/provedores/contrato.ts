@@ -158,6 +158,8 @@ export interface AdaptadorDeCobranca {
     trialAte: Date | null;
     urlDeVolta: string;
     chaveIdempotencia: string;
+    /** O idioma da EMPRESA (`organizations.locale`), para o checkout falar a língua dela. Quem não traduz ignora. */
+    idioma?: string | null;
   }): Promise<{ url: string; expiraEm: Date | null; assinaturaRef: string | null; sessaoId: string | null }>;
   iniciarAjusteProporcional(p: { clienteRef: string; orgId: string; plano: PlanoParaProvedor; valorCents: number; chaveIdempotencia: string; urlDeVolta: string }): Promise<{ pagamentoRef: string; url: string }>;
   lerPagamentoProporcional(pagamentoRef: string): Promise<"pendente" | "pago" | "encerrado">;

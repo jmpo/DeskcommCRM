@@ -4968,7 +4968,7 @@ os da J43. Spec: `tests/e2e/cobranca-polar.spec.ts`, contra o dialeto `/polar/v1
 |---|---|---|
 | O dono escolhe Polar na Conexão, o Ambiente Sandbox, e cola o token de organização. Token fora do formato `polar_oat_` é recusado antes do provedor. Conectado: selo MODO DE TESTE, só os 4 últimos, token e segredo cifrados, UM webhook criado pela API com a URL e os eventos do sistema | `tests/e2e/cobranca-polar.spec.ts` | CI |
 | Com o Polar conectado, plano em real é recusado ("o Polar cobra só em dólar"); plano em USD é salvo | idem | CI |
-| Assinar no teste grátis abre o checkout do Polar com os dias que faltam ("2 dias grátis, depois US$ 49.90."), cria UM produto privado por plano e volta com "1ª cobrança agendada" | idem | CI |
+| Assinar no teste grátis abre o checkout do Polar com os dias que faltam, arredondados para cima ("3 dias grátis, depois US$ 49.90."), cria UM produto privado por plano e volta com "1ª cobrança agendada" | idem | CI |
 | O aviso do Polar (Standard Webhooks, `v1,`) só acorda a leitura; aviso forjado leva 401. Cobrado: "Em dia". "Gerenciar pagamento" abre o portal do cliente do Polar | idem | CI |
 | O adaptador: troca de plano na renovação seguinte, link que não expira pela API, e-mail recusado pelo Polar (domínio que não recebe correio) com recusa clara, e-mail que já assina outra empresa | `lib/cobranca/provedores/polar.test.ts`, `app/api/v1/cobranca/assinatura/checkout/route.test.ts` | unit |
 | O sandbox real: token, webhook com segredo `whsec_`, cliente por `external_id`, produto privado, checkout com teste grátis pago (pedido de US$ 0), troca agendada, portal, ajuste e cancelar no fim | `scripts/smoke-polar.ts` | fora do CI (token do dono); medido em 21/12/2026 |

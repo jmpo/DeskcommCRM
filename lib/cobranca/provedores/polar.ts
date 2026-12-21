@@ -100,6 +100,20 @@ export function credencialDoPolar(chave: string): CredencialDoPolar | null {
   return { modo: m[1] === "producao" ? "producao" : "teste", token: m[2]! };
 }
 
+/**
+ * O idioma da empresa → a língua do checkout do Polar (ele fala es, pt, pt-PT, en e
+ * outras que não servimos). `null` = não mandar: o Polar escolhe pelo navegador.
+ * O Polar guarda a língua no cliente depois do checkout, e o portal a reusa.
+ */
+export function localeDoPolar(idioma: string | null | undefined): string | null {
+  const tag = (idioma ?? "").trim().toLowerCase();
+  if (tag.startsWith("es")) return "es";
+  if (tag === "pt-pt") return "pt-PT";
+  if (tag.startsWith("pt")) return "pt";
+  if (tag.startsWith("en")) return "en";
+  return null;
+}
+
 /** `teste`/`producao` pelo prefixo da tela; `null` = não é credencial do Polar nesse formato. */
 export function modoDaChavePolar(chave: string): Modo | null {
   return credencialDoPolar(chave)?.modo ?? null;
@@ -537,9 +551,13 @@ export function criarAdaptadorPolar(dep: DependenciasDoPolar): AdaptadorDeCobran
   ): ReturnType<AdaptadorDeCobranca["iniciarAssinatura"]> {
     const orgId = UUID.parse(p.orgId);
     const produto = await garantirProduto(p.plano);
-    // O teste do Polar é contado em DIAS: arredondar para baixo cobra no máximo um
-    // dia antes do fim do nosso teste, nunca depois (sem buraco de acesso pago).
-    const dias = p.trialAte === null ? 0 : Math.floor((p.trialAte.getTime() - agora().getTime()) / DIA_MS);
+    // O teste do Polar é contado em DIAS e começa no PAGAMENTO. Para cima: o plano de
+    // 7 dias com o link gerado logo depois chegava ao Polar como 6 (6,9999 dias; o
+    // dono viu "6 dias grátis" em 21/12/2026). O que sobra é menos de um dia, e com
+    // assinatura no provedor quem decide o fim do teste é o Polar (estadoDaLeitura),
+    // então não há cobrança antes do prometido nem empresa suspensa no meio.
+    const dias = p.trialAte === null ? 0 : Math.ceil((p.trialAte.getTime() - agora().getTime()) / DIA_MS);
+    const locale = localeDoPolar(p.idioma);
     const sucesso = new URL(p.urlDeVolta);
     sucesso.searchParams.set("voltou", "1");
     const checkout = ler(
@@ -552,6 +570,8 @@ export function criarAdaptadorPolar(dep: DependenciasDoPolar): AdaptadorDeCobran
         metadata: { organization_id: orgId, plano_id: p.plano.id },
         allow_trial: dias >= 1,
         ...(dias >= 1 ? { trial_interval: "day", trial_interval_count: dias } : {}),
+        // Só vale com "Localized Checkout" ligado na organização do Polar; desligado, o Polar fica em inglês.
+        ...(locale ? { locale } : {}),
       }),
     );
     const url = linkSeguro(checkout.url);

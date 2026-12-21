@@ -348,10 +348,23 @@ describe("iniciarAssinatura: produto privado do plano + checkout", () => {
     expect(chamadas.map((c) => c.rota)).toContain("POST /products/");
   });
 
-  it("o teste grátis vira dias INTEIROS para baixo (nunca cobra depois do nosso teste)", async () => {
+  it("⭐ o teste grátis vira dias INTEIROS para cima: o plano de 7 dias com o link gerado logo depois chega como 7, não 6", async () => {
     const { adaptador, chamadas } = montar({ "GET /products/": lista([produto()]), "POST /checkouts/": { status: 201, corpo: checkoutAberto } });
-    await adaptador.iniciarAssinatura({ ...base, trialAte: new Date(AGORA.getTime() + 6.6 * 86_400_000) });
-    expect(chamadas.at(-1)!.corpo).toMatchObject({ allow_trial: true, trial_interval: "day", trial_interval_count: 6 });
+    // 21/12/2026: plano atribuído e link gerado 5 s depois = 6,99994 dias → o Polar mostrava "6 dias grátis".
+    await adaptador.iniciarAssinatura({ ...base, trialAte: new Date(AGORA.getTime() + 7 * 86_400_000 - 5_000) });
+    expect(chamadas.at(-1)!.corpo).toMatchObject({ allow_trial: true, trial_interval: "day", trial_interval_count: 7 });
+    await adaptador.iniciarAssinatura({ ...base, trialAte: new Date(AGORA.getTime() + 2.4 * 86_400_000) });
+    expect(chamadas.at(-1)!.corpo).toMatchObject({ trial_interval_count: 3 });
+  });
+
+  it("⭐ o checkout fala o idioma da empresa (es → es, pt-BR → pt); sem idioma, o Polar escolhe pelo navegador", async () => {
+    const { adaptador, chamadas } = montar({ "GET /products/": lista([produto()]), "POST /checkouts/": { status: 201, corpo: checkoutAberto } });
+    await adaptador.iniciarAssinatura({ ...base, idioma: "es" });
+    expect(chamadas.at(-1)!.corpo).toMatchObject({ locale: "es" });
+    await adaptador.iniciarAssinatura({ ...base, idioma: "pt-BR" });
+    expect(chamadas.at(-1)!.corpo).toMatchObject({ locale: "pt" });
+    await adaptador.iniciarAssinatura({ ...base, idioma: null });
+    expect(chamadas.at(-1)!.corpo).not.toHaveProperty("locale");
   });
 
   it("plano fora de USD é recusado antes de tocar no Polar", async () => {
