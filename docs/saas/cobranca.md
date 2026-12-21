@@ -1,6 +1,6 @@
 # Cobrar os seus clientes
 
-Com a **Stripe**, o **Asaas** ou o **Efi Bank** conectados, o próprio DeskcommCRM cobra cada empresa-cliente,
+Com a **Stripe**, o **Asaas**, o **Efi Bank** ou o **Polar** conectados, o próprio DeskcommCRM cobra cada empresa-cliente,
 avisa quem atrasou, suspende quem não paga e libera quem pagou. A cobrança vem **desligada**
 em toda instalação: quem não revende nunca a vê.
 
@@ -12,7 +12,7 @@ O desenho e as decisões estão na spec
 [`../superpowers/specs/2026-09-29-cobranca-do-revendedor-design.md`](../superpowers/specs/2026-09-29-cobranca-do-revendedor-design.md)
 e na [ADR-0004](../adr/0004-cobranca-do-revendedor.md).
 
-## Stripe, Asaas ou Efi Bank
+## Stripe, Asaas, Efi Bank ou Polar
 
 | | Stripe (conta Brasil) | Asaas |
 |---|---|---|
@@ -32,15 +32,25 @@ pagamento **não é cadastrado no painel do Efi**: a URL e o token viajam em cad
 por esta instalação, então não há passo manual e não há o que colar no painel dele. **Ele cobra só em
 real**: com o Efi conectado, plano em dólar ou euro é recusado na criação, como no Asaas.
 
+**Polar.** Cartão recorrente **em dólar**, cobrado sozinho todo mês, para quem vende a empresas
+fora do Brasil. O Polar é o *merchant of record*: a venda é dele, e é ele quem emite o recibo e
+cuida dos impostos. Diferenças que importam: o sistema **só cria plano em dólar** com o Polar
+conectado (plano em real ou euro é recusado na criação); cada plano vira um **produto privado** no
+Polar, criado no primeiro **Assinar** e mantido com o preço do plano; **Gerenciar pagamento** abre o
+portal do cliente do Polar; e o Polar **não deixa expirar** um link de pagamento pela API — ele
+vence sozinho 24 h depois de criado (veja [Trocar de plano](#trocar-de-plano)). O e-mail do
+cliente é único dentro da organização do Polar: se o administrador de uma empresa já é cliente de
+**outra** empresa desta instalação no Polar, a assinatura é recusada em vez de misturar as duas.
+
 Vende para pequena empresa brasileira que paga no Pix ou no boleto? **Asaas** (fatura avulsa) ou
 **Efi Bank** (boleto recorrente). Cliente que
-prefere cartão no automático? **Stripe.** Uma instalação trabalha com um provedor por vez.
+prefere cartão no automático? **Stripe.** Cliente fora do Brasil, pagando em dólar? **Polar.** Uma instalação trabalha com um provedor por vez.
 Trocar de provedor só é possível enquanto nenhuma empresa paga de verdade pelo provedor atual:
 depois disso a tela recusa, para não deixar essas assinaturas sem leitura.
 
 ## Antes de começar
 
-- O sistema num endereço **https público**. Os dois provedores só avisam pagamento num
+- O sistema num endereço **https público**. Os provedores só avisam pagamento num
   endereço assim; com o domínio errado, a tela da Conexão avisa e não deixa conectar. O
   endereço vem da instalação (`NEXT_PUBLIC_APP_URL` no `.env`), não do navegador.
 - O **envio de e-mail** configurado (painel › E-mail). Sem ele, os avisos de atraso aparecem
@@ -101,6 +111,25 @@ cria o produto do plano na Stripe.
 Se a credencial estiver errada, o Efi responde 401 e a tela diz para conferir o par
 (Client-Id/Client-Secret) daquele ambiente — os outros provedores seguem intactos.
 
+### Polar
+
+1. Comece pelo **sandbox** do Polar (`sandbox.polar.sh`), que é uma conta **separada** da de
+   produção: crie a organização lá também. Nas configurações da organização, em **Access Tokens**
+   (o token de **organização**, que começa com `polar_oat_`), crie um token com estes acessos:
+   - leitura e escrita em `customers`, `products`, `checkouts`, `subscriptions`,
+     `customer_sessions` e `webhooks`;
+   - leitura em `orders`.
+2. Em **Provedor**, escolha **Polar**; em **Ambiente**, **Sandbox**. O token de teste e o de
+   produção começam do mesmo jeito, então é este campo que diz ao sistema onde ele vale.
+3. Cole em **Token de organização do Polar** e clique em **Testar e conectar**. Aparecem o selo
+   **MODO DE TESTE** e "Os avisos de pagamento chegam em …": o sistema cadastra o aviso de
+   pagamento (o webhook) no Polar sozinho e guarda o segredo dele cifrado.
+
+Se o token for de um ambiente e o campo **Ambiente** disser o outro, o Polar recusa o token e a tela
+diz para conferir os dois. O **Testar e conectar** lê clientes e cadastra o aviso de pagamento, mas
+não toca em produtos nem em checkout: um token sem esses acessos conecta, e o erro só aparece
+quando o primeiro cliente clica em **Assinar** — como na chave restrita da Stripe.
+
 Quem avisa o pagador é a régua do sistema, e ele pede ao Asaas que não mande os avisos dele.
 Mesmo assim, quem paga pode receber também o aviso padrão do Asaas: na conta de testes, a
 configuração de avisos do cliente continuou ligada (8 de 8 avisos com algum canal, em
@@ -151,10 +180,14 @@ Aba **Planos**:
    - **Efi Bank:** clique em **Assinar**, escolha **boleto** (ou cartão) na página do Efi e pague
      no ambiente de homologação; volte e clique em **Já paguei**. O boleto de homologação não é
      liquidado automaticamente, então use o simulador do próprio Efi ou o cartão de teste dele.
+   - **Polar:** clique em **Assinar** e pague na página do Polar com um cartão de teste do
+     sandbox (o que a documentação do Polar indicar). O teste grátis do plano vira o *trial* do
+     Polar, em dias inteiros.
 3. Em **Cobrança › Visão geral**, a lista "Primeira cobrança: o que falta" mostra o que ainda
    falta.
 4. Deu certo? Volte à **Conexão** e troque pela credencial de produção (`sk_live_`/`rk_live_`,
-   `$aact_prod_` ou `producao:client_id:client_secret`). Até lá, clientes reais **não conseguem pagar**, e uma faixa avisa disso. Se
+   `$aact_prod_`, `producao:client_id:client_secret` ou, no Polar, o token da organização de
+   produção com **Ambiente** em **Produção**). Até lá, clientes reais **não conseguem pagar**, e uma faixa avisa disso. Se
    alguma empresa assinou em teste, a tela avisa que ela volta para o teste grátis; confirme em
    **Publicar mesmo assim**.
 
@@ -162,7 +195,9 @@ A compra de teste pela tela foi provada contra a Stripe de verdade, em modo de t
 Asaas, ela foi provada contra a conta de testes do Asaas por programa e, pela tela, contra um
 simulador do Asaas; a compra **pela tela** contra a conta de testes de verdade ainda não foi
 feita. (Para quem audita: o teste de tela da Stripe passou em 08/10/2026, commit `f2a65a7ae`; o
-do Asaas é `scripts/smoke-asaas.ts` e `tests/e2e/cobranca-asaas.spec.ts`.)
+do Asaas é `scripts/smoke-asaas.ts` e `tests/e2e/cobranca-asaas.spec.ts`.) Com o Polar, o
+adaptador é provado por testes contra as formas da API 2026-10 (`lib/cobranca/provedores/polar.test.ts`);
+a compra contra o sandbox de verdade e o teste de tela com simulador **ainda não foram feitos**.
 
 ## A régua
 
@@ -208,12 +243,17 @@ você (Tenants › empresa › card Cobrança › **Trocar plano**). As regras:
 - **No Efi Bank**, a troca **não é aplicada na assinatura** (o Efi só edita assinatura de cartão, e
   aqui o checkout é link): o preço novo passa a valer no próximo ciclo assistido pela régua, e a
   Visão geral registra `preco_no_provedor: recusado` na auditoria do ciclo.
+- **No Polar**, a troca fica gravada na assinatura e vale na **próxima renovação**, sem cobrança
+  proporcional do Polar (a diferença de quem sobe de plano é cobrada pelo sistema, como nos
+  outros). A Visão geral confere o preço da troca agendada, não o do período atual.
 - **No Asaas**, com a mensalidade do período ainda em aberto, a troca é recusada até o pagamento
   ser confirmado.
 - **Só entre planos com o mesmo intervalo.** Mensal para anual (ou o contrário) é recusado:
   cancele e assine o plano novo.
 - **Com um link de pagamento ainda em aberto** no teste grátis, o sistema expira o link antigo no
-  provedor e a troca vale; se não conseguir expirá-lo, recusa até o link ser pago ou vencer.
+  provedor e a troca vale; se não conseguir expirá-lo, recusa até o link ser pago ou vencer. No
+  **Polar** isso é a regra, não a exceção: ele não expira link pela API, então a troca é recusada
+  até o link ser pago ou vencer (24 h depois de criado).
 - **Uso acima do plano novo** (pessoas ou números a mais) é recusado, com a lista do que remover.
 - A empresa só escolhe planos oferecidos a ela; o plano negociado, só você atribui.
 

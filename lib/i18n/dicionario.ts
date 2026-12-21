@@ -19744,6 +19744,19 @@ export const DICIONARIO: Traducoes = {
   "Troque a chave, o ambiente ou o fluxo de retorno.": { es: "Cambia la clave, el entorno o el flujo de retorno." },
   "Chave de API do Asaas": { es: "Clave de API de Asaas" },
   "Credencial do Efi": { es: "Credencial de Efi" },
+  "Token de organização do Polar": { es: "Token de organización de Polar" },
+  "Ambiente do Polar": { es: "Ambiente de Polar" },
+  "Sandbox (teste, nenhum pagamento é real)": { es: "Sandbox (prueba, ningún pago es real)" },
+  "Produção (pagamentos reais)": { es: "Producción (pagos reales)" },
+  "O Polar só avisa pagamentos num endereço https público (ex.: https://crm.example.com). Configure o domínio do sistema com HTTPS e volte aqui.": {
+    es: "Polar solo avisa pagos en una dirección https pública (ej.: https://crm.example.com). Hace falta configurar el dominio del sistema con HTTPS antes de volver aquí.",
+  },
+  "cobra o cartão em dólar todo mês e cuida dos impostos da venda (merchant of record). Serve para clientes fora do Brasil e repassa o dinheiro também a contas de fora. Planos só em USD.": {
+    es: "cobra la tarjeta en dólares todos los meses y se encarga de los impuestos de la venta (merchant of record). Sirve para clientes fuera de Brasil y también paga a cuentas del exterior. Planes solo en USD.",
+  },
+  "No Polar: configurações da organização › Access Tokens › New token, com leitura e escrita de clientes, produtos, checkouts, assinaturas, sessões de cliente e webhooks, e leitura de pedidos. Comece pelo sandbox (sandbox.polar.sh, conta separada); troque pelo token de produção quando a compra de teste der certo.": {
+    es: "En Polar: configuración de la organización › Access Tokens › New token, con lectura y escritura de clientes, productos, checkouts, suscripciones, sesiones de cliente y webhooks, y lectura de pedidos. Lo recomendable es empezar por el sandbox (sandbox.polar.sh, cuenta aparte) y pasar al token de producción cuando la compra de prueba salga bien.",
+  },
   "O aviso de pagamento no Efi": { es: "El aviso de pago en Efi" },
   "boleto recorrente com link de pagamento do próprio Efi, que também aceita Pix e cartão na página dele. Pede a credencial da aplicação (Client-Id e Client-Secret).": {
     es: "boleto recurrente con enlace de pago del propio Efi, que también acepta Pix y tarjeta en su página. Pide la credencial de la aplicación (Client-Id y Client-Secret).",
