@@ -41,7 +41,7 @@ interface Mundo {
   pacing: DecisaoDePacing;
   destinoProprio: boolean;
   anonimizado: boolean;
-  entregas: Map<string, EntregaDeAgendamento & { event_id?: string; dia?: string; alvo?: string }>;
+  entregas: Map<string, EntregaDeAgendamento & { event_id?: string; dia?: string; alvo?: string; erro_codigo?: string | null }>;
   enviadas: string[];
   /** O endereço de cada envio, na mesma ordem de `enviadas`. */
   para: string[];
