@@ -73,7 +73,7 @@ export interface DublePolar {
 
 export interface DialetoPolar {
   api(req: IncomingMessage, res: ServerResponse, url: URL, bruto: string): Promise<void>;
-  pagina(req: IncomingMessage, res: ServerResponse, url: URL): Promise<void>;
+  pagina(req: IncomingMessage, res: ServerResponse, url: URL, bruto: string): Promise<void>;
   readonly controle: DublePolar;
 }
 
@@ -373,20 +373,14 @@ export function criarDialetoPolar(baseAtual: () => string): DialetoPolar {
     return json(res, 404, { error: "ResourceNotFound", detail: `rota desconhecida do dublê: ${metodo} ${p}` });
   }
 
-  async function corpoDe(req: IncomingMessage): Promise<string> {
-    let corpo = "";
-    for await (const pedaco of req) corpo += String(pedaco);
-    return corpo;
-  }
-
-  async function paginaHumana(req: IncomingMessage, res: ServerResponse, url: URL): Promise<void> {
+  async function paginaHumana(req: IncomingMessage, res: ServerResponse, url: URL, bruto: string): Promise<void> {
     let achado = /^\/polar-checkout\/([0-9a-f-]{36})(\/pagar)?$/.exec(url.pathname);
     if (achado) {
       const c = checkouts.get(achado[1] ?? "");
       if (!c) return pagina(res, 404, "Checkout não encontrado", "");
       if (req.method === "POST" && achado[2]) {
         if (c.status !== "open") return pagina(res, 409, "Checkout encerrado", `<p>Status: ${escapar(c.status)}</p>`);
-        const enviado = new URLSearchParams(await corpoDe(req)).get("email");
+        const enviado = new URLSearchParams(bruto).get("email");
         await pagarCheckout(c, enviado);
         res.writeHead(303, { location: c.success_url });
         res.end();
