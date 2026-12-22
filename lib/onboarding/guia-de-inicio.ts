@@ -60,7 +60,7 @@ export function montarGuia(f: FatosDaGuia): PassoDaGuia[] {
     {
       id: "agente",
       titulo: "Publique seu agente",
-      porQue: "Em rascunho ele não atende. Teste antes, no botão Testar.",
+      porQue: "Em rascunho ele não atende. Antes de publicar, converse com ele na aba Teste.",
       botao: "Abrir agentes",
       href: "/app/ai/agents",
       feito: f.agentePublicado,

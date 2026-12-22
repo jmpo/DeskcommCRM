@@ -32,8 +32,8 @@ export const TEXTOS_GUIA_DE_INICIO = {
   },
   "Abrir materiais": { es: "Abrir materiales" },
   "Publique seu agente": { es: "Publique su agente" },
-  "Em rascunho ele não atende. Teste antes, no botão Testar.": {
-    es: "En borrador no atiende. Pruébelo antes, con el botón Probar.",
+  "Em rascunho ele não atende. Antes de publicar, converse com ele na aba Teste.": {
+    es: "En borrador no atiende. Antes de publicarlo, converse con él en la pestaña Prueba.",
   },
   "Libere a IA para seus clientes": { es: "Habilite la IA para sus clientes" },
   "Todo número novo começa em modo de teste: a IA só responde aos telefones que você autorizar. Em Conexões, abra “Configurar acesso da IA” e libere o atendimento ao público.":
