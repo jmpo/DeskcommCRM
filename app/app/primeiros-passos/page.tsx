@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
+import { OcultarGuiaDeInicio } from "@/components/shell/FaixaDaGuiaDeInicio";
 import { Button } from "@/components/ui/button";
 import { requireAuth, resolveActiveOrg } from "@/lib/auth/server";
 import { roleAtLeast } from "@/lib/auth/types";
@@ -24,7 +25,11 @@ export default async function PrimeirosPassosPage() {
   if (!roleAtLeast(org.role, "admin")) redirect("/403");
   const t = (texto: string) => traduzir(texto, user.idioma);
 
-  const fatos = await lerFatosDaGuia(createAdminClient(), org.orgId);
+  const admin = createAdminClient();
+  const [fatos, empresa] = await Promise.all([
+    lerFatosDaGuia(admin, org.orgId),
+    admin.from("organizations").select("onboarded_at, settings").eq("id", org.orgId).maybeSingle(),
+  ]);
   if (!fatos) {
     return (
       <div className="mx-auto w-full max-w-2xl p-4 md:p-6">
@@ -112,6 +117,9 @@ export default async function PrimeirosPassosPage() {
           {passos.filter((p) => p.opcional).map((p, i) => linha(p, total + i))}
         </ol>
       </section>
+      {!completa && empresa.data && faixaDaGuiaCabe(empresa.data, new Date()) && (
+        <OcultarGuiaDeInicio porExtenso />
+      )}
     </div>
   );
 }

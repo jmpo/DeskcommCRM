@@ -50,14 +50,17 @@ test("[P0] a guia mostra o que falta, leva até liberar a IA e some quando a pes
     await page.locator('form button[type="submit"]').first().click();
     await page.waitForURL(/\/app/);
 
-    // 1. A faixa diz quanto falta e leva à guia.
+    // 1. No computador o aviso mora no topo, sem tirar altura da tela, e leva à guia.
+    const noTopo = page.getByTestId("guia-de-inicio-no-topo");
     const faixa = page.getByTestId("faixa-da-guia-de-inicio");
-    await expect(faixa).toContainText("Primeros pasos: 1 de 5. Siguiente: Enséñele su negocio al agente.");
-    await page.screenshot({ path: `${EVIDENCIA}/faixa.png` });
-    await faixa.getByRole("link", { name: "Ver lo que falta" }).click();
+    await expect(noTopo).toHaveText("Primeros pasos: 1 de 5");
+    await expect(noTopo).toHaveAttribute("title", "Siguiente: Enséñele su negocio al agente");
+    await expect(faixa).toBeHidden();
+    await page.screenshot({ path: `${EVIDENCIA}/aviso-no-topo.png` });
+    await noTopo.click();
     await expect(page.getByRole("heading", { level: 1, name: "Primeros pasos" })).toBeVisible();
     await expect(page.getByTestId("progresso-da-guia")).toHaveText("1 de 5");
-    await expect(faixa, "a faixa repetida na própria guia").toHaveCount(0);
+    await expect(noTopo, "o aviso repetido na própria guia").toHaveCount(0);
 
     const passo = (id: string) => page.locator(`[data-passo="${id}"]`);
     await expect(passo("numero")).toHaveAttribute("data-feito", "true");
@@ -83,13 +86,21 @@ test("[P0] a guia mostra o que falta, leva até liberar a IA e some quando a pes
     await expect(passo("abrir")).toHaveAttribute("data-feito", "true");
     await expect(page.getByTestId("progresso-da-guia")).toHaveText("2 de 5");
 
-    // 4. Ocultar vale para a empresa e sobrevive à recarga; a guia segue acessível.
+    // 4. No celular é uma faixa. Ocultar vale para a empresa, nas duas formas, e
+    // sobrevive à recarga; a guia segue acessível.
+    await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/app/inbox");
+    await expect(faixa).toBeVisible();
+    await expect(noTopo).toBeHidden();
+    await expect(faixa.getByRole("link", { name: "Primeros pasos: 2 de 5" })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+    await page.screenshot({ path: `${EVIDENCIA}/faixa-celular.png` });
     await faixa.getByRole("button", { name: "Ocultar" }).click();
     await expect(faixa).toHaveCount(0);
+    await page.setViewportSize({ width: 1280, height: 800 });
     await page.reload();
     await expect(page.getByRole("navigation").first()).toBeVisible();
-    await expect(faixa).toHaveCount(0);
+    await expect(noTopo).toHaveCount(0);
     await page.goto("/app/primeiros-passos");
     await expect(page.getByTestId("progresso-da-guia")).toHaveText("2 de 5");
   } finally {

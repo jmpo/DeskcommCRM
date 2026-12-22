@@ -5023,18 +5023,21 @@ mesmo, com token de verdade) e o pagamento no Polar real.
 ## J82 — Saber o que falta para o agente atender `[P0]` (2026-12-22)
 
 Quem compra sozinho não tem ninguém para dizer que o número nasce em modo de teste. A guia
-(`/app/primeiros-passos`, com uma faixa no topo nos primeiros 30 dias) lê cada passo do banco.
+(`/app/primeiros-passos`, com o progresso no topo nos primeiros 30 dias) lê cada passo do banco.
+Achado: a primeira versão era uma faixa em toda tela, e tirava 47px — em 900px o menu voltava a rolar
+(`navegacao.spec.ts` acusou). No computador o aviso passou para dentro do topo; a faixa ficou só no celular.
 Spec: `tests/e2e/guia-de-primeiros-passos.spec.ts`.
 
 | Caso | Spec | Estado |
 |---|---|---|
-| Empresa nova em espanhol, com número conectado em modo de teste: a faixa diz "1 de 5" e leva à guia; "Libere a IA" segue pendente | `tests/e2e/guia-de-primeiros-passos.spec.ts` | CI |
+| Empresa nova em espanhol, com número conectado em modo de teste: o topo diz "1 de 5" e leva à guia; "Libere a IA" segue pendente | `tests/e2e/guia-de-primeiros-passos.spec.ts` | CI |
 | Liberar o atendimento em Conexões marca o passo sozinho | idem | CI |
-| Ocultar a faixa vale para a empresa e sobrevive à recarga; a guia continua no menu | idem | CI |
+| No celular é uma faixa; ocultar vale para a empresa nas duas formas e sobrevive à recarga; a guia continua no menu | idem | CI |
 | 390 px sem transbordar e botões com 44 px | idem | CI |
 | Canal caído não conta; os opcionais não seguram a guia; leitura que falha não vira guia vazia | `lib/onboarding/guia-de-inicio.test.ts` | unit |
 
 **Evidência** (PNG em `evidence/primeiros-passos/`):
-- `evidence/primeiros-passos/faixa.png`
+- `evidence/primeiros-passos/aviso-no-topo.png`
+- `evidence/primeiros-passos/faixa-celular.png`
 - `evidence/primeiros-passos/guia.png`
 - `evidence/primeiros-passos/guia-celular.png`

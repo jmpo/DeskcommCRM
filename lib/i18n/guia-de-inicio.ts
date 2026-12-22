@@ -17,10 +17,9 @@ export const TEXTOS_GUIA_DE_INICIO = {
     es: "No se pudo leer el estado de su empresa ahora. Recargue la página.",
   },
   "Depois, quando quiser": { es: "Después, cuando quiera" },
-  "Primeiros passos: {feitos} de {total}. Próximo: {passo}.": {
-    es: "Primeros pasos: {feitos} de {total}. Siguiente: {passo}.",
-  },
-  "Ver o que falta": { es: "Ver lo que falta" },
+  "Primeiros passos: {feitos} de {total}": { es: "Primeros pasos: {feitos} de {total}" },
+  "Próximo: {passo}": { es: "Siguiente: {passo}" },
+  "Não mostrar mais este aviso no topo": { es: "No mostrar más este aviso arriba" },
   "Não foi possível ocultar agora. Tente de novo.": {
     es: "No se pudo ocultar ahora. Inténtelo de nuevo.",
   },
