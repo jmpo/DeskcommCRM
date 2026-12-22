@@ -42,6 +42,8 @@ import { SaldoDaIaBanner } from "@/components/app/SaldoDaIaBanner";
 import { FaixaDaCobranca } from "@/components/cobranca/FaixaDaCobranca";
 import { FaixasDeCima } from "@/components/shell/FaixasDeCima";
 import { FaixaDoPrimeiroNumero } from "@/components/shell/FaixaDoPrimeiroNumero";
+import { FaixaDaGuiaDeInicio } from "@/components/shell/FaixaDaGuiaDeInicio";
+import { faixaDaGuiaCabe, lerFaixaDaGuia, type FaixaDaGuia } from "@/lib/onboarding/guia-de-inicio";
 import { lerAvisoDoPrimeiroNumero, type AvisoDoPrimeiroNumero } from "@/lib/onboarding/aviso-do-primeiro-numero";
 import { faixaDaCobranca, type FaixaDaCobranca as Faixa } from "@/lib/cobranca/faixa";
 import { logger } from "@/lib/logger";
@@ -98,6 +100,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   // "Seu WhatsApp ainda não está conectado" / "seu agente está pronto, ative".
   // Só para quem pode agir (admin), nunca em acompanhamento.
   let avisoDoPrimeiroNumero: AvisoDoPrimeiroNumero = null;
+  let guiaDeInicio: FaixaDaGuia = null;
   let orgFuso: string | null = null;
   let enrolled = false;
   let needsMfaGate = false;
@@ -283,6 +286,17 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     };
 
     avisoDoPrimeiroNumero = await avisoPendente;
+    // Uma faixa por vez: sem número, a de cima já diz o próximo passo. E só a
+    // empresa recém-configurada paga estas consultas (`faixaDaGuiaCabe`).
+    if (
+      avisoDoPrimeiroNumero === null &&
+      orgRow &&
+      roleAtLeast(activeOrg.role, "admin") &&
+      !user.support &&
+      faixaDaGuiaCabe(orgRow, new Date())
+    ) {
+      guiaDeInicio = await lerFaixaDaGuia(admin, activeOrg.orgId);
+    }
 
     // A faixa do teste grátis (spec da cobrança §9): uma consulta a mais SÓ com
     // a cobrança ligada (quem não administra só vê o atraso). Falha aberta na INFORMAÇÃO: sem a
@@ -398,6 +412,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         <AppShell
           sidebarCollapsed={collapsed}
           podeAtender={Boolean(activeOrg && roleAtLeast(activeOrg.role, "agent"))}
+          guiaDeInicio={guiaDeInicio}
         >
           {children}
         </AppShell>
@@ -461,6 +476,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           <SaldoDaIaBanner />
           {faixa !== null && <FaixaDaCobranca faixa={faixa} fuso={orgFuso} />}
           {avisoDoPrimeiroNumero !== null && <FaixaDoPrimeiroNumero aviso={avisoDoPrimeiroNumero} />}
+          {guiaDeInicio !== null && <FaixaDaGuiaDeInicio guia={guiaDeInicio} />}
         </FaixasDeCima>
         {needsMfaGate ? (
           // Gate always mounted for MFA-required roles; it latches the blocking

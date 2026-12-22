@@ -1604,6 +1604,7 @@ jobs:
       # lado da `aviso-pelo-numero-oficial`, de que é o espelho na Agenda: semeia a
       # própria conexão oficial pelo service role e é recusada antes do transporte.
       SPECS_PARTE_7: >-
+        guia-de-primeiros-passos.spec.ts
         celular-toque-nos-controles.spec.ts
         fotos-skills-e-peso-da-memoria-pela-tela.spec.ts
         equipe-no-celular.spec.ts
