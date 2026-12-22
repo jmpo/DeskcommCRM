@@ -11,6 +11,7 @@ import {
   CHAVE_FUSO_DO_CADASTRO,
   CHAVE_IDIOMA_DO_CADASTRO,
   perfilDaEmpresaNova,
+  type PerfilDaEmpresaNova,
   type PistasDoCadastro,
 } from "@/lib/auth/perfil-da-empresa-nova";
 import { localizarSemeadura } from "@/lib/onboarding/semeadura-no-idioma";
@@ -298,6 +299,10 @@ type ExternalProvisionInput = {
   organizationName: string;
   ownerEmail: string;
   ownerName: string;
+  /** Idioma, fuso, moeda e país com que a empresa nasce. Sem ele, os padrões do banco. */
+  perfil?: PerfilDaEmpresaNova;
+  /** O plano com que o gatilho da cobrança cria a assinatura; sem ele, o padrão do cadastro. */
+  planoId?: string;
   /** O `X-Request-Id` da rota — é ele que liga esta linha de auditoria à resposta. */
   requestId?: string;
 };
@@ -435,7 +440,8 @@ export async function provisionExternalTenant(
       legal_name: input.organizationName,
       status: "active",
       created_by: ownerId,
-      settings: { provisioning: marcador },
+      ...input.perfil,
+      settings: { provisioning: marcador, ...(input.planoId ? { cobranca_signup_plan_id: input.planoId } : {}) },
     })
     .select("id")
     .single();
@@ -456,6 +462,10 @@ export async function provisionExternalTenant(
   });
   if (memberError && memberError.code !== "23505") {
     throw new Error(`provisioning: membership insert failed: ${memberError.message}`);
+  }
+
+  if (input.perfil && input.perfil.locale !== "pt-BR") {
+    await localizarSemeadura(admin, org.id, input.perfil.locale);
   }
 
   // #3696: idem — o dono pode ter sessão aberta enquanto o provisionamento de
