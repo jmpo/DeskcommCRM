@@ -49,7 +49,8 @@ export interface PropsDasAcoes {
    * (`lib/cobranca/vocabulario.ts`, `MOEDAS`): para uma empresa que opera em
    * outra moeda, "Assinar" abriria um checkout em BRL — no QA de 26/10/2026 uma
    * empresa do Paraguai via "1201,03 BRL por mês" e "Suscribirse". Ausente =
-   * reais, o comportamento de sempre.
+   * reais, o comportamento de sempre. Só trava plano em REAIS: o plano em dólar
+   * do Polar se assina de qualquer moeda.
    */
   moedaDaEmpresa?: string | null;
 }
@@ -127,8 +128,11 @@ export function AcoesDaAssinatura(p: PropsDasAcoes) {
   const dolares = (centavos: number) => new Intl.NumberFormat(idioma, { style: "currency", currency: "USD" }).format(centavos / 100);
 
   const emDivida = p.estado === "em_atraso" || p.estado === "cancelada";
-  // Só se assina pela tela na moeda que a cobrança sabe cobrar.
-  const cobraNaMoedaDaEmpresa = (p.moedaDaEmpresa ?? "BRL") === "BRL";
+  // Só se assina pela tela na moeda que a cobrança sabe cobrar. A trava é o
+  // plano EM REAIS para quem não opera em reais (o "1201,03 BRL" do QA de
+  // 26/10/2026). Plano em dólar (Polar) é cobrado em dólar e diz isso no
+  // preço: a empresa em guaranis assina pela tela (fork, 21/12/2026).
+  const cobraNaMoedaDaEmpresa = (p.planoAtual?.moeda ?? "BRL") !== "BRL" || (p.moedaDaEmpresa ?? "BRL") === "BRL";
   const podeAssinar = cobraNaMoedaDaEmpresa && p.assinaturasVivas === 0 && p.estado !== "ativa";
   // Em atraso com assinatura viva e sem fatura pagável agora (pausada; incobrável
   // sem página): o único caminho é trocar o cartão no portal — e a tela diz isso.

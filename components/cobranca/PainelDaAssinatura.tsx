@@ -50,7 +50,10 @@ export function PainelDaAssinatura({
   const situacao = situacaoDaAssinatura(a, t, dia);
   // Empresa em outra moeda, no teste: a data do fim no lugar do preço em reais,
   // e sem repetir a mesma data na linha da situação.
-  const emReais = (moedaDaEmpresa ?? "BRL") === "BRL";
+  // Fork (21/12/2026): a troca só vale para plano EM REAIS. O plano em dólar do
+  // Polar se lê na moeda dele, e a empresa em guaranis vê o preço e a situação
+  // ("1ª cobrança agendada") como quem opera em reais.
+  const emReais = (moedaDaEmpresa ?? "BRL") === "BRL" || p.moeda !== "BRL";
   const gratisAte = !emReais && a.estado === "trial" && a.trial_ate && !a.pagamento_inicial_pendente;
   // Fork (9991): fora do teste, o preço em reais de quem não opera em reais
   // também não diz nada — some, e o nome do plano (que já traz o preço na moeda

@@ -317,6 +317,27 @@ describe("empresa que não opera em reais (QA de 26/10/2026, Paraguai)", () => {
     expect(screen.getByTestId("contratar-com-quem-administra")).toBeTruthy();
   });
 
+  it("⭐ plano em DÓLAR (Polar) numa empresa em guaranis: Assinar aparece e a frase de quem administra não", () => {
+    const base = acoes({ estado: "trial", temProvedor: false, assinaturasVivas: 0, moedaDaEmpresa: "PYG" });
+    render(
+      <AcoesDaAssinatura
+        {...base}
+        provedor="polar"
+        planoAtual={{ ...base.planoAtual!, moeda: "USD", nome: "Básico · US$79", preco_cents: 7_900 }}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "Assinar" })).toBeTruthy();
+    expect(screen.queryByTestId("contratar-com-quem-administra")).toBeNull();
+    cleanup();
+    // O painel também: preço em dólar e a situação, sem o "Grátis até" de quem não lê reais.
+    const dados = painel({ estado: "trial", trial_ate: "2026-11-09T12:00:00Z", assinaturas_vivas: 0 });
+    const { container } = render(
+      <PainelDaAssinatura dados={{ ...dados, plano: { ...dados.plano!, moeda: "USD", preco_cents: 7_900 } }} idioma="pt-BR" moedaDaEmpresa="PYG" />,
+    );
+    expect(container.textContent).toMatch(/\$\s?79[.,]00 por mês/);
+    expect(screen.queryByTestId("gratis-ate")).toBeNull();
+  });
+
   it("empresa em reais: o de sempre (preço e Assinar)", () => {
     render(<AcoesDaAssinatura {...acoes({ estado: "trial", temProvedor: false, assinaturasVivas: 0, moedaDaEmpresa: "BRL" })} />);
     expect(screen.getByRole("button", { name: "Assinar" })).toBeTruthy();

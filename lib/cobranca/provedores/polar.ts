@@ -33,6 +33,7 @@ import { MOEDAS_DO_POLAR } from "@/lib/cobranca/vocabulario";
 import { logger } from "@/lib/logger";
 
 import {
+  type CompraDiretaDoProvedor,
   ErroDoProvedor,
   type AdaptadorDeCobranca,
   type Modo,
@@ -98,6 +99,20 @@ export function credencialDoPolar(chave: string): CredencialDoPolar | null {
   const m = CREDENCIAL.exec(chave.trim());
   if (!m) return null;
   return { modo: m[1] === "producao" ? "producao" : "teste", token: m[2]! };
+}
+
+/**
+ * O idioma da empresa → a língua do checkout do Polar (ele fala es, pt, pt-PT, en e
+ * outras que não servimos). `null` = não mandar: o Polar escolhe pelo navegador.
+ * O Polar guarda a língua no cliente depois do checkout, e o portal a reusa.
+ */
+export function localeDoPolar(idioma: string | null | undefined): string | null {
+  const tag = (idioma ?? "").trim().toLowerCase();
+  if (tag.startsWith("es")) return "es";
+  if (tag === "pt-pt") return "pt-PT";
+  if (tag.startsWith("pt")) return "pt";
+  if (tag.startsWith("en")) return "en";
+  return null;
 }
 
 /** `teste`/`producao` pelo prefixo da tela; `null` = não é credencial do Polar nesse formato. */
@@ -168,6 +183,14 @@ const checkoutDoPolar = z.object({
   url: z.string(),
   expires_at: z.string(),
   status: z.string(),
+});
+
+const compraDoPolar = checkoutDoPolar.extend({
+  metadata: metadados,
+  customer_id: z.string().nullish(),
+  customer_email: z.string().nullish(),
+  customer_name: z.string().nullish(),
+  customer_billing_address: z.object({ country: z.string().nullish() }).nullish(),
 });
 
 const assinaturaDoPolar = z.object({
@@ -251,6 +274,8 @@ const eventoDoPolar = z.object({
     id: z.string().nullish(),
     customer_id: z.string().nullish(),
     customer: z.object({ id: z.string() }).nullish(),
+    checkout_id: z.string().nullish(),
+    metadata: metadados.catch(null),
   }),
 });
 
@@ -294,7 +319,11 @@ export function verificarWebhookPolar(corpoCru: string, headers: Headers, segred
   if (!evento.success) return null;
   const dados = evento.data.data;
   const cliente = dados.customer_id ?? dados.customer?.id ?? (evento.data.type.startsWith("customer.") ? (dados.id ?? null) : null);
-  return { eventoId: id, tipo: evento.data.type, clienteRef: cliente };
+  // O Polar copia o metadata do checkout para a assinatura e o pedido (medido no sandbox em 22/12/2026).
+  const compra = dados.metadata?.compra_direta === "1"
+    ? (evento.data.type.startsWith("checkout.") ? dados.id : dados.checkout_id) ?? null
+    : null;
+  return { eventoId: id, tipo: evento.data.type, clienteRef: cliente, ...(compra ? { compraDiretaRef: compra } : {}) };
 }
 
 const emData = (iso: string | null | undefined): Date | null => {
@@ -537,9 +566,13 @@ export function criarAdaptadorPolar(dep: DependenciasDoPolar): AdaptadorDeCobran
   ): ReturnType<AdaptadorDeCobranca["iniciarAssinatura"]> {
     const orgId = UUID.parse(p.orgId);
     const produto = await garantirProduto(p.plano);
-    // O teste do Polar é contado em DIAS: arredondar para baixo cobra no máximo um
-    // dia antes do fim do nosso teste, nunca depois (sem buraco de acesso pago).
-    const dias = p.trialAte === null ? 0 : Math.floor((p.trialAte.getTime() - agora().getTime()) / DIA_MS);
+    // O teste do Polar é contado em DIAS e começa no PAGAMENTO. Para cima: o plano de
+    // 7 dias com o link gerado logo depois chegava ao Polar como 6 (6,9999 dias; o
+    // dono viu "6 dias grátis" em 21/12/2026). O que sobra é menos de um dia, e com
+    // assinatura no provedor quem decide o fim do teste é o Polar (estadoDaLeitura),
+    // então não há cobrança antes do prometido nem empresa suspensa no meio.
+    const dias = p.trialAte === null ? 0 : Math.ceil((p.trialAte.getTime() - agora().getTime()) / DIA_MS);
+    const locale = localeDoPolar(p.idioma);
     const sucesso = new URL(p.urlDeVolta);
     sucesso.searchParams.set("voltou", "1");
     const checkout = ler(
@@ -552,6 +585,8 @@ export function criarAdaptadorPolar(dep: DependenciasDoPolar): AdaptadorDeCobran
         metadata: { organization_id: orgId, plano_id: p.plano.id },
         allow_trial: dias >= 1,
         ...(dias >= 1 ? { trial_interval: "day", trial_interval_count: dias } : {}),
+        // Só vale com "Localized Checkout" ligado na organização do Polar; desligado, o Polar fica em inglês.
+        ...(locale ? { locale } : {}),
       }),
     );
     const url = linkSeguro(checkout.url);
@@ -560,6 +595,72 @@ export function criarAdaptadorPolar(dep: DependenciasDoPolar): AdaptadorDeCobran
     // A assinatura só nasce depois do pagamento: sem ref aqui. A SESSÃO fica (#2609).
     return { url, expiraEm, assinaturaRef: null, sessaoId: checkout.id };
   }
+
+  /**
+   * Pagar primeiro, ganhar a conta depois: checkout sem cliente. `{CHECKOUT_ID}` é
+   * trocado pelo próprio Polar — vai cru, porque codificado (`%7B`) ele não troca.
+   */
+  const compraDireta: CompraDiretaDoProvedor = {
+    async iniciar(p) {
+      const produto = await garantirProduto(p.plano);
+      const locale = localeDoPolar(p.idioma);
+      const checkout = ler(
+        checkoutDoPolar,
+        await chamar("POST", "/checkouts/", {
+          products: [produto],
+          success_url: `${p.urlDeVolta}?checkout_id={CHECKOUT_ID}`,
+          metadata: {
+            compra_direta: "1",
+            plano_id: p.plano.id,
+            cobranca_do_revendedor: dep.marca,
+            ...(p.idioma ? { idioma: p.idioma } : {}),
+          },
+          allow_trial: p.trialDias >= 1,
+          ...(p.trialDias >= 1 ? { trial_interval: "day", trial_interval_count: p.trialDias } : {}),
+          ...(locale ? { locale } : {}),
+          // Só para o Polar abrir o checkout no país de quem compra.
+          ...(p.ip ? { customer_ip_address: p.ip } : {}),
+        }),
+      );
+      const url = linkSeguro(checkout.url);
+      if (url === null) throw new ErroDoProvedor(200, "resposta_invalida", false);
+      return { url };
+    },
+    async ler(checkoutRef) {
+      if (!UUID.safeParse(checkoutRef).success) return null;
+      let c: z.infer<typeof compraDoPolar>;
+      try {
+        c = ler(compraDoPolar, await chamar("GET", `/checkouts/${checkoutRef}`));
+      } catch (e) {
+        if (e instanceof ErroDoProvedor && e.status === 404) return null;
+        throw e;
+      }
+      const m = c.metadata ?? {};
+      const planoId = UUID.safeParse(m.plano_id);
+      if (m.compra_direta !== "1" || m.cobranca_do_revendedor !== dep.marca || !planoId.success) return null;
+      const situacao = c.status === "succeeded" ? "paga" : c.status === "open" || c.status === "confirmed" ? "pendente" : "encerrada";
+      const clienteRef = c.customer_id ?? null;
+      const cliente = situacao === "paga" && clienteRef !== null
+        ? ler(clienteDoPolar, await chamar("GET", `/customers/${encodeURIComponent(clienteRef)}`))
+        : null;
+      return {
+        situacao,
+        planoId: planoId.data,
+        idioma: typeof m.idioma === "string" ? m.idioma : null,
+        clienteRef,
+        email: c.customer_email ?? null,
+        nome: c.customer_name ?? null,
+        pais: c.customer_billing_address?.country ?? null,
+        organizacao: cliente?.external_id ?? null,
+      };
+    },
+    async vincular(clienteRef, orgId) {
+      await chamar("PATCH", `/customers/${encodeURIComponent(clienteRef)}`, {
+        external_id: UUID.parse(orgId),
+        metadata: { organization_id: orgId },
+      });
+    },
+  };
 
   async function iniciarAjusteProporcional(p: Parameters<AdaptadorDeCobranca["iniciarAjusteProporcional"]>[0]) {
     const orgId = UUID.parse(p.orgId);
@@ -750,6 +851,7 @@ export function criarAdaptadorPolar(dep: DependenciasDoPolar): AdaptadorDeCobran
     id: "polar",
     testarChave,
     verificarWebhook: verificarWebhookPolar,
+    compraDireta,
     garantirCliente,
     iniciarAssinatura,
     iniciarAjusteProporcional,

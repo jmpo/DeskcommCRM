@@ -253,11 +253,11 @@ async function gerarCheckout(
     if (desistencia && !desistencia.ok) return { recusa: desistencia };
   }
   const [org, plano] = await Promise.all([
-    admin.from("organizations").select("legal_name, display_name").eq("id", orgId).maybeSingle(),
+    admin.from("organizations").select("legal_name, display_name, locale").eq("id", orgId).maybeSingle(),
     admin.from("cobranca_planos").select("id, nome, preco_cents, moeda, intervalo").eq("id", lida.plano_id).maybeSingle(),
   ]);
   if (org.error || plano.error || !plano.data) throw new Error("cobranca: empresa ou plano ilegível no checkout");
-  const nomes = org.data as { legal_name: string | null; display_name: string } | null;
+  const nomes = org.data as { legal_name: string | null; display_name: string; locale: string | null } | null;
   const p = plano.data as { id: string; nome: string; preco_cents: number; moeda: Moeda; intervalo: Intervalo };
   const clienteRef =
     lida.provedor_cliente_id ??
@@ -284,6 +284,7 @@ async function gerarCheckout(
     trialAte: lida.estado === "trial" && lida.trial_ate ? new Date(lida.trial_ate) : null,
     urlDeVolta: quem.urlDeVolta,
     chaveIdempotencia: quem.chaveIdempotencia,
+    idioma: nomes?.locale ?? null,
   });
   const modo = await modoDoProvedor(provedor);
   const { data: gravada, error } = await admin

@@ -10,7 +10,10 @@
  *   3. "Assinar" abre o checkout do Polar com o teste grátis em dias, e a volta
  *      mostra a 1ª cobrança agendada; o plano virou produto PRIVADO no Polar;
  *   4. os avisos chegam no padrão Standard Webhooks e viram só ponteiro; o forjado é recusado;
- *   5. a 1ª cobrança paga → "Em dia"; "Gerenciar pagamento" abre o portal do Polar.
+ *   5. a 1ª cobrança paga → "Em dia"; "Gerenciar pagamento" abre o portal do Polar;
+ *   6. compra pelo site: `/comprar` abre o checkout sem conta, a empresa nasce do
+ *      pagamento, a pessoa cria a senha pelo link e cai no assistente. E-mail que já
+ *      tem conta não ganha empresa nem sessão.
  * Self-contida: o que a J43 já prova pela tela (ligar, cadastro) nasce pelo service
  * role; tudo morre no `finally`, e as chaves da instalação voltam ao que eram.
  */
@@ -20,8 +23,9 @@ import { mkdirSync } from "node:fs";
 import { EVENTOS_DO_WEBHOOK_POLAR, POLAR_VERSION } from "@/lib/cobranca/provedores/polar";
 
 import { esperarARevelacaoNasCargas, test, expect, type BrowserContext } from "./helpers/test";
+import { seguirLinkDeAcesso } from "./helpers/auth";
 import {
-  assinaturaDe, criarPessoa, db, drenarAte, entrar, fotografarChaves, inserir, restaurarChaves, type FotoDasChaves,
+  assinaturaDe, criarPessoa, db, drenarAte, entrar, fotografarChaves, inserir, restaurarChaves, senha, type FotoDasChaves,
 } from "./helpers/cobranca";
 import { portaDoDubleDaCobranca, subirProvedorDeCobranca, type ProvedorDeCobrancaFalso } from "./fixtures/provedor-de-cobranca";
 
@@ -35,7 +39,7 @@ const EMPRESA = `Loja-Polar-${sufixo}`;
 const INICIO = new Date().toISOString();
 
 test("[P0] Polar: conectar o sandbox, plano só em dólar, assinar com teste grátis e pagar", async ({ page, browser, request }) => {
-  test.setTimeout(360_000);
+  test.setTimeout(480_000);
   page.setDefaultTimeout(20_000);
   mkdirSync(EVIDENCIA, { recursive: true });
   const pessoas: string[] = [];
@@ -66,7 +70,9 @@ test("[P0] Polar: conectar o sandbox, plano só em dólar, assinar com teste gr�
 
     const adminB = await criarPessoa("admin-polar", sufixo);
     pessoas.push(adminB.id);
-    const orgB = await inserir("organizations", { slug: `cob-polar-b-${sufixo}`, display_name: EMPRESA, legal_name: EMPRESA, onboarded_at: new Date().toISOString() });
+    // Em guaranis, como os clientes de quem cobra pelo Polar: a trava de moeda da
+    // tela de Plano e cobrança escondia o Assinar dela (21/12/2026).
+    const orgB = await inserir("organizations", { slug: `cob-polar-b-${sufixo}`, display_name: EMPRESA, legal_name: EMPRESA, currency: "PYG", onboarded_at: new Date().toISOString() });
     orgs.push(orgB);
     const vincB = await db.from("user_organizations").insert({ organization_id: orgB, user_id: adminB.id, role: "admin", accepted_at: new Date().toISOString() });
     if (vincB.error) throw vincB.error;
@@ -139,8 +145,8 @@ test("[P0] Polar: conectar o sandbox, plano só em dólar, assinar com teste gr�
     await pB.waitForURL((url) => url.origin === duble?.base && url.pathname.startsWith("/polar-checkout/"));
     await expect(pB.getByRole("heading", { name: "Checkout de teste do Polar" })).toBeVisible();
     await expect(pB.getByText(PLANO)).toBeVisible();
-    // trial_ate a 3 dias, menos os segundos até o clique: o Polar conta dias inteiros, para baixo.
-    await expect(pB.getByText("2 dias grátis, depois US$ 49.90.")).toBeVisible();
+    // trial_ate a 3 dias, menos os segundos até o clique: o Polar conta dias inteiros, para cima (21/12/2026).
+    await expect(pB.getByText("3 dias grátis, depois US$ 49.90.")).toBeVisible();
     await pB.screenshot({ path: `${EVIDENCIA}/checkout-polar.png`, fullPage: true });
     await pB.getByRole("button", { name: "Pagar com cartão de teste do Polar" }).click();
     await pB.waitForURL(/\/app\/settings\/billing\?voltou=1/);
@@ -152,7 +158,7 @@ test("[P0] Polar: conectar o sandbox, plano só em dólar, assinar com teste gr�
     const produtos = duble.polar.produtosDoPlano(planoId);
     expect(produtos, "o plano não virou UM produto privado em dólar").toEqual([{ id: expect.any(String), name: PLANO, visibility: "private", preco: 4990, moeda: "usd" }]);
     const pedido = duble.polar.chamadas.find((c) => c.metodo === "POST" && c.caminho === "/checkouts/")?.corpo;
-    expect(pedido).toMatchObject({ allow_trial: true, trial_interval: "day", trial_interval_count: 2, customer_id: cliente });
+    expect(pedido).toMatchObject({ allow_trial: true, trial_interval: "day", trial_interval_count: 3, customer_id: cliente });
 
     // ── 4. Os avisos chegaram assinados e viraram só ponteiro ───────────────
     const ids = duble.polar.avisos.map((a) => a.eventoId);
@@ -183,11 +189,75 @@ test("[P0] Polar: conectar o sandbox, plano só em dólar, assinar com teste gr�
     await pB.waitForURL((url) => url.origin === duble?.base && url.pathname === `/polar-portal/${cliente}`);
     await expect(pB.getByRole("heading", { name: "Portal do cliente do Polar" })).toBeVisible();
 
+    // ── 6. Compra pelo site, sem conta: o dono copia o link do plano oferecido ──
+    const oferecer = await db.from("cobranca_planos").update({ oferecido_ao_cliente: true }).eq("id", planoId);
+    if (oferecer.error) throw oferecer.error;
+    await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+    await page.goto("/admin/cobranca?aba=planos");
+    await page.getByRole("listitem").filter({ hasText: PLANO }).getByRole("button", { name: "Copiar link de compra" }).click();
+    const linkDeCompra = await page.evaluate(() => navigator.clipboard.readText());
+    expect(linkDeCompra).toBe(`${process.env.NEXT_PUBLIC_APP_URL}/comprar?plano=${planoId}`);
+
+    const ctxC = await browser.newContext({ locale: "es-PY", timezoneId: "America/Asuncion" });
+    ctxC.on("page", esperarARevelacaoNasCargas);
+    contextos.push(ctxC);
+    const pC = await ctxC.newPage();
+    pC.setDefaultTimeout(20_000);
+    const emailNovo = `cob-compra-${sufixo}@invariant.test`;
+    const comprar = async (email: string) => {
+      await pC.goto(linkDeCompra);
+      expect(new URL(pC.url()).pathname, "o link de compra não chegou ao checkout").toMatch(/^\/polar-checkout\//);
+      await expect(pC.getByText("7 dias grátis, depois US$ 49.90.")).toBeVisible();
+      await pC.getByLabel("E-mail").fill(email);
+      await pC.getByRole("button", { name: "Pagar com cartão de teste do Polar" }).click();
+      await pC.waitForURL(/\/compra\?checkout_id=[0-9a-f-]{36}$/);
+    };
+    await comprar(emailNovo);
+    await expect(pC.getByRole("heading", { name: "Su cuenta está lista" })).toBeVisible();
+    await expect(pC.getByText("co***@invariant.test")).toBeVisible();
+    await pC.screenshot({ path: `${EVIDENCIA}/compra-conta-pronta.png`, fullPage: true });
+    const compradora = duble.polar.clientePorEmail(emailNovo) ?? "";
+    const nova = await db.from("organizations").select("id, created_by, locale, currency, timezone, onboarded_at").eq("settings->provisioning->>external_id", compradora);
+    if (nova.error) throw nova.error;
+    orgs.push(...nova.data.map((o) => o.id as string));
+    pessoas.push(...nova.data.map((o) => o.created_by as string));
+    expect(nova.data, "o pagamento não criou UMA empresa em espanhol e guaranis").toMatchObject([{ locale: "es", currency: "PYG", timezone: "America/Asuncion", onboarded_at: null }]);
+    const orgC = nova.data[0]!.id as string;
+    await expect.poll(async () => assinaturaDe(orgC)).toMatchObject({ estado: "trial", plano_id: planoId, provedor: "polar", modo: "teste", provedor_cliente_id: compradora, provedor_assinatura_id: expect.any(String) });
+    expect(duble.polar.clienteDaOrg(orgC), "o cliente do Polar não ficou ligado à empresa nova").toBe(compradora);
+    // Pagar não abre sessão: a área logada ainda manda para o login.
+    await pC.goto("/app");
+    await expect(pC).toHaveURL(/\/login/);
+
+    // O link que vai no e-mail, com um token de verdade (este ambiente não tem servidor de e-mail).
+    const acesso = await db.auth.admin.generateLink({ type: "recovery", email: emailNovo });
+    if (acesso.error) throw acesso.error;
+    await seguirLinkDeAcesso(pC, `${process.env.NEXT_PUBLIC_APP_URL}/auth/confirm?type=recovery&token_hash=${acesso.data.properties.hashed_token}`);
+    await expect(pC).toHaveURL(/\/login\/reset/);
+    await pC.locator("#password").fill(senha);
+    await pC.locator("#password_confirm").fill(senha);
+    await pC.locator('button[type="submit"]').click();
+    await pC.waitForURL(/\/login\?reset=success/);
+    await pC.locator('input[type="email"]').fill(emailNovo);
+    await pC.locator('input[type="password"]').fill(senha);
+    await pC.getByRole("button", { name: "Entrar", exact: true }).click();
+    await pC.waitForURL(/\/onboarding\//, { timeout: 60_000 });
+    await expect(pC.getByRole("heading").first()).toBeVisible();
+    await pC.screenshot({ path: `${EVIDENCIA}/compra-assistente-de-inicio.png`, fullPage: true });
+
+    // Pagar com o e-mail de quem já tem conta: nenhuma empresa nova, e a tela diz o que fazer.
+    await comprar(dono.email);
+    await expect(pC.getByRole("heading", { name: "Recibimos su suscripción" })).toBeVisible();
+    await pC.screenshot({ path: `${EVIDENCIA}/compra-email-ja-tem-conta.png`, fullPage: true });
+    const doDono = await db.from("organizations").select("id").eq("settings->provisioning->>external_id", duble.polar.clientePorEmail(dono.email) ?? "");
+    if (doDono.error) throw doDono.error;
+    expect(doDono.data, "o e-mail de uma conta existente ganhou empresa por quem só o digitou").toEqual([]);
+
     // ── Contrato do que o app mandou ao provedor ────────────────────────────
     expect(duble.falhas).toEqual([]);
     expect(duble.polar.chamadas.every((c) => c.token === TOKEN), "alguma chamada saiu sem o token no cabeçalho").toBe(true);
     expect(duble.polar.chamadas.every((c) => c.versao === POLAR_VERSION), "alguma chamada saiu sem Polar-Version").toBe(true);
-    expect(duble.polar.chamadas.filter((c) => c.metodo === "POST" && c.caminho === "/checkouts/"), "o checkout foi pedido mais de uma vez").toHaveLength(1);
+    expect(duble.polar.chamadas.filter((c) => c.metodo === "POST" && c.caminho === "/checkouts/" && c.corpo?.customer_id === cliente), "o checkout da empresa foi pedido mais de uma vez").toHaveLength(1);
   } catch (erro) {
     falhaDoCenario = erro;
     throw erro;

@@ -4968,7 +4968,7 @@ os da J43. Spec: `tests/e2e/cobranca-polar.spec.ts`, contra o dialeto `/polar/v1
 |---|---|---|
 | O dono escolhe Polar na Conexão, o Ambiente Sandbox, e cola o token de organização. Token fora do formato `polar_oat_` é recusado antes do provedor. Conectado: selo MODO DE TESTE, só os 4 últimos, token e segredo cifrados, UM webhook criado pela API com a URL e os eventos do sistema | `tests/e2e/cobranca-polar.spec.ts` | CI |
 | Com o Polar conectado, plano em real é recusado ("o Polar cobra só em dólar"); plano em USD é salvo | idem | CI |
-| Assinar no teste grátis abre o checkout do Polar com os dias que faltam ("2 dias grátis, depois US$ 49.90."), cria UM produto privado por plano e volta com "1ª cobrança agendada" | idem | CI |
+| Assinar no teste grátis abre o checkout do Polar com os dias que faltam, arredondados para cima ("3 dias grátis, depois US$ 49.90."), cria UM produto privado por plano e volta com "1ª cobrança agendada" | idem | CI |
 | O aviso do Polar (Standard Webhooks, `v1,`) só acorda a leitura; aviso forjado leva 401. Cobrado: "Em dia". "Gerenciar pagamento" abre o portal do cliente do Polar | idem | CI |
 | O adaptador: troca de plano na renovação seguinte, link que não expira pela API, e-mail recusado pelo Polar (domínio que não recebe correio) com recusa clara, e-mail que já assina outra empresa | `lib/cobranca/provedores/polar.test.ts`, `app/api/v1/cobranca/assinatura/checkout/route.test.ts` | unit |
 | O sandbox real: token, webhook com segredo `whsec_`, cliente por `external_id`, produto privado, checkout com teste grátis pago (pedido de US$ 0), troca agendada, portal, ajuste e cancelar no fim | `scripts/smoke-polar.ts` | fora do CI (token do dono); medido em 21/12/2026 |
@@ -4997,3 +4997,25 @@ canal e para no provedor). A porta que grava o modelo, com as recusas por organi
 - `evidence/aviso-de-agendamento-pelo-numero-oficial/20-salvo.png`
 - `evidence/aviso-de-agendamento-pelo-numero-oficial/30-teste-passa-do-canal.png`
 - `evidence/aviso-de-agendamento-pelo-numero-oficial/40-telefone.png`
+
+## J81 — Comprar pelo site antes de ter conta `[P0]` (2026-12-22)
+
+O botão do site do revendedor vai direto ao pagamento (`/comprar`); a empresa nasce do pagamento
+confirmado (`/compra` ou o aviso do provedor, o que chegar antes) e a pessoa entra pelo e-mail de criar
+a senha. Só com provedor que venda sem cliente prévio (hoje, o Polar). Spec: o passo 6 de
+`tests/e2e/cobranca-polar.spec.ts`.
+
+| Caso | Spec | Estado |
+|---|---|---|
+| O dono copia o link de compra do plano visível; o visitante em `es-PY` abre, vê os 7 dias grátis, paga e lê "Su cuenta está lista". Nasce UMA empresa em espanhol, guaranis e fuso de Assunção, com a assinatura em teste ligada ao cliente do Polar | `tests/e2e/cobranca-polar.spec.ts` | CI |
+| Pagar não abre sessão: `/app` ainda manda ao login. Com o link do e-mail a pessoa cria a senha, entra e cai no assistente | idem | CI |
+| Pagar com o e-mail de quem já tem conta não cria empresa e explica o que acontece | idem | CI |
+| Página e aviso juntos não duplicam empresa nem e-mail; aba fechada; e-mail que não sai; empresa apagada que volta a comprar; plano que só o dono atribui | `lib/cobranca/compra-direta.test.ts`, `app/api/v1/webhooks/cobranca/[provedor]/route.test.ts` | unit |
+
+**Não coberto pela tela:** o e-mail chegando (este ambiente não tem servidor de e-mail; o link é o
+mesmo, com token de verdade) e o pagamento no Polar real.
+
+**Evidência** (PNG em `evidence/cobranca-polar/`):
+- `evidence/cobranca-polar/compra-conta-pronta.png`
+- `evidence/cobranca-polar/compra-assistente-de-inicio.png`
+- `evidence/cobranca-polar/compra-email-ja-tem-conta.png`
