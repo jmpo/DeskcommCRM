@@ -8,6 +8,7 @@ import { requireAuth, resolveActiveOrg } from "@/lib/auth/server";
 import { roleAtLeast } from "@/lib/auth/types";
 import { traduzir } from "@/lib/i18n/dicionario";
 import {
+  faixaDaGuiaCabe,
   lerFatosDaGuia,
   montarGuia,
   progressoDaGuia,

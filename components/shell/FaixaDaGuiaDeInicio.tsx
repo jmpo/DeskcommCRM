@@ -61,6 +61,7 @@ export function FaixaDaGuiaDeInicio({ guia }: { guia: NonNullable<FaixaDaGuia> }
         className="flex min-h-11 min-w-0 flex-1 items-center font-medium underline-offset-2 hover:underline"
       >
         {curto}
+        <span aria-hidden className="ml-1.5">→</span>
       </Link>
       <OcultarGuiaDeInicio />
     </aside>
