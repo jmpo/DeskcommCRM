@@ -23,7 +23,6 @@ const ROTA = "/app/primeiros-passos";
 function useTextoDoProgresso(guia: NonNullable<FaixaDaGuia>) {
   const t = useT();
   return {
-    t,
     curto: t("Primeiros passos: {feitos} de {total}")
       .replace("{feitos}", String(guia.feitos))
       .replace("{total}", String(guia.total)),
@@ -48,11 +47,11 @@ export function AvisoDaGuiaNoTopo({ guia }: { guia: NonNullable<FaixaDaGuia> }) 
 }
 
 export function FaixaDaGuiaDeInicio({ guia }: { guia: NonNullable<FaixaDaGuia> }) {
-  const { t, curto } = useTextoDoProgresso(guia);
+  const { curto } = useTextoDoProgresso(guia);
   if (usePathname() === ROTA) return null;
   return (
-    <aside
-      aria-label={t("Primeiros passos")}
+    // `div`, e não `aside`: `aside` nesta casca é o menu lateral, e a faixa vem antes dele.
+    <div
       data-testid="faixa-da-guia-de-inicio"
       className="flex items-center justify-between gap-2 border-b bg-muted/95 px-4 text-sm backdrop-blur lg:hidden"
     >
@@ -64,7 +63,7 @@ export function FaixaDaGuiaDeInicio({ guia }: { guia: NonNullable<FaixaDaGuia> }
         <span aria-hidden className="ml-1.5">→</span>
       </Link>
       <OcultarGuiaDeInicio />
-    </aside>
+    </div>
   );
 }
 
