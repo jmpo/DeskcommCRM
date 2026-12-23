@@ -2,7 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { provedorDaInstalacao } from "@/lib/cobranca/configuracao";
 import { sugestaoDoCadastro } from "@/lib/cobranca/documento";
-import { declararPlano, limitesDaTela } from "@/lib/cobranca/planos";
+import { declararPlano, limitesDaTela, tetoDeIaEmVigor } from "@/lib/cobranca/planos";
 import { lerUsoDaOrganizacao, type UsoDaOrganizacao } from "@/lib/cobranca/uso";
 import type { EstadoDaAssinatura, Modo, ProvedorDeCobranca } from "@/lib/cobranca/vocabulario";
 
@@ -78,6 +78,7 @@ interface PlanoLido extends PlanoParaTroca {
   teto_ia_usd_cents: number | null;
   arquivado_em: string | null;
   cota_clientes_mes: number | null;
+  teto_ia_teste_usd_cents: number | null;
   /** false = plano negociado: só o dono atribui (Task 4A), a empresa não o vê na troca. */
   oferecido_ao_cliente: boolean;
 }
@@ -101,7 +102,7 @@ export async function lerPainelDaAssinatura(db: SupabaseClient, orgId: string): 
   const [planos, uso, gasto, org, daInstalacao] = await Promise.all([
     db
       .from("cobranca_planos")
-      .select("id, nome, preco_cents, moeda, intervalo, max_assentos, max_canais, teto_ia_usd_cents, cota_clientes_mes, arquivado_em, oferecido_ao_cliente"),
+      .select("id, nome, preco_cents, moeda, intervalo, max_assentos, max_canais, teto_ia_usd_cents, teto_ia_teste_usd_cents, cota_clientes_mes, arquivado_em, oferecido_ao_cliente"),
     lerUsoDaOrganizacao(db, orgId),
     db.rpc("fn_gasto_de_ia_do_mes", { p_org: orgId }),
     db.from("organizations").select("timezone, cnpj").eq("id", orgId).maybeSingle(),
@@ -153,6 +154,8 @@ export async function lerPainelDaAssinatura(db: SupabaseClient, orgId: string): 
           // linha que não trouxe uma coluna lança aqui, em vez de a tela mostrar
           // "sem limite" para um SELECT que só esqueceu o campo.
           ...limitesDaTela(declararPlano(plano)),
+          // Fork (9997): no teste grátis o teto de IA pode ser outro — a tela mostra o que corta.
+          teto_ia_usd_cents: tetoDeIaEmVigor(plano, a),
           cota_clientes_mes: cota,
         }
       : null,

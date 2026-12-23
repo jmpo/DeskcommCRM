@@ -1,7 +1,9 @@
-/** Compra pelo site do revendedor (`/comprar` → `/compra`) e o e-mail de criar a senha. */
+/** Compra pelo site do revendedor (`/comprar` → `/compra`) e o e-mail de criar a senha (também o de quem pediu o teste por um formulário de fora). */
 export const TEXTOS_COMPRA_DIRETA = {
   "Sua conta no {marca} está pronta: crie sua senha": { es: "Su cuenta en {marca} está lista: cree su contraseña" },
   "Recebemos sua assinatura e sua conta no {marca} já existe. Crie sua senha para entrar e conectar seu WhatsApp.": { es: "Recibimos su suscripción y su cuenta en {marca} ya existe. Cree su contraseña para entrar y conectar su WhatsApp." },
+  "Sua conta no {marca} já existe. Crie sua senha para entrar e conectar seu WhatsApp.": { es: "Su cuenta en {marca} ya existe. Cree su contraseña para entrar y conectar su WhatsApp." },
+  "Seu teste grátis no {marca} vai até {data}, sem cartão. Crie sua senha para entrar e conectar seu WhatsApp.": { es: "Su prueba gratis de {marca} va hasta el {data}, sin tarjeta. Cree su contraseña para entrar y conectar su WhatsApp." },
   "O link vale por tempo limitado. Se ele expirar, use “Esqueci minha senha” na tela de entrada, com este mesmo e-mail.": { es: "El enlace vale por tiempo limitado. Si vence, use «Olvidé mi contraseña» en la pantalla de ingreso, con este mismo correo." },
   "Sua conta está pronta": { es: "Su cuenta está lista" },
   "Criar minha senha": { es: "Crear mi contraseña" },

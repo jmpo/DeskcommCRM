@@ -137,6 +137,14 @@ export const TEXTOS_ONBOARDING_ENTENDIVEL: Linha = {
   Montevidéu: { es: "Montevideo" },
   "Quito e Guayaquil": { es: "Quito y Guayaquil" },
   "Cidade do México": { es: "Ciudad de México" },
+  "Caracas": { es: "Caracas" },
+  "Santo Domingo": { es: "Santo Domingo" },
+  "San José": { es: "San José" },
+  "Cidade do Panamá": { es: "Ciudad de Panamá" },
+  "Cidade da Guatemala": { es: "Ciudad de Guatemala" },
+  "San Salvador": { es: "San Salvador" },
+  "Tegucigalpa": { es: "Tegucigalpa" },
+  "Manágua": { es: "Managua" },
 
   // Plano e cobrança de empresa que não opera em reais.
   "Para contratar um plano, fale com quem administra o sistema.": {

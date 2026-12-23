@@ -39,13 +39,14 @@ import {
 } from "@/components/app/ImpersonateBanner";
 import { ConexaoCaidaBanner } from "@/components/app/ConexaoCaidaBanner";
 import { SaldoDaIaBanner } from "@/components/app/SaldoDaIaBanner";
+import { AvisoDoFimDoTeste } from "@/components/cobranca/AvisoDoFimDoTeste";
 import { FaixaDaCobranca } from "@/components/cobranca/FaixaDaCobranca";
 import { FaixasDeCima } from "@/components/shell/FaixasDeCima";
 import { FaixaDoPrimeiroNumero } from "@/components/shell/FaixaDoPrimeiroNumero";
 import { FaixaDaGuiaDeInicio } from "@/components/shell/FaixaDaGuiaDeInicio";
 import { faixaDaGuiaCabe, lerFaixaDaGuia, type FaixaDaGuia } from "@/lib/onboarding/guia-de-inicio";
 import { lerAvisoDoPrimeiroNumero, type AvisoDoPrimeiroNumero } from "@/lib/onboarding/aviso-do-primeiro-numero";
-import { faixaDaCobranca, type FaixaDaCobranca as Faixa } from "@/lib/cobranca/faixa";
+import { avisoDoTeste, faixaDaCobranca, type AvisoDoTeste, type FaixaDaCobranca as Faixa } from "@/lib/cobranca/faixa";
 import { logger } from "@/lib/logger";
 import type { AtalhoDoMenu } from "@/lib/branding/atalhos-do-menu";
 import { atalhosDoMenu } from "@/lib/branding/atalhos-do-menu-leitura";
@@ -97,6 +98,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   // EPIC-11: gate /app/* on org not being suspended (S-11.08).
   let conexoesCaidas: ConexaoCaida[] = [];
   let faixa: Faixa = null;
+  let fimDoTeste: AvisoDoTeste = null;
   // "Seu WhatsApp ainda não está conectado" / "seu agente está pronto, ative".
   // Só para quem pode agir (admin), nunca em acompanhamento.
   let avisoDoPrimeiroNumero: AvisoDoPrimeiroNumero = null;
@@ -304,7 +306,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     if (modulos.includes("cobranca")) {
       const { data, error } = await admin
         .from("cobranca_assinaturas")
-        .select("estado, trial_ate, vencida_desde, cancela_no_fim, proximo_vencimento, link_de_pagamento, provedor")
+        .select("estado, trial_ate, vencida_desde, cancela_no_fim, proximo_vencimento, link_de_pagamento, provedor, assinaturas_vivas, periodo_pago_desde")
         .eq("organization_id", activeOrg.orgId)
         .maybeSingle();
       if (error) {
@@ -315,6 +317,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       } else {
         orgFuso = orgRow?.timezone ?? null;
         faixa = faixaDaCobranca(data, new Date(), roleAtLeast(activeOrg.role, "admin"));
+        fimDoTeste = avisoDoTeste(faixa, data);
       }
     }
 
@@ -478,6 +481,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           {avisoDoPrimeiroNumero !== null && <FaixaDoPrimeiroNumero aviso={avisoDoPrimeiroNumero} />}
           {guiaDeInicio !== null && <FaixaDaGuiaDeInicio guia={guiaDeInicio} />}
         </FaixasDeCima>
+        {fimDoTeste !== null && !needsMfaGate && <AvisoDoFimDoTeste aviso={fimDoTeste} />}
         {needsMfaGate ? (
           // Gate always mounted for MFA-required roles; it latches the blocking
           // decision client-side so the enroll Server Action's revalidation

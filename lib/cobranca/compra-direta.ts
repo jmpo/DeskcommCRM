@@ -20,17 +20,15 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
 import { audit } from "@/lib/audit";
+import { enviarLinkDeCriarSenha } from "@/lib/auth/link-de-criar-senha";
 import { perfilDaEmpresaNova } from "@/lib/auth/perfil-da-empresa-nova";
 import { EmailJaTemContaError, provisionExternalTenant } from "@/lib/auth/provision";
-import { marcaDaSaida } from "@/lib/branding/saida";
 import { lerPlanosDoCadastro, type PlanoDoCadastro } from "@/lib/cobranca/cadastro";
 import { provedorDaInstalacao } from "@/lib/cobranca/configuracao";
 import { adaptador, modoDoProvedor } from "@/lib/cobranca/provedores";
 import type { CompraDireta, CompraDiretaDoProvedor } from "@/lib/cobranca/provedores/contrato";
 import { sincronizar } from "@/lib/cobranca/sincronizar";
 import type { Intervalo, Moeda, ProvedorDeCobranca } from "@/lib/cobranca/vocabulario";
-import { sendEmail } from "@/lib/email/roteador";
-import { montarEmailDaCompra } from "@/lib/email/templates/compra-direta";
 import { env } from "@/lib/env";
 import { normalizarIdioma } from "@/lib/i18n/idiomas";
 import { moduloLigado } from "@/lib/instalacao/modulos";
@@ -185,7 +183,7 @@ export async function concluirCompraDireta(
       logger.warn("cobranca.compra_direta.cliente_sem_vinculo", { organizationId, erro: e instanceof Error ? e.name : "desconhecido" });
     }
   }
-  const emailEnviado = existente === null ? await enviarCriarSenha(admin, organizationId, email, compra.idioma) : null;
+  const emailEnviado = existente === null ? await enviarLinkDeCriarSenha(admin, { organizationId, email, idioma: normalizarIdioma(compra.idioma), motivo: { tipo: "compra" } }) : null;
   // Esperada de propósito: a página lê daqui se o e-mail saiu quando quem concluiu foi o webhook.
   await audit({
     action: ACAO,
@@ -264,27 +262,5 @@ async function criarEmpresa(
   } catch (e) {
     if (e instanceof EmailJaTemContaError) return null;
     throw e;
-  }
-}
-
-/** Nunca lança: a conta já existe, e "Esqueci minha senha" é a saída de quem não recebeu. */
-async function enviarCriarSenha(admin: SupabaseClient, organizationId: string, email: string, idiomaBruto: string | null): Promise<boolean> {
-  try {
-    const { data, error } = await admin.auth.admin.generateLink({ type: "recovery", email });
-    const tokenHash = data?.properties?.hashed_token;
-    if (error || !tokenHash) throw new Error("link não gerado");
-    const marca = await marcaDaSaida(organizationId, { semMemo: true });
-    const link = `${baseDoApp()}/auth/confirm?type=recovery&token_hash=${encodeURIComponent(tokenHash)}`;
-    const r = await sendEmail({
-      to: email,
-      ...montarEmailDaCompra({ link, marca, idioma: normalizarIdioma(idiomaBruto) }),
-      fromName: marca.nome,
-      tags: [{ name: "kind", value: "compra_direta" }, { name: "org", value: organizationId }],
-    });
-    if (!r.ok) logger.error("cobranca.compra_direta.email_nao_saiu", { organizationId, motivo: r.error });
-    return r.ok;
-  } catch (e) {
-    logger.error("cobranca.compra_direta.email_nao_saiu", { organizationId, motivo: e instanceof Error ? e.message : "desconhecido" });
-    return false;
   }
 }

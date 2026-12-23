@@ -69,7 +69,9 @@
     { "id": "compraDireta", "lane": "app", "col": 5, "type": "lib", "label": "lib/cobranca/compra-direta.ts", "sublabel": "pagar primeiro, conta depois; só provedor com compraDireta (Polar); página e aviso convergem na mesma empresa por compare-and-set" },
     { "id": "cotaClientes", "lane": "app", "col": 6, "type": "lib", "label": "lib/cobranca/cota.ts", "sublabel": "avisa em 80%, 100% e 110% da cota; devolve à IA o que a cota parou quando há vaga (fork 9996)" },
     { "id": "fnCota", "lane": "db", "col": 5, "type": "database", "label": "fn_cota_de_clientes(org, contato)", "sublabel": "ordem de chegada do dia contra a cota + 10%; sem cobrança, plano ou cota = ninguém é cortado" },
-    { "id": "gateCota", "lane": "motor", "col": 6, "type": "service", "label": "escalarPorCotaDeClientes (inbound-turn)", "sublabel": "conversa nova acima da cota vai para a equipe antes do roteador; falha aberta" }
+    { "id": "gateCota", "lane": "motor", "col": 6, "type": "service", "label": "escalarPorCotaDeClientes (inbound-turn)", "sublabel": "conversa nova acima da cota vai para a equipe antes do roteador; falha aberta" },
+    { "id": "provisionar", "lane": "app", "col": 1, "type": "api", "label": "POST api/v1/tenants/provision com access_email", "sublabel": "o formulário de teste grátis do site do revendedor, sem cartão; desligada sem TENANT_PROVISIONING_SECRET (docs/saas/teste-pelo-site.md)" },
+    { "id": "avisoTeste", "lane": "cliente", "col": 3, "type": "ui", "label": "Aviso do fim do teste em /app", "sublabel": "components/cobranca/AvisoDoFimDoTeste.tsx; só admin e só sem assinatura, dos 3 últimos dias até o bloqueio; uma vez por dia" }
   ],
   "edges": [
     { "id": "e1", "from": "acaoModulo", "to": "platformConfig", "label": "gravarModulo" },
@@ -180,7 +182,12 @@
     { "id": "e106", "from": "cotaClientes", "to": "email", "label": "administradores da empresa e donos da instalação" },
     { "id": "e107", "from": "fnCota", "to": "gateCota", "label": "dentro?" },
     { "id": "e108", "from": "gateCota", "to": "centralUi", "label": "passagem com o motivo cota_de_clientes" },
-    { "id": "e109", "from": "fnCota", "to": "billing", "label": "até quantos a IA atende" }
+    { "id": "e109", "from": "fnCota", "to": "billing", "label": "até quantos a IA atende" },
+    { "id": "e110", "from": "provisionar", "to": "cadastro", "label": "empresa em teste no plano padrão, idempotente por external_id" },
+    { "id": "e111", "from": "provisionar", "to": "email", "label": "link para criar a senha, só para o e-mail registrado" },
+    { "id": "e112", "from": "assinaturas", "to": "avisoTeste", "label": "estado, fim do teste e assinaturas vivas" },
+    { "id": "e113", "from": "avisoTeste", "to": "billing", "label": "Ativar meu plano" },
+    { "id": "e114", "from": "planos", "to": "fnLimite", "label": "teto_ia_teste_usd_cents no teste sem assinatura (fork 9997)" }
   ],
   "cards": [
     {

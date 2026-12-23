@@ -45,6 +45,7 @@ describe("Planos da instalação", () => {
       nome: "Pro", preco_cents: 9990, moeda: "BRL", intervalo: "mes", trial_dias: 7,
       max_assentos: 5, max_canais: null, teto_ia_usd_cents: null,
       // Fork (9991): a cota de clientes vazia também vai como nula.
+      teto_ia_teste_usd_cents: null,
       cota_clientes_mes: null,
     });
     expect(h.refresh).toHaveBeenCalled();
