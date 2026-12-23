@@ -66,6 +66,7 @@ export function PainelDaAssinatura({
   const numero = new Intl.NumberFormat(idioma, { useGrouping: "always" });
   const cota = p.cota_clientes_mes ?? null;
   const clientes = dados.clientesAtendidosNoMes ?? null;
+  const limiteDeClientes = dados.limiteDeClientes ?? null;
   const porClientes = cota !== null && clientes !== null;
   const pctIa =
     porClientes && p.teto_ia_usd_cents !== null && p.teto_ia_usd_cents > 0
@@ -108,6 +109,17 @@ export function PainelDaAssinatura({
               <span data-uso="clientes">{deLimite(numero.format(clientes), numero.format(cota))}</span>
             </div>
             <Barra pct={(clientes / cota) * 100} rotulo={t("Clientes atendidos no mês")} />
+            {limiteDeClientes !== null && (
+              <p
+                className={clientes >= limiteDeClientes ? "text-sm text-destructive" : "text-xs text-muted-foreground"}
+                data-testid="limite-de-clientes"
+              >
+                {(clientes >= limiteDeClientes
+                  ? t("A IA parou de atender conversas novas: elas estão indo para a equipe. Ela volta quando o mês virar ou quando você mudar para um plano maior.")
+                  : t("Ao passar de {limite}, as conversas novas vão para a equipe em vez da IA. Quem já estava conversando no dia segue com ela.")
+                ).replace("{limite}", numero.format(limiteDeClientes))}
+              </p>
+            )}
           </div>
           {pctIa !== null && (
             <div className="space-y-1">
@@ -172,6 +184,8 @@ function situacaoDaAssinatura(
   switch (a.estado) {
     case "trial":
       if (!a.trial_ate) return t(ROTULO_DO_ESTADO.trial);
+      // Cancelou durante o teste: não há 1ª cobrança a caminho, e dizer que há assusta quem acabou de cancelar.
+      if (a.cancela_no_fim) return `${t("Cancelada, acesso até")} ${dia(a.trial_ate)}`;
       return `${t("Teste grátis até")} ${dia(a.trial_ate)}${a.assinaturas_vivas > 0 ? ` · ${t("1ª cobrança agendada")}` : ""}`;
     case "ativa":
       return a.cancela_no_fim && a.proximo_vencimento ? `${t("Cancelada, acesso até")} ${dia(a.proximo_vencimento)}` : t(ROTULO_DO_ESTADO.ativa);

@@ -32,10 +32,11 @@ const TETOS_OPCIONAIS = Object.fromEntries(
 ) as { [C in ColunaDeRecurso]: z.ZodOptional<z.ZodNullable<z.ZodNumber>> };
 
 /**
- * Fork (migration 9991): clientes atendidos por mês que o plano inclui. É
- * INFORMATIVA — o painel da empresa mostra «x de N», e quem corta segue sendo o
- * teto de IA —, por isso mora fora de `RECURSOS`. `null` = o plano não é vendido
- * por clientes.
+ * Fork (migrations 9991 e 9996): clientes atendidos por mês que o plano inclui.
+ * O painel da empresa mostra «x de N», e acima de N mais 10% a IA não atende
+ * cliente novo. Mora fora de `RECURSOS` porque não é um teto simples: tem
+ * cortesia e olha a ordem de chegada (`fn_cota_de_clientes`), e por isso não
+ * passa por `fn_limite_do_plano`. `null` = o plano não é vendido por clientes.
  */
 const cotaDeClientes = z.number().int().min(1).max(INT4_MAX).nullable();
 

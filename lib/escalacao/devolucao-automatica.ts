@@ -89,6 +89,8 @@ export interface ConversaEmHandoff {
   last_handoff_at: string | null;
   last_outbound_at: string | null;
   status_changed_at: string | null;
+  /** Fork (9996): a conversa parada pela cota do plano não volta por prazo enquanto a cota estiver cheia. */
+  last_handoff_reason?: string | null;
   /**
    * `conversations.metadata`. Obrigatório de propósito: é daqui que sai o modo
    * "IA com o dono" (#3967), e esquecer de selecionar a coluna faria o cron

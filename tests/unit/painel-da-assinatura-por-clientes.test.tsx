@@ -58,6 +58,18 @@ describe("PainelDaAssinatura — plano vendido por clientes (fork 9991)", () => 
     expect((ia!.firstElementChild as HTMLElement).className).toContain("bg-destructive");
   });
 
+  it("fork 9996: diz até onde a IA atende, e muda a frase quando ela parou", () => {
+    const { rerender } = render(<PainelDaAssinatura dados={{ ...DADOS, limiteDeClientes: 3300 }} idioma="es" moedaDaEmpresa="PYG" />);
+    expect(screen.getByTestId("limite-de-clientes").textContent).toContain("Al pasar de 3.300");
+    // Entre a cota e a cortesia a IA ainda atende: a frase não pode dizer que parou.
+    rerender(<PainelDaAssinatura dados={{ ...DADOS, limiteDeClientes: 3300, clientesAtendidosNoMes: 3299 }} idioma="es" moedaDaEmpresa="PYG" />);
+    expect(screen.getByTestId("limite-de-clientes").textContent).toContain("Al pasar de 3.300");
+    rerender(<PainelDaAssinatura dados={{ ...DADOS, limiteDeClientes: 3300, clientesAtendidosNoMes: 3300 }} idioma="es" moedaDaEmpresa="PYG" />);
+    expect(screen.getByTestId("limite-de-clientes").textContent).toContain("La IA dejó de atender conversaciones nuevas");
+    rerender(<PainelDaAssinatura dados={{ ...DADOS, limiteDeClientes: null }} idioma="es" moedaDaEmpresa="PYG" />);
+    expect(screen.queryByTestId("limite-de-clientes"), "nada corta: a frase some").toBeNull();
+  });
+
   it("plano sem cota segue como a upstream: IA em dólares e sem linha de clientes", () => {
     const semCota: DadosDoPainel = { ...DADOS, plano: { ...PLANO, cota_clientes_mes: null }, clientesAtendidosNoMes: null };
     const { container } = render(<PainelDaAssinatura dados={semCota} idioma="pt-BR" />);
