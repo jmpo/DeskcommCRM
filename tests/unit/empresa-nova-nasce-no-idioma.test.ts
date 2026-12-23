@@ -81,15 +81,34 @@ describe("perfilDaEmpresaNova — a regra", () => {
   });
 
   it("fuso válido mas fora das opções de Configurações não é gravado (o <select> mostraria outro)", () => {
-    const perfil = perfilDaEmpresaNova({ idioma: "es", fuso: "America/Caracas" });
+    const perfil = perfilDaEmpresaNova({ idioma: "es", fuso: "America/Havana" });
     expect(perfil).toEqual({ locale: "es" });
   });
 
+  it("⭐ a América hispânica nasce na moeda de lá, nunca em reais", () => {
+    // Sem isto, o primeiro produto de uma loja de Bogotá saía em «R$».
+    for (const [codigo, moeda] of [
+      ["America/Argentina/Buenos_Aires", "ARS"],
+      ["America/Bogota", "COP"],
+      ["America/Santiago", "CLP"],
+      ["America/Lima", "PEN"],
+      ["America/Montevideo", "UYU"],
+      ["America/La_Paz", "BOB"],
+      ["America/Santo_Domingo", "DOP"],
+      ["America/Costa_Rica", "CRC"],
+      ["America/Guatemala", "GTQ"],
+      ["America/Tegucigalpa", "HNL"],
+      ["America/Managua", "NIO"],
+      ["America/El_Salvador", "USD"],
+      ["America/Panama", "USD"],
+      ["America/Caracas", "USD"],
+    ] as const) {
+      expect(perfilDaEmpresaNova({ idioma: "es", fuso: codigo }), codigo).toEqual({ locale: "es", timezone: codigo, currency: moeda });
+    }
+  });
+
   it("país cuja moeda o produto não serve fica com a moeda padrão (não inventa)", () => {
-    expect(perfilDaEmpresaNova({ idioma: "es", fuso: "America/Argentina/Buenos_Aires" })).toEqual({
-      locale: "es",
-      timezone: "America/Argentina/Buenos_Aires",
-    });
+    expect(perfilDaEmpresaNova({ idioma: "es", acceptLanguage: "es-CU" })).toEqual({ locale: "es" });
     expect(perfilDaEmpresaNova({ idioma: "es", fuso: "Europe/Madrid" }).currency).toBe("EUR");
   });
 

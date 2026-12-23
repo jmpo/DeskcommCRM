@@ -159,6 +159,7 @@ Aba **Planos**:
 | Máximo de números conectados | Vazio = sem limite |
 | Clientes atendidos por mês | Vazio = o plano não é vendido por clientes. Preenchido, vale como cota: veja [A cota de clientes](#a-cota-de-clientes) |
 | Teto de uso de IA por mês (US$) | Só para a empresa que usa a chave de IA da instalação. Com a chave da própria empresa (BYOK), não se aplica |
+| Teto de IA no teste grátis (US$) | Vazio = o teste usa o teto do plano. Preenchido, vale para quem está em teste **e ainda não assinou**; quem assina passa na hora para o teto do plano |
 
 - **Salvar plano** grava. Depois, no plano que quem se cadastra sozinho deve ganhar, clique em
   **Usar no cadastro** (o plano padrão).
@@ -199,6 +200,9 @@ fuso da empresa, e não a data em que a assinatura renova.
 - Sem conseguir ler a cota, a IA atende: um erro de consulta não cala o atendimento de quem paga.
 
 ## Vender pelo seu site, antes do cadastro (Polar)
+
+Este caminho pede o cartão antes do teste. Para um formulário que cria a conta **sem cartão**, veja
+[Teste grátis pelo seu site](teste-pelo-site.md).
 
 Com o **Polar** conectado, o botão do seu site pode ir **direto ao pagamento**. A pessoa põe o cartão,
 começa o teste grátis do plano e a conta nasce sozinha:
@@ -277,9 +281,10 @@ Aba **Régua** › **Dias de tolerância** (de 5 a 30, padrão 7) › **Salvar r
 | Dia da tolerância, e pelo menos 48 h depois do aviso final | A empresa é suspensa |
 | Pagou | Volta a funcionar sozinha, na hora, sem disparar o que ficou parado |
 
-Também sai um aviso 3 dias antes do fim do teste grátis, e a empresa suspensa que continua
-devendo recebe um lembrete por semana. Teste grátis vencido sem pagamento entra na régua como
-atraso. Os avisos vão por e-mail, com a **marca da empresa-cliente**, para cada administrador
+Também sai um aviso 3 dias antes do fim do teste grátis. Desses 3 dias até o bloqueio, quem
+administra a empresa sem assinatura vê ainda um aviso que abre na tela uma vez por dia, com o botão
+**Ativar meu plano**. Teste grátis vencido sem pagamento entra na régua como atraso, e a empresa
+suspensa que continua devendo recebe um lembrete por semana. Os avisos vão por e-mail, com a **marca da empresa-cliente**, para cada administrador
 dela, aparecem na Central e numa faixa no topo do sistema. Quem não administra a empresa vê só
 um aviso para chamar quem administra.
 

@@ -29,7 +29,9 @@ export interface PlanoDaTela {
   max_assentos: number | null;
   max_canais: number | null;
   teto_ia_usd_cents: number | null;
-  /** Fork (9991): clientes atendidos por mês que o plano inclui (informativa). */
+  /** Fork (9997): teto de IA enquanto a empresa testa sem ter assinado; null = o do plano. */
+  teto_ia_teste_usd_cents?: number | null;
+  /** Fork (9991/9996): clientes atendidos por mês que o plano inclui. */
   cota_clientes_mes?: number | null;
   padrao_no_cadastro: boolean;
   /** false = só o dono atribui (plano negociado): a empresa não o vê nem o escolhe. */
@@ -46,10 +48,11 @@ interface Campos {
   max_assentos: string;
   max_canais: string;
   teto_ia: string;
+  teto_ia_teste: string;
   cota_clientes: string;
 }
 
-const VAZIO: Campos = { nome: "", preco: "", moeda: "BRL", intervalo: "mes", trial_dias: "14", max_assentos: "", max_canais: "", teto_ia: "", cota_clientes: "" };
+const VAZIO: Campos = { nome: "", preco: "", moeda: "BRL", intervalo: "mes", trial_dias: "14", max_assentos: "", max_canais: "", teto_ia: "", teto_ia_teste: "", cota_clientes: "" };
 const AVISO_DE_CAMPOS =
   "Confira os campos do plano: preço a partir de 5,00 na moeda do plano, teste grátis de 0 a 90 dias e limites a partir de 1.";
 
@@ -67,6 +70,7 @@ function corpoDoPlano(c: Campos) {
     max_assentos: inteiroOuNulo(c.max_assentos),
     max_canais: inteiroOuNulo(c.max_canais),
     teto_ia_usd_cents: c.teto_ia.trim() === "" ? null : centavos(c.teto_ia),
+    teto_ia_teste_usd_cents: c.teto_ia_teste.trim() === "" ? null : centavos(c.teto_ia_teste),
     cota_clientes_mes: inteiroOuNulo(c.cota_clientes),
   };
 }
@@ -81,6 +85,7 @@ function camposDe(p: PlanoDaTela): Campos {
     max_assentos: p.max_assentos === null ? "" : String(p.max_assentos),
     max_canais: p.max_canais === null ? "" : String(p.max_canais),
     teto_ia: p.teto_ia_usd_cents === null ? "" : decimal(p.teto_ia_usd_cents),
+    teto_ia_teste: p.teto_ia_teste_usd_cents == null ? "" : decimal(p.teto_ia_teste_usd_cents),
     cota_clientes: p.cota_clientes_mes == null ? "" : String(p.cota_clientes_mes),
   };
 }
@@ -204,6 +209,13 @@ export function PlanosDaInstalacao({ planos, linkDeCompra = null }: {
           <Input id="plano-ia" inputMode="decimal" {...campo("teto_ia")} />
         </div>
         <div className="space-y-1">
+          <Label htmlFor="plano-ia-teste">{t("Teto de IA no teste grátis (US$)")}</Label>
+          <Input id="plano-ia-teste" inputMode="decimal" aria-describedby="plano-ia-teste-dica" {...campo("teto_ia_teste")} />
+          <p id="plano-ia-teste-dica" className="text-xs text-muted-foreground">
+            {t("Opcional. Vale enquanto a empresa testa sem ter assinado; ao assinar, passa a valer o teto do plano.")}
+          </p>
+        </div>
+        <div className="space-y-1">
           <Label htmlFor="plano-clientes">{t("Clientes por mês")}</Label>
           <Input id="plano-clientes" inputMode="numeric" {...campo("cota_clientes")} />
           <p className="text-xs text-muted-foreground">
@@ -257,6 +269,9 @@ export function PlanosDaInstalacao({ planos, linkDeCompra = null }: {
                   <p className="text-muted-foreground">
                     {t("Pessoas")}: {limite(p.max_assentos)} · {t("Números conectados")}: {limite(p.max_canais)} · {t("IA")}:{" "}
                     {p.teto_ia_usd_cents === null ? t("sem limite") : usd.format(p.teto_ia_usd_cents / 100)}
+                    {p.teto_ia_teste_usd_cents != null && (
+                      <> ({t("no teste")}: {usd.format(p.teto_ia_teste_usd_cents / 100)})</>
+                    )}
                     {p.cota_clientes_mes != null && (
                       <> · {t("Clientes por mês")}: {new Intl.NumberFormat(idioma, { useGrouping: "always" }).format(p.cota_clientes_mes)}</>
                     )}

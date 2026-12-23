@@ -62,4 +62,23 @@ export const TEXTOS_COBRANCA_POR_CLIENTES: Linha = {
     },
   "Abrir Cobrança": { es: "Abrir Cobros" },
   "Você recebe este aviso porque administra esta instalação.": { es: "Recibe este aviso porque administra esta instalación." },
+  // Fork (9997): o teto de IA próprio do teste grátis e o convite para assinar no fim dele.
+  "Teto de IA no teste grátis (US$)": { es: "Tope de IA en la prueba gratis (US$)" },
+  "Opcional. Vale enquanto a empresa testa sem ter assinado; ao assinar, passa a valer o teto do plano.": {
+    es: "Opcional. Vale mientras la empresa prueba sin haber contratado; al contratar, pasa a valer el tope del plan.",
+  },
+  "no teste": { es: "en la prueba" },
+  "A empresa já usou {pct}% da IA incluída no teste grátis. Ao chegar a 100%, as conversas passam para a equipe. Para continuar com a IA, assine em Plano e cobrança.":
+    {
+      es: "La empresa ya usó el {pct} % de la IA incluida en la prueba gratis. Al llegar al 100 %, las conversaciones pasan al equipo. Para seguir con la IA, contrate el plan en Plan y facturación.",
+    },
+  "Seu teste grátis acabou": { es: "Su prueba gratis terminó" },
+  "Ative seu plano para continuar usando. Sem isso, o acesso é bloqueado em breve e a IA para de responder seus clientes. Seus dados ficam guardados.":
+    {
+      es: "Active su plan para seguir usando el sistema. Si no, el acceso se bloquea en breve y la IA deja de responder a sus clientes. Sus datos quedan guardados.",
+    },
+  "Ative seu plano para a IA seguir respondendo seus clientes sem interrupção. Suas conversas e configurações continuam como estão.": {
+    es: "Active su plan para que la IA siga respondiendo a sus clientes sin interrupciones. Sus conversaciones y su configuración quedan como están.",
+  },
+  "Ativar meu plano": { es: "Activar mi plan" },
 };

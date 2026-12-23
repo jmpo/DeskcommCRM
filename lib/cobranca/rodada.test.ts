@@ -12,8 +12,8 @@ import { LIMITE_DA_RECONCILIACAO, rodadaDaCobranca } from "./rodada";
 interface Mundo {
   reconciliaveis: Array<{ organization_id: string; relida_em: string | null; precisa_reler: boolean }>;
   todas: string[];
-  planos: Array<{ id: string; teto_ia_usd_cents: number }>;
-  assinaturasDePlano: Array<{ organization_id: string; plano_id: string }>;
+  planos: Array<{ id: string; teto_ia_usd_cents: number | null; teto_ia_teste_usd_cents?: number | null }>;
+  assinaturasDePlano: Array<{ organization_id: string; plano_id: string; estado?: string; assinaturas_vivas?: number }>;
   orgs: Array<{ id: string; status: string; locale: string | null }>;
   gasto: Record<string, number>;
 }
@@ -110,5 +110,21 @@ describe("rodadaDaCobranca", () => {
     expect(String(avisos[0]?.args.p_corpo)).toContain("85%");
     expect(String(avisos[0]?.args.p_corpo)).not.toContain("US$");
     expect(r.avisosDeIa).toBe(1);
+  });
+
+  it("⭐ fork 9997: no teste grátis o aviso mede o teto DO TESTE e convida a assinar; quem já assinou segue o do plano", async () => {
+    m.planos = [{ id: "p1", teto_ia_usd_cents: 6000, teto_ia_teste_usd_cents: 1000 }];
+    m.assinaturasDePlano = [
+      { organization_id: "A", plano_id: "p1", estado: "trial", assinaturas_vivas: 0 },
+      { organization_id: "B", plano_id: "p1", estado: "trial", assinaturas_vivas: 1 },
+      { organization_id: "C", plano_id: "p1", estado: "ativa", assinaturas_vivas: 1 },
+    ];
+    m.orgs = ["A", "B", "C"].map((id) => ({ id, status: "active", locale: "pt-BR" }));
+    m.gasto = { A: 850, B: 850, C: 850 };
+    await rodar();
+    const avisos = banco.rpcs.filter((x) => x.nome === "fn_cobranca_avisar_teto_de_ia");
+    expect(avisos.map((a) => a.args.p_org)).toEqual(["A"]);
+    expect(String(avisos[0]?.args.p_corpo)).toContain("85% da IA incluída no teste grátis");
+    expect(String(avisos[0]?.args.p_corpo)).toContain("assine em Plano e cobrança");
   });
 });

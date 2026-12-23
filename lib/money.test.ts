@@ -1,9 +1,10 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 
 import {
   parseReaisToCents,
   formatCentsBRL,
   formatCents,
+  casasDaMoeda,
   MOEDAS_SERVIDAS,
   MOEDA_PADRAO,
   simboloDaMoeda,
@@ -256,6 +257,32 @@ describe("MOEDAS_SERVIDAS — a lista que a tela oferece", () => {
     expect(MOEDAS_SERVIDAS).toContain("BRL");
     expect(MOEDAS_SERVIDAS).toContain("MXN");
     expect(MOEDAS_SERVIDAS).toContain("USD");
+  });
+
+  it("⭐ peso colombiano e chileno são inteiros: `_cents` guarda pesos, em qualquer versão do ICU", () => {
+    expect(semNbsp(formatCents(50_000, "COP"))).toBe("$ 50.000");
+    expect(casasDaMoeda("COP")).toBe(0);
+    expect(casasDaMoeda("CLP")).toBe(0);
+    expect(semNbsp(formatCents(24990, "ARS"))).toBe("$ 249,90");
+    expect(semNbsp(formatCents(24990, "PEN"))).toBe("S/ 249.90");
+  });
+
+  it("⭐ a casa do peso colombiano é nossa, não do ICU: um navegador que lhe dá 2 casas mostra o mesmo preço", async () => {
+    // O Node desta casa já dá 0 para COP, e o caso acima passaria sem a nossa declaração. Aqui o ICU é o antigo.
+    const Verdadeiro = Intl.NumberFormat;
+    const Antigo = function (local: string, o: Intl.NumberFormatOptions = {}) {
+      return new Verdadeiro(local, o.currency === "COP" ? { minimumFractionDigits: 2, maximumFractionDigits: 2, ...o } : o);
+    };
+    Object.assign(Antigo, { supportedLocalesOf: Verdadeiro.supportedLocalesOf.bind(Verdadeiro) });
+    vi.stubGlobal("Intl", Object.create(Intl, { NumberFormat: { value: Antigo } }));
+    vi.resetModules();
+    try {
+      const antigo = await import("./money");
+      expect(antigo.casasDaMoeda("COP")).toBe(0);
+      expect(semNbsp(antigo.formatCents(50_000, "COP"))).toBe("$ 50.000");
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("serve o euro, com o símbolo que o seletor mostra", () => {

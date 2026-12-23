@@ -242,11 +242,24 @@ function localeDaMoeda(moeda: string): string {
   return locale;
 }
 
+/**
+ * Casas declaradas por nós, e não pelo `Intl`. O peso colombiano é escrito sem
+ * centavos, mas as versões do ICU discordam (0 no Node 22, 2 em navegadores mais
+ * velhos) — e a casa decide quanto vale `_cents`: servidor e tela em versões
+ * diferentes mostrariam o mesmo preço cem vezes maior ou menor.
+ */
+const CASAS_FIXAS: Readonly<Record<string, number>> = { COP: 0 };
+
 function formatadorDa(moeda: string): Intl.NumberFormat {
   const cacheado = formatadores.get(moeda);
   if (cacheado) return cacheado;
 
-  const novo = new Intl.NumberFormat(localeDaMoeda(moeda), { style: "currency", currency: moeda });
+  const casas = CASAS_FIXAS[moeda];
+  const novo = new Intl.NumberFormat(localeDaMoeda(moeda), {
+    style: "currency",
+    currency: moeda,
+    ...(casas === undefined ? {} : { minimumFractionDigits: casas, maximumFractionDigits: casas }),
+  });
   formatadores.set(moeda, novo);
   return novo;
 }
@@ -481,10 +494,8 @@ export function formatSomaPorMoeda(
  * ABERTO que a doutrina de modelagem descreve. O conjunto vive só aqui, no
  * TypeScript.
  *
- * As cinco têm subunidade de 2 casas, então nenhuma esbarra na ressalva de
- * unidades menores de `formatCents`. Acrescentar JPY ou CLP funciona — o
- * formatador já os cobre —, mas exige olhar `precoParaCentavos`, que ainda
- * multiplica por 100 na leitura do que a pessoa digita.
+ * Nem toda moeda daqui tem centavos (`casasDaMoeda`): quem lê o que a pessoa
+ * digita passa as casas a `precoParaCentavos`, senão multiplica por 100 à toa.
  *
  * `AOA` (kwanza, Angola) entrou por pedido de quem instala lá. Medido antes de
  * entrar, porque servir é o conjunto das três coisas acima: `formatCents(24990,
@@ -503,8 +514,14 @@ export function formatSomaPorMoeda(
  * zona euro. É o caso que a maximização não resolve (ver
  * `LOCALE_DA_MOEDA_SEM_PAIS`): sem a exceção, `formatCents(24990, "EUR")`
  * sairia `€249.90`, e a varredura de degradação deixaria passar.
+ *
+ * As da América hispânica (ARS, BOB, CLP, COP, CRC, DOP, GTQ, HNL, NIO, PEN, UYU)
+ * entraram para quem se cadastra de lá: sem a moeda do país, a empresa nascia em
+ * reais. CLP e COP são inteiras, como o guarani (ver `CASAS_FIXAS`).
  */
-export const MOEDAS_SERVIDAS = ["AOA", "BRL", "EUR", "MXN", "PYG", "USD"] as const;
+export const MOEDAS_SERVIDAS = [
+  "AOA", "ARS", "BOB", "BRL", "CLP", "COP", "CRC", "DOP", "EUR", "GTQ", "HNL", "MXN", "NIO", "PEN", "PYG", "USD", "UYU",
+] as const;
 export type MoedaServida = (typeof MOEDAS_SERVIDAS)[number];
 
 /** O que o `default` da coluna grava quando ninguém escolheu. */

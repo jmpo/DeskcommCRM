@@ -40,6 +40,14 @@ const TETOS_OPCIONAIS = Object.fromEntries(
  */
 const cotaDeClientes = z.number().int().min(1).max(INT4_MAX).nullable();
 
+/**
+ * Fork (migration 9997): teto de IA do mês enquanto a empresa está no teste
+ * grátis e ainda não assinou. Fora de `RECURSOS` porque não é outro recurso: é o MESMO, com outro
+ * valor num estado da assinatura (`fn_limite_do_plano` aplica o menor dos dois).
+ * `null` = no teste vale o teto do plano.
+ */
+const tetoDeIaNoTeste = z.number().int().min(RECURSOS.ia_usd_cents.minimo).max(INT4_MAX).nullable();
+
 const campos = {
   nome: z.string().trim().min(1).max(60),
   preco_cents: z.number().int().min(500, "O preço mínimo é 5,00 na moeda do plano: abaixo disso o boleto não sai."),
@@ -48,6 +56,7 @@ const campos = {
   padrao_no_cadastro: z.boolean(),
   oferecido_ao_cliente: z.boolean(),
   cota_clientes_mes: cotaDeClientes,
+  teto_ia_teste_usd_cents: tetoDeIaNoTeste,
 };
 
 export const novoPlanoSchema = z.strictObject({
@@ -60,6 +69,7 @@ export const novoPlanoSchema = z.strictObject({
   padrao_no_cadastro: campos.padrao_no_cadastro.optional(),
   oferecido_ao_cliente: campos.oferecido_ao_cliente.optional(),
   cota_clientes_mes: campos.cota_clientes_mes.optional(),
+  teto_ia_teste_usd_cents: campos.teto_ia_teste_usd_cents.optional(),
 });
 
 export const edicaoDoPlanoSchema = z
@@ -75,4 +85,4 @@ export const edicaoDoPlanoSchema = z
  * aqui — a lista digitada não fica sem gate.
  */
 export const COLUNAS_DO_PLANO =
-  "id, nome, preco_cents, moeda, intervalo, trial_dias, max_assentos, max_canais, teto_ia_usd_cents, cota_clientes_mes, padrao_no_cadastro, oferecido_ao_cliente, arquivado_em, created_at, updated_at";
+  "id, nome, preco_cents, moeda, intervalo, trial_dias, max_assentos, max_canais, teto_ia_usd_cents, teto_ia_teste_usd_cents, cota_clientes_mes, padrao_no_cadastro, oferecido_ao_cliente, arquivado_em, created_at, updated_at";

@@ -881,6 +881,7 @@ jobs:
         cobranca-asaas.spec.ts
         cobranca-polar.spec.ts
         cota-de-clientes-do-plano.spec.ts
+        teste-gratis-sem-cartao.spec.ts
         relogio-http-cron-externo.spec.ts
         j20-elegibilidade-respondi.spec.ts j20-elegibilidade-followup.spec.ts
         j20-elegibilidade-atendimento-manual.spec.ts
