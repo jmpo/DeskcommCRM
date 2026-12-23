@@ -207,7 +207,7 @@ export function PlanosDaInstalacao({ planos, linkDeCompra = null }: {
           <Label htmlFor="plano-clientes">{t("Clientes por mês")}</Label>
           <Input id="plano-clientes" inputMode="numeric" {...campo("cota_clientes")} />
           <p className="text-xs text-muted-foreground">
-            {t("Opcional. Só informa: a empresa vê «x de N clientes». Quem corta é o teto de IA.")}
+            {t("Opcional. A empresa vê «x de N clientes» e recebe aviso em 80% e em 100%. Acima de N mais 10%, as conversas novas vão para a equipe em vez da IA.")}
           </p>
         </div>
         <p className="text-xs text-muted-foreground">{t("Deixe um limite vazio para não limitar.")}</p>

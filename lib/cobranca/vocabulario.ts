@@ -11,6 +11,13 @@
 export const ESTADOS_DA_ASSINATURA = ["trial", "ativa", "em_atraso", "cancelada"] as const;
 export type EstadoDaAssinatura = (typeof ESTADOS_DA_ASSINATURA)[number];
 
+/**
+ * Fork (9996): `conversations.last_handoff_reason` da conversa que a cota de
+ * clientes do plano passou para a equipe. A coluna é vocabulário aberto; o par
+ * em SQL é o literal de `fn_conversas_paradas_pela_cota`.
+ */
+export const HANDOFF_REASON_COTA = "cota_de_clientes";
+
 export const PROVEDORES_DE_COBRANCA = ["stripe", "asaas", "efi", "polar"] as const;
 export type ProvedorDeCobranca = (typeof PROVEDORES_DE_COBRANCA)[number];
 

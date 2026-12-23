@@ -56,6 +56,8 @@ export interface DadosDoPainel {
    * Só é lido quando o plano tem cota; sem cota fica null e o painel não mostra a linha.
    */
   clientesAtendidosNoMes?: number | null;
+  /** Fork (9996): a cota mais 10% de cortesia; acima disso, cliente novo vai para a equipe. */
+  limiteDeClientes?: number | null;
   /** Na moeda de `fn_gasto_de_ia_do_mes` (centavos de dólar), a régua única de gasto. */
   gastoIaUsdCents: number;
   /** Planos ativos e oferecidos às empresas, do MESMO intervalo, fora o atual (a troca não muda o intervalo). */
@@ -113,10 +115,16 @@ export async function lerPainelDaAssinatura(db: SupabaseClient, orgId: string): 
   // Fork (9991): a contagem só roda para plano vendido por clientes — os demais não mostram a linha.
   const cota = plano?.cota_clientes_mes ?? null;
   let clientesAtendidosNoMes: number | null = null;
+  let limiteDeClientes: number | null = null;
   if (cota !== null) {
     const clientes = await db.rpc("fn_clientes_atendidos_do_mes", { p_org: orgId });
     if (clientes.error) throw new Error(`painel da assinatura: leitura falhou (${clientes.error.code})`);
     clientesAtendidosNoMes = Number(clientes.data ?? 0);
+    // Fork (9996): até onde a IA atende clientes novos — a cortesia mora no SQL.
+    // Nulo com a cobrança desligada: aí nada corta, e a frase não aparece.
+    const { data: linhas, error: erroDaCota } = await db.rpc("fn_cota_de_clientes", { p_org: orgId });
+    if (erroDaCota) throw new Error(`painel da assinatura: leitura falhou (${erroDaCota.code})`);
+    limiteDeClientes = (linhas as Array<{ limite: number | null }> | null)?.[0]?.limite ?? null;
   }
   return {
     assinatura: a
@@ -150,6 +158,7 @@ export async function lerPainelDaAssinatura(db: SupabaseClient, orgId: string): 
       : null,
     uso,
     clientesAtendidosNoMes,
+    limiteDeClientes,
     gastoIaUsdCents: Number(gasto.data ?? 0),
     fuso: (org.data as { timezone: string | null } | null)?.timezone ?? null,
     checkout: {
