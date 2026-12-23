@@ -610,6 +610,8 @@ export function criarAdaptadorPolar(dep: DependenciasDoPolar): AdaptadorDeCobran
           products: [produto],
           success_url: `${p.urlDeVolta}?checkout_id={CHECKOUT_ID}`,
           metadata: {
+            // Primeiro, para nunca passar por cima das chaves que a volta e o webhook leem.
+            ...p.rastro,
             compra_direta: "1",
             plano_id: p.plano.id,
             cobranca_do_revendedor: dep.marca,

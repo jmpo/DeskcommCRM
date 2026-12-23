@@ -79,10 +79,31 @@ export async function compraDiretaDisponivel(admin: SupabaseClient): Promise<boo
   }
 }
 
+/** `fb.1.<hora>.<clique ou navegador>`, o formato dos cookies `_fbc` e `_fbp` da Meta. */
+const COOKIE_DA_META = /^fb\.\d\.\d{1,16}\.[\w.-]{1,450}$/;
+
+/**
+ * O clique do anúncio que o site passou no link (`?fbc=…&fbp=…`): o checkout é em outro
+ * domínio, e os cookies de lá não chegam aqui. Segue nos metadados do provedor, para quem
+ * escuta os avisos dele informar à Meta o teste e a venda (`docs/saas/cobranca.md`). O
+ * navegador só vai junto quando há clique ou cookie: sem anúncio, nada da pessoa é guardado.
+ * Valor fora do formato é ignorado — medir nunca impede de comprar.
+ */
+export function rastroDoAnuncio(busca: URLSearchParams, navegador: string | null): Record<string, string> {
+  const rastro: Record<string, string> = {};
+  for (const nome of ["fbc", "fbp"] as const) {
+    const valor = busca.get(nome);
+    if (valor !== null && COOKIE_DA_META.test(valor)) rastro[`meta_${nome}`] = valor;
+  }
+  // 500 é o teto de um valor nos metadados do Polar; acima dele o checkout não abriria.
+  if (navegador && Object.keys(rastro).length > 0) rastro.navegador = navegador.slice(0, 500);
+  return rastro;
+}
+
 /** `null` = não há compra direta aqui (módulo, provedor ou plano). Lança se o provedor falhar. */
 export async function abrirCompraDireta(
   admin: SupabaseClient,
-  p: { plano: string | null; idioma: string | null; ip: string | null },
+  p: { plano: string | null; idioma: string | null; ip: string | null; rastro?: Record<string, string> },
 ): Promise<string | null> {
   const provedor = await provedorComCompra(admin);
   if (!provedor) return null;
@@ -95,6 +116,7 @@ export async function abrirCompraDireta(
     urlDeVolta: `${baseDoApp()}${CAMINHO_DA_VOLTA_DA_COMPRA}`,
     idioma: p.idioma,
     ip: p.ip,
+    rastro: p.rastro,
   });
   return url;
 }

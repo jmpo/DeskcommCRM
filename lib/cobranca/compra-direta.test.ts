@@ -43,7 +43,7 @@ vi.mock("@/lib/branding/saida", async (original) => ({
 
 import { EmailJaTemContaError } from "@/lib/auth/provision";
 import type * as Saida from "@/lib/branding/saida";
-import { abrirCompraDireta, concluirCompraDireta, planoDaCompra } from "./compra-direta";
+import { abrirCompraDireta, concluirCompraDireta, planoDaCompra, rastroDoAnuncio } from "./compra-direta";
 
 const trilha: { email_enviado?: boolean } = {};
 const apagada = { sim: false };
@@ -179,8 +179,9 @@ describe("abrirCompraDireta", () => {
 
   it("abre o checkout do plano do cadastro com os dias de teste do plano", async () => {
     h.iniciar.mockResolvedValue({ url: "https://pagar" });
-    expect(await abrirCompraDireta(banco(null, [oferecido]).admin, { plano: null, idioma: "es", ip: "1.2.3.4" })).toBe("https://pagar");
-    expect(h.iniciar).toHaveBeenCalledWith(expect.objectContaining({ trialDias: 7, idioma: "es", ip: "1.2.3.4", plano: expect.objectContaining({ id: PLANO, precoCents: 7900 }) }));
+    const rastro = { meta_fbc: "fb.1.1.a" };
+    expect(await abrirCompraDireta(banco(null, [oferecido]).admin, { plano: null, idioma: "es", ip: "1.2.3.4", rastro })).toBe("https://pagar");
+    expect(h.iniciar).toHaveBeenCalledWith(expect.objectContaining({ trialDias: 7, idioma: "es", ip: "1.2.3.4", rastro, plano: expect.objectContaining({ id: PLANO, precoCents: 7900 }) }));
   });
 
   it.each([["módulo desligado", () => { h.modulo = false; }], ["provedor sem compra direta", () => { h.semCompra = true; }]])("%s: null", async (_n, preparar) => {
@@ -195,5 +196,30 @@ describe("abrirCompraDireta", () => {
     expect(planoDaCompra({ oferecidos: [], padraoId: PLANO }, null)).toBeNull();
     expect(planoDaCompra({ oferecidos: [p], padraoId: null }, null)).toBe(p);
     expect(planoDaCompra({ oferecidos: [p, { ...p, id: ORG }], padraoId: null }, null)).toBeNull();
+  });
+});
+
+describe("rastroDoAnuncio", () => {
+  const ler = (busca: string, navegador: string | null = "Mozilla/5.0") => rastroDoAnuncio(new URLSearchParams(busca), navegador);
+
+  it("⭐ leva o clique, o cookie e o navegador", () => {
+    expect(ler("fbc=fb.1.1798039900907.IwAR0_x-Y_aem_z&fbp=fb.1.1798039900907.123456789&plano=x")).toEqual({
+      meta_fbc: "fb.1.1798039900907.IwAR0_x-Y_aem_z",
+      meta_fbp: "fb.1.1798039900907.123456789",
+      navegador: "Mozilla/5.0",
+    });
+  });
+
+  it("⭐ sem anúncio não guarda nada da pessoa, e valor inventado é ignorado", () => {
+    expect(ler("")).toEqual({});
+    expect(ler("fbc=<script>&fbp=qualquer")).toEqual({});
+    expect(ler(`fbc=fb.1.1.${"a".repeat(451)}`)).toEqual({});
+  });
+
+  it("⭐ nenhum valor passa do teto do provedor (500)", () => {
+    const r = ler(`fbc=fb.1.${"9".repeat(16)}.${"a".repeat(450)}`, "N".repeat(900));
+    expect(Object.values(r)).toHaveLength(2);
+    expect(Math.max(...Object.values(r).map((v) => v.length))).toBeLessThanOrEqual(500);
+    expect(ler("fbp=fb.1.1.2", null)).toEqual({ meta_fbp: "fb.1.1.2" });
   });
 });

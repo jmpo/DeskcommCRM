@@ -379,6 +379,17 @@ describe("iniciarAssinatura: produto privado do plano + checkout", () => {
     expect(corpo).not.toHaveProperty("customer_id");
   });
 
+  it("⭐ compra direta: o clique do anúncio vai nos metadados e nunca troca as chaves do sistema", async () => {
+    const { adaptador, chamadas } = montar({ "GET /products/": lista([produto()]), "POST /checkouts/": { status: 201, corpo: checkoutAberto } });
+    await adaptador.compraDireta!.iniciar({
+      plano: PLANO, trialDias: 7, urlDeVolta: "https://crm.exemplo/compra", idioma: null, ip: null,
+      rastro: { meta_fbc: "fb.1.1.clique", navegador: "Mozilla/5.0", plano_id: "outro", compra_direta: "0" },
+    });
+    expect((chamadas.at(-1)!.corpo as { metadata: unknown }).metadata).toEqual({
+      meta_fbc: "fb.1.1.clique", navegador: "Mozilla/5.0", compra_direta: "1", plano_id: PLANO_ID, cobranca_do_revendedor: MARCA,
+    });
+  });
+
   it("⭐ compra direta: lê só o que é desta instalação, e pago = succeeded", async () => {
     const id = "aaaaaaaa-0000-4000-8000-00000000000a";
     const doPolar = (extra: Record<string, unknown> = {}) => ({
