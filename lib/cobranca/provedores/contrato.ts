@@ -58,7 +58,15 @@ export interface CompraDireta {
 
 export interface CompraDiretaDoProvedor {
   /** `urlDeVolta` recebe `checkout_id` na query; o cliente nasce no pagamento. */
-  iniciar(p: { plano: PlanoParaProvedor; trialDias: number; urlDeVolta: string; idioma: string | null; ip: string | null }): Promise<{ url: string }>;
+  iniciar(p: {
+    plano: PlanoParaProvedor;
+    trialDias: number;
+    urlDeVolta: string;
+    idioma: string | null;
+    ip: string | null;
+    /** De que anúncio a pessoa veio (`rastroDoAnuncio`): vai aos metadados da assinatura e das faturas. */
+    rastro?: Readonly<Record<string, string>>;
+  }): Promise<{ url: string }>;
   /** `null` = não existe, ou não é compra direta desta instalação. */
   ler(checkoutRef: string): Promise<CompraDireta | null>;
   vincular(clienteRef: string, orgId: string): Promise<void>;

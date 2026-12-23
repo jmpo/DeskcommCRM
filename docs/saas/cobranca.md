@@ -204,6 +204,11 @@ O que saber:
   oferecer **Começar meu teste grátis**, que leva ao pagamento.
 - **Só plano visível se compra por link.** O que está em "Só você atribui" responde que o link não está
   disponível, mesmo com o id certo.
+- **Anuncia na Meta?** O pagamento acontece no Polar, então o pixel do seu site só vê o clique no botão.
+  Acrescente ao link os cookies do pixel, `?fbc=<_fbc>&fbp=<_fbp>` (ou `&fbc=…` se o link já tem
+  `?plano=`): eles seguem nos metadados da assinatura e das faturas do Polar (`meta_fbc`, `meta_fbp` e
+  `navegador`). Com um webhook do Polar apontado para o seu site, você avisa a Meta do teste iniciado e
+  da primeira cobrança, ligados ao anúncio certo. Sem esses parâmetros, nada da pessoa é guardado.
 
 ## Testar e publicar
 
