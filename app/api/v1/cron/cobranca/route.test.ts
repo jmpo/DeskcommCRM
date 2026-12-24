@@ -10,7 +10,7 @@ vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => ({}) }));
 
 import { GET } from "./route";
 
-const VAZIA = { relidas: 0, falhas: 0, avisos: 0, suspensas: 0, reativadas: 0, canceladas: 0, avisosDeIa: 0, avisosDeCota: 0, devolvidasDaCota: 0 };
+const VAZIA = { relidas: 0, falhas: 0, avisos: 0, suspensas: 0, reativadas: 0, canceladas: 0, avisosDeIa: 0, avisosDeCota: 0, devolvidasDaCota: 0, ajudasDoTeste: 0, etapasDoTeste: 0 };
 const chamar = () => GET(new NextRequest("http://localhost/api/v1/cron/cobranca"));
 
 beforeEach(() => {
@@ -42,7 +42,7 @@ describe("cron da cobrança", () => {
     expect(h.audit).toHaveBeenCalledWith(expect.objectContaining({ action: "cobranca.rodada", metadata: { ...VAZIA, relidas: 3, suspensas: 1 } }));
   });
 
-  it.each(["avisosDeCota", "devolvidasDaCota"] as const)("a cota sozinha também é efeito e audita: %s", async (campo) => {
+  it.each(["avisosDeCota", "devolvidasDaCota", "ajudasDoTeste", "etapasDoTeste"] as const)("a cota e o teste grátis, sozinhos, também são efeito e auditam: %s", async (campo) => {
     h.rodada.mockResolvedValue({ ...VAZIA, [campo]: 1 });
     await chamar();
     expect(h.audit).toHaveBeenCalledOnce();
