@@ -154,6 +154,7 @@ test("[P0] o formulário do site cria a conta em teste, sem cartão, e o sistema
     expect(await etapaDoNegocio(), "entrou: o negócio anda sozinho no funil do dono").toBe(entrou);
     // O link antigo não abre mais a conta de quem já tem senha.
     const curiosa = await browser.newContext({ locale: "es-CO" });
+    curiosa.on("page", esperarARevelacaoNasCargas);
     const depois = await curiosa.newPage();
     await seguirLinkDeAcesso(depois, link);
     await expect(depois).toHaveURL(/\/login$/);
