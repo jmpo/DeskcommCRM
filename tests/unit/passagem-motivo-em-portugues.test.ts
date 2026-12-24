@@ -88,6 +88,18 @@ const USO_COMO_CHAVE: Array<{ arquivo: string; codigo: string; razao: string }> 
       "`channel_ai_access.mode` — comparação, não exibição: a tela mostra t(\"IA em modo de teste\")",
   },
   {
+    arquivo: "app/onboarding/done/page.tsx",
+    codigo: "pre_go_live",
+    razao:
+      "`channel_ai_access.mode` — comparação, não exibição: decide se o fim do onboarding oferece ligar a IA",
+  },
+  {
+    arquivo: "components/onboarding/LigarAtendente.tsx",
+    codigo: "pre_go_live",
+    razao:
+      "`channel_ai_access.mode` — valor enviado à rota do canal, não exibição: a tela mostra t(\"O número está conectado em modo de teste. Escolha com quem ele começa.\")",
+  },
+  {
     arquivo: "app/app/campaigns/[id]/_client.tsx",
     codigo: "pre_go_live",
     razao:

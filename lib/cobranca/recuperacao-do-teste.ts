@@ -27,6 +27,7 @@ import { logger } from "@/lib/logger";
 import { ajudaDeQuemComeca } from "@/lib/onboarding/ajuda";
 import { lerFatosDaGuia } from "@/lib/onboarding/guia-de-inicio";
 import { ehOperante } from "@/lib/organizacao/operante";
+import type { createAdminClient } from "@/lib/supabase/admin";
 
 import { recuperacaoDoTeste } from "./configuracao";
 import { acompanharNoFunil } from "./funil-do-teste";
@@ -182,7 +183,7 @@ export async function lerSituacaoDoTeste(admin: SupabaseClient, orgId: string): 
  * só. Se o e-mail não sair, a marca fica — e-mail em dobro é pior que e-mail a menos,
  * e o WhatsApp da pessoa segue o caminho dele.
  */
-async function marcarEnvio(admin: SupabaseClient, orgId: string, ajuda: AjudaDoTeste, agora: Date): Promise<boolean> {
+async function marcarEnvio(admin: ReturnType<typeof createAdminClient>, orgId: string, ajuda: AjudaDoTeste, agora: Date): Promise<boolean> {
   const { data, error } = await admin.from("organizations").select("settings").eq("id", orgId).maybeSingle();
   if (error || !data) return false;
   const atual = (data.settings ?? {}) as Record<string, unknown>;

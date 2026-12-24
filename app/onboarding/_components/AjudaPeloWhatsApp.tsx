@@ -18,11 +18,11 @@ export function AjudaPeloWhatsApp({
 }) {
   const t = useT();
   const pathname = usePathname() ?? "";
-  const passo = passos.find((p) => pathname.includes(`/${p.segmento}`))?.rotulo;
+  const passo = passos.find((p) => pathname.includes(`/${p.segmento}`));
   const mensagem = passo
     ? t("Olá! Estou configurando a minha conta ({empresa}) e parei em «{passo}». Pode me ajudar?")
         .replace("{empresa}", () => empresa)
-        .replace("{passo}", () => t(passo))
+        .replace("{passo}", () => t(passo.rotulo))
     : t("Olá! Estou configurando a minha conta ({empresa}). Pode me ajudar?").replace("{empresa}", () => empresa);
   return (
     <p className="pb-1 text-center text-xs text-muted-foreground">
