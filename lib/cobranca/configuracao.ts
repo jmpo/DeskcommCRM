@@ -28,6 +28,12 @@ export async function toleranciaDias(): Promise<number> {
   return Math.min(TOLERANCIA_MAXIMA_DIAS, Math.max(TOLERANCIA_MINIMA_DIAS, dias));
 }
 
+/** Fork: os e-mails de ajuda a quem parou no meio do teste, e o funil que acompanha cada um. Ambos nascem desligados. */
+export async function recuperacaoDoTeste(): Promise<{ emails: boolean; funilId: string | null }> {
+  const [emails, funil] = await Promise.all([valorDaInstalacao("TESTE_GRATIS_EMAILS"), valorDaInstalacao("TESTE_GRATIS_FUNIL")]);
+  return { emails: doBanco(emails) === "ligado", funilId: doBanco(funil) };
+}
+
 /** O provedor das assinaturas NOVAS (D-8). As antigas seguem no provedor da linha. */
 export async function provedorDaInstalacao(): Promise<ProvedorDeCobranca | null> {
   const bruto = doBanco(await valorDaInstalacao("COBRANCA_PROVEDOR"));

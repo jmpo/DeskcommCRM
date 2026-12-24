@@ -197,6 +197,26 @@ export const CATALOGO_DA_INSTALACAO: readonly ChaveDaInstalacao[] = [
     telaDona: "cobranca",
   },
   {
+    chave: "TESTE_GRATIS_EMAILS",
+    rotulo: "E-mails de ajuda no teste grátis",
+    explicacao:
+      "Quem abriu o teste e parou no meio recebe um e-mail com o próximo passo. No máximo quatro por empresa, e nenhum depois que o atendente está no ar.",
+    grupo: "integracao",
+    natureza: "liga_desliga",
+    controle: "edita",
+    telaDona: "cobranca",
+  },
+  {
+    chave: "TESTE_GRATIS_FUNIL",
+    rotulo: "Funil que acompanha o teste grátis",
+    explicacao:
+      "O funil da sua empresa em que o negócio de quem está em teste anda sozinho: entrou, conectou o WhatsApp, está atendendo, virou cliente.",
+    grupo: "integracao",
+    natureza: "texto",
+    controle: "edita",
+    telaDona: "cobranca",
+  },
+  {
     chave: "STRIPE_SECRET_KEY",
     rotulo: "Chave secreta da Stripe",
     explicacao:

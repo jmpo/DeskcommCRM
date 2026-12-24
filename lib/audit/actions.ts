@@ -1452,6 +1452,8 @@ export const AUDIT_ACTIONS = [
   "cobranca.org_reativada",
   "cobranca.rodada",
   "cobranca.regua_salva",
+  // Fork: os e-mails de ajuda e o funil do teste grátis (lib/cobranca/recuperacao-do-teste.ts).
+  "cobranca.recuperacao_salva",
   // #2609, a conferência da releitura: o preço da assinatura NO PROVEDOR
   // divergiu do preço do PLANO gravado (metadata com os DOIS números, o plano e
   // a assinatura). Detecção, não correção — o preço de quem já assinou é

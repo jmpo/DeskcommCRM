@@ -36,7 +36,7 @@ jobs:
           # verde com dois terços do servidor no chão. Cada linha diz o código
           # que significa "vivo" PARA AQUELE site — o 307 do CRM é o redirect
           # ao login, e um 200 ali seria suspeito, não saudável.
-          SITIOS="https://crm.srv1872573.hstgr.cloud/=307|200 https://sandramartinpy.com/=200|301 https://gymgo.online/=200 https://app.gymgo.online/=200"
+          SITIOS="https://app.chatea.click/=307|200 https://sandramartinpy.com/=200|301 https://gymgo.online/=200 https://app.gymgo.online/=200"
           CAIDOS=""
           for par in $SITIOS; do
             URL="${par%%=*}"; OK="${par##*=}"

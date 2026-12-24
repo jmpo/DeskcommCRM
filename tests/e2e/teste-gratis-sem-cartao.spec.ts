@@ -3,7 +3,8 @@
  *
  *   1. o dono põe no plano um teto de IA menor para quem está em teste e o usa no cadastro;
  *   2. o formulário do site (um servidor, com o segredo da instalação) pede a conta; a
- *      pessoa cria a senha pelo link do e-mail e cai no assistente, sem pagar nada;
+ *      pessoa cria a senha pelo botão da página de obrigado e cai no assistente, sem
+ *      passar pelo e-mail nem pagar nada; o negócio dela anda no funil do dono;
  *   3. nos 3 últimos dias e depois do fim, o convite para assinar abre na tela, fecha
  *      com um toque e não tapa a tela do plano; quem assina deixa de vê-lo.
  *
@@ -15,7 +16,7 @@ import { mkdirSync } from "node:fs";
 
 import { test, expect, esperarARevelacaoNasCargas } from "./helpers/test";
 import { seguirLinkDeAcesso } from "./helpers/auth";
-import { assinaturaDe, criarPessoa, db, entrar, fotografarChaves, inserir, restaurarChaves, senha, type FotoDasChaves } from "./helpers/cobranca";
+import { assinaturaDe, criarPessoa, db, entrar, fotografarChaves, inserir, restaurarChaves, rodarCronDaCobranca, senha, type FotoDasChaves } from "./helpers/cobranca";
 
 const sufixo = randomUUID().slice(0, 8);
 const EVIDENCIA = "evidence/teste-gratis-sem-cartao";
@@ -70,6 +71,24 @@ test("[P0] o formulário do site cria a conta em teste, sem cartão, e o sistema
     if (plano.error) throw plano.error;
     expect(plano.data).toMatchObject({ teto_ia_usd_cents: 5700, teto_ia_teste_usd_cents: 1500 });
 
+    // ── 1b. Recuperar quem parou no meio: e-mails e o funil do dono ─────────
+    const funil = await inserir("crm_pipelines", { organization_id: casa, name: `Testes ${sufixo}`, slug: `testes-${sufixo}` });
+    const etapa = (name: string, slug: string, position: number) => inserir("crm_stages", { organization_id: casa, pipeline_id: funil, name, slug, position });
+    const registrado = await etapa("Registrado", "registrado", 1000);
+    const entrou = await etapa("Entrou", "entrou", 2000);
+    await page.goto("/admin/cobranca");
+    await page.getByRole("tab", { name: "Régua" }).click();
+    await page.getByRole("switch", { name: "E-mails de ajuda" }).click();
+    await page.getByRole("combobox", { name: "Funil que acompanha cada teste" }).click();
+    await page.getByRole("option", { name: `Casa do dono ${sufixo} · Testes ${sufixo}` }).click();
+    await page.getByRole("button", { name: "Salvar recuperação" }).click();
+    await expect(page.getByText("Recuperação salva.")).toBeVisible();
+    await page.reload();
+    await page.getByRole("tab", { name: "Régua" }).click();
+    await expect(page.getByRole("switch", { name: "E-mails de ajuda" })).toBeChecked();
+    await expect(page.getByRole("combobox", { name: "Funil que acompanha cada teste" })).toContainText(`Testes ${sufixo}`);
+    await page.screenshot({ path: `${EVIDENCIA}/regua-recuperar-quem-parou.png`, fullPage: true });
+
     // ── 2. O formulário do site ─────────────────────────────────────────────
     const email = `teste-site-${sufixo}@invariant.test`;
     const whatsapp = `57300${Date.now().toString().slice(-7)}`;
@@ -78,12 +97,12 @@ test("[P0] o formulário do site cria a conta em teste, sem cartão, e o sistema
         headers: { Authorization: `Bearer ${segredo}` },
         data: {
           integration: "site-e2e", external_id: whatsapp, organization_name: `Tienda ${sufixo}`, owner_email: email, owner_name: "Ana Ruiz",
-          access_email: true, locale: "es", timezone: "America/Bogota", country: "CO",
+          access_email: true, access_link: true, locale: "es", timezone: "America/Bogota", country: "CO",
         },
       });
     const criada = await pedir();
     expect(criada.status(), await criada.text()).toBe(201);
-    const corpo = (await criada.json()) as { data: { organization_id: string; replay: boolean; trial_ends_at: string | null; api_key?: string } };
+    const corpo = (await criada.json()) as { data: { organization_id: string; replay: boolean; trial_ends_at: string | null; access_link?: string; api_key?: string } };
     const org = corpo.data.organization_id;
     orgs.push(org);
     expect(corpo.data.api_key, "a chave de API foi para o site").toBeUndefined();
@@ -95,25 +114,37 @@ test("[P0] o formulário do site cria a conta em teste, sem cartão, e o sistema
     expect(await assinaturaDe(org)).toMatchObject({ estado: "trial", plano_id: plano.data.id, provedor: null });
     const outraVez = await pedir();
     expect(outraVez.status()).toBe(200);
-    expect(((await outraVez.json()) as { data: { organization_id: string; replay: boolean } }).data).toMatchObject({ organization_id: org, replay: true });
+    const repetida = ((await outraVez.json()) as { data: Record<string, unknown> }).data;
+    expect(repetida).toMatchObject({ organization_id: org, replay: true });
+    expect(repetida, "repetir o pedido não pode dar a conta a quem só sabe o número").not.toHaveProperty("access_link");
+    const contato = await inserir("contacts", { organization_id: casa, name: "Ana Ruiz" });
+    const negocio = await inserir("crm_leads", { organization_id: casa, pipeline_id: funil, stage_id: registrado, contact_id: contato, title: `Tienda ${sufixo}`, position_in_stage: 1000, custom_fields: { conta_id: org } });
+    const etapaDoNegocio = async () => (await db.from("crm_leads").select("stage_id").eq("id", negocio).single()).data?.stage_id;
+    await rodarCronDaCobranca(request);
+    expect(await etapaDoNegocio(), "ainda não entrou: o negócio fica onde nasceu").toBe(registrado);
 
-    // O link do e-mail, com um token de verdade (este ambiente não tem servidor de e-mail).
+    // O botão da página de obrigado: o link que a rota devolveu, sem passar pelo e-mail.
+    const link = corpo.data.access_link ?? "";
+    expect(link).toContain("/auth/confirm?type=primeiro_acesso&token_hash=");
     const pessoa = await ctx.newPage();
     pessoa.setDefaultTimeout(20_000);
-    const acesso = await db.auth.admin.generateLink({ type: "recovery", email });
-    if (acesso.error) throw acesso.error;
-    await seguirLinkDeAcesso(pessoa, `${process.env.NEXT_PUBLIC_APP_URL}/auth/confirm?type=recovery&token_hash=${acesso.data.properties.hashed_token}`);
+    await seguirLinkDeAcesso(pessoa, link);
     await expect(pessoa).toHaveURL(/\/login\/reset/);
     await pessoa.locator("#password").fill(senha);
     await pessoa.locator("#password_confirm").fill(senha);
     await pessoa.locator('button[type="submit"]').click();
-    await pessoa.waitForURL(/\/login\?reset=success/);
-    await pessoa.locator('input[type="email"]').fill(email);
-    await pessoa.locator('input[type="password"]').fill(senha);
-    await pessoa.locator('button[type="submit"]').first().click();
+    // A primeira senha entra direto: nada de digitar tudo de novo no login.
     await pessoa.waitForURL(/\/onboarding\//, { timeout: 60_000 });
     await expect(pessoa.getByRole("heading").first()).toBeVisible();
     await pessoa.screenshot({ path: `${EVIDENCIA}/assistente-de-inicio.png`, fullPage: true });
+    await rodarCronDaCobranca(request);
+    expect(await etapaDoNegocio(), "entrou: o negócio anda sozinho no funil do dono").toBe(entrou);
+    // O link antigo não abre mais a conta de quem já tem senha.
+    const curiosa = await browser.newContext({ locale: "es-CO" });
+    const depois = await curiosa.newPage();
+    await seguirLinkDeAcesso(depois, link);
+    await expect(depois).toHaveURL(/\/login$/);
+    await curiosa.close();
 
     // ── 3. O fim do teste ───────────────────────────────────────────────────
     const pronta = await db.from("organizations").update({ onboarded_at: new Date().toISOString() }).eq("id", org);
