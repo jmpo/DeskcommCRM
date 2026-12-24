@@ -233,17 +233,17 @@ test("[P0] o formulário do site cria a conta em teste, sem cartão, e o sistema
     await cel.waitForURL(/\/onboarding\/done/, { timeout: 60_000 });
 
     // O último toque, sem sair do assistente: testar com outro celular e ligar para todos.
-    const ligar = cel.getByTestId("ligar-atendente");
-    await expect(ligar).toBeVisible();
+    const ultimoToque = cel.getByTestId("ligar-atendente");
+    await expect(ultimoToque).toBeVisible();
     await foto("4-falta-un-toque");
-    await ligar.getByLabel("Probar primero con otro celular").fill("+57 301 444 5566");
-    await ligar.getByRole("button", { name: "Autorizar este número" }).click();
-    await expect(ligar.getByRole("link", { name: "Abrir la conversación" })).toHaveAttribute("href", "https://wa.me/573001112233");
+    await ultimoToque.getByLabel("Probar primero con otro celular").fill("+57 301 444 5566");
+    await ultimoToque.getByRole("button", { name: "Autorizar este número" }).click();
+    await expect(ultimoToque.getByRole("link", { name: "Abrir la conversación" })).toHaveAttribute("href", "https://wa.me/573001112233");
     const acesso = async () => (await db.from("channel_sessions").select("metadata").eq("id", canalId).single()).data?.metadata as Record<string, unknown>;
     expect(await acesso()).toMatchObject({ ai_gate_mode: "pre_go_live" });
-    await ligar.getByRole("button", { name: "Encenderlo para todos mis clientes" }).click();
+    await ultimoToque.getByRole("button", { name: "Encenderlo para todos mis clientes" }).click();
     await cel.getByRole("button", { name: "Sí, encenderlo" }).click();
-    await expect(ligar).toHaveCount(0);
+    await expect(ultimoToque).toHaveCount(0);
     expect((await acesso()).ai_gate_mode, "o número saiu do modo de teste").not.toBe("pre_go_live");
     await celular.close();
 
