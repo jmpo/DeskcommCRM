@@ -1,3 +1,4 @@
+import { PAIS_DO_FUSO } from "@/lib/auth/perfil-da-empresa-nova";
 import { PERFIS_DO_PAIS, perfilDoPais } from "@/lib/legal/perfil-do-pais";
 
 /** Países do formulário do site que não têm perfil próprio. Números de exemplo, não de gente. */
@@ -27,8 +28,11 @@ const EXEMPLOS: Record<string, string> = {
 /**
  * O telefone de exemplo do início. Só alguns países têm perfil, e os demais caíam no
  * brasileiro: quem se cadastra na Colômbia via «+55» no campo do próprio número.
+ * O cadastro grava o fuso e não o país (`organizations.country` fica nulo), então o
+ * fuso responde quando o país falta.
  */
-export function telefoneDeExemplo(pais: string | null | undefined): string {
-  const codigo = (pais ?? "").trim().toUpperCase();
+export function telefoneDeExemplo(org: { country?: string | null; timezone?: string | null }): string {
+  const pais = org.country?.trim() || PAIS_DO_FUSO[org.timezone ?? ""];
+  const codigo = (pais ?? "").toUpperCase();
   return (PERFIS_DO_PAIS[codigo] ? undefined : EXEMPLOS[codigo]) ?? perfilDoPais(pais).telefoneExemplo;
 }

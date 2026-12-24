@@ -56,7 +56,7 @@ export default async function DonePage() {
       pecas={oQueMaisExiste()}
       noAr={noAr}
       semNumero={semNumero}
-      aLigar={aLigar ? { canalId: aLigar.id, telefone: aLigar.phone_number, telefoneExemplo: telefoneDeExemplo(activeOrg.country) } : null}
+      aLigar={aLigar ? { canalId: aLigar.id, telefone: aLigar.phone_number, telefoneExemplo: telefoneDeExemplo(activeOrg) } : null}
       // Ainda DENTRO do wizard: `/app/connections` redirecionaria de volta para
       // `/onboarding`. O passo do telefone reabre — no oficial por um clique,
       // quando a instalação o tem.

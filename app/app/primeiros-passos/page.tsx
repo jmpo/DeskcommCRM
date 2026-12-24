@@ -77,7 +77,7 @@ export default async function PrimeirosPassosPage() {
         <LigarAtendente
           canalId={aLigar.id}
           telefone={aLigar.telefone ?? null}
-          telefoneExemplo={telefoneDeExemplo(org.country)}
+          telefoneExemplo={telefoneDeExemplo(org)}
         />
       ) : !p.feito && (
         <Button

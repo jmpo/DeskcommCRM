@@ -68,7 +68,7 @@ export default async function ConnectWhatsappPage({
         wahaConfigured={wahaConfigured}
         sessionName={nomeCurtoDaSessao(activeOrg.orgId)}
         oficialPodeReceber={oficialPodeReceber}
-        telefoneExemplo={telefoneDeExemplo(activeOrg.country)}
+        telefoneExemplo={telefoneDeExemplo(activeOrg)}
         umClique={umClique}
         visaoDaInstalacao={user.is_platform_admin && !user.support}
         temNumero={temNumero}
