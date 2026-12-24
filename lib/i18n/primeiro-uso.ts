@@ -26,6 +26,11 @@ export const TEXTOS_PRIMEIRO_USO = {
     en: "On your phone, open WhatsApp › Linked devices › Link a device. On Android it's under the three dots; on iPhone, in Settings.",
   },
   "Toque em «Conectar com número de telefone» e digite o código.": { es: "Toque «Vincular con el número de teléfono» y escriba el código.", en: "Tap “Link with phone number instead” and type the code." },
+  "Aguarde {n} s": { es: "Espere {n} s", en: "Wait {n}s" },
+  "Seu atendente está treinado e o seu número está conectado. Falta escolher com quem ele começa.": {
+    es: "Su asistente está entrenado y su número está conectado. Falta elegir con quién empieza.",
+    en: "Your assistant is trained and your number is connected. All that's left is choosing who it starts with.",
+  },
   "Copiar código": { es: "Copiar código", en: "Copy code" },
   "Travou em algum passo? Fale com a gente no WhatsApp": { es: "¿Se trabó en algún paso? Escríbanos por WhatsApp", en: "Stuck on a step? Message us on WhatsApp" },
   "Olá! Estou configurando a minha conta ({empresa}) e parei em «{passo}». Pode me ajudar?": {

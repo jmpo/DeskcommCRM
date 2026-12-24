@@ -25,7 +25,7 @@ it("keeps QR available and only generates a code after an explicit request", asy
     expect.anything(),
   );
   expect(screen.queryByText("Conectado!")).toBeNull();
-  expect((screen.getByRole("button", { name: "Aguarde 30s" }) as HTMLButtonElement).disabled).toBe(
+  expect((screen.getByRole("button", { name: "Aguarde 30 s" }) as HTMLButtonElement).disabled).toBe(
     true,
   );
   fireEvent.click(screen.getByRole("button", { name: "QR Code" }));

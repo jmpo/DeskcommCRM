@@ -235,6 +235,8 @@ test("[P0] o formulário do site cria a conta em teste, sem cartão, e o sistema
     // O último toque, sem sair do assistente: testar com outro celular e ligar para todos.
     const ultimoToque = cel.getByTestId("ligar-atendente");
     await expect(ultimoToque).toBeVisible();
+    await expect(cel.getByText("¡Todo listo!"), "ainda não responde a ninguém").toHaveCount(0);
+    await expect(ultimoToque.locator("input")).toHaveAttribute("placeholder", /^\+57 /);
     await foto("4-falta-un-toque");
     await ultimoToque.getByLabel("Probar primero con otro celular").fill("+57 301 444 5566");
     await ultimoToque.getByRole("button", { name: "Autorizar este número" }).click();
@@ -244,6 +246,7 @@ test("[P0] o formulário do site cria a conta em teste, sem cartão, e o sistema
     await ultimoToque.getByRole("button", { name: "Encenderlo para todos mis clientes" }).click();
     await cel.getByRole("button", { name: "Sí, encenderlo" }).click();
     await expect(ultimoToque).toHaveCount(0);
+    await expect(cel.getByText("¡Todo listo!")).toBeVisible();
     expect((await acesso()).ai_gate_mode, "o número saiu do modo de teste").not.toBe("pre_go_live");
     await celular.close();
 

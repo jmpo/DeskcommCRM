@@ -8,9 +8,9 @@ import { Button } from "@/components/ui/button";
 import { requireAuth, resolveActiveOrg } from "@/lib/auth/server";
 import { roleAtLeast } from "@/lib/auth/types";
 import { traduzir } from "@/lib/i18n/dicionario";
-import { perfilDoPais } from "@/lib/legal/perfil-do-pais";
 import { ajudaDeQuemComeca } from "@/lib/onboarding/ajuda";
 import { linkDeAjuda } from "@/lib/onboarding/link-de-ajuda";
+import { telefoneDeExemplo } from "@/lib/onboarding/telefone-de-exemplo";
 import {
   faixaDaGuiaCabe,
   lerFatosDaGuia,
@@ -77,7 +77,7 @@ export default async function PrimeirosPassosPage() {
         <LigarAtendente
           canalId={aLigar.id}
           telefone={aLigar.telefone ?? null}
-          telefoneExemplo={perfilDoPais(org.country).telefoneExemplo}
+          telefoneExemplo={telefoneDeExemplo(org.country)}
         />
       ) : !p.feito && (
         <Button

@@ -27,7 +27,7 @@ import { apiClient } from "@/lib/api/client";
  * ficam na mão de quem acabou de conectar — testar com o próprio celular, ou ligar
  * para os clientes. É a mesma rota do painel de Conexões, sem regra nova.
  */
-export function LigarAtendente({ canalId, telefone, telefoneExemplo }: { canalId: string; telefone: string | null; telefoneExemplo?: string }) {
+export function LigarAtendente({ canalId, telefone, telefoneExemplo }: { canalId: string; telefone: string | null; telefoneExemplo: string }) {
   const t = useT();
   const router = useRouter();
   const id = useId();
@@ -50,7 +50,7 @@ export function LigarAtendente({ canalId, telefone, telefoneExemplo }: { canalId
         test_phone_numbers: [...atual.data.test_phone_numbers, ...(novo ? [novo] : [])],
       });
       if (!corpo.success) {
-        setErro(t("Escreva o número com o código do país, por exemplo {exemplo}.").replace("{exemplo}", () => telefoneExemplo ?? "+595 981 123456"));
+        setErro(t("Escreva o número com o código do país, por exemplo {exemplo}.").replace("{exemplo}", () => telefoneExemplo));
         return false;
       }
       await apiClient.patch(rota, corpo.data);

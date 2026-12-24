@@ -87,7 +87,7 @@ export function PairingOptions({
     }
   }
   return (
-    <div className="w-full space-y-4">
+    <div className="mt-3 w-full space-y-4">
       <div className="flex justify-center gap-2" role="group" aria-label={t("Forma de conectar")}>
         <Button
           type="button"
@@ -152,7 +152,7 @@ export function PairingOptions({
             {busy
               ? t("Gerando código…")
               : cooldown > 0
-                ? `${t("Aguarde")} ${cooldown}s`
+                ? t("Aguarde {n} s").replace("{n}", String(cooldown))
                 : code
                   ? t("Gerar outro código")
                   : t("Gerar código")}
