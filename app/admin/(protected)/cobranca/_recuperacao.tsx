@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { showApiError } from "@/components/feedback/ApiErrorToast";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
@@ -17,11 +18,12 @@ import type { FunilOferecido } from "@/lib/cobranca/funis-de-quem-administra";
 const NENHUM = "nenhum";
 
 /** Fork: recuperar quem parou no meio do teste grátis. `lib/cobranca/recuperacao-do-teste.ts`. */
-export function RecuperacaoDoTeste({ atual, funis }: { atual: { emails: boolean; funilId: string | null }; funis: FunilOferecido[] }) {
+export function RecuperacaoDoTeste({ atual, funis }: { atual: { emails: boolean; funilId: string | null; whatsapp: string | null }; funis: FunilOferecido[] }) {
   const t = useT();
   const router = useRouter();
   const [emails, setEmails] = useState(atual.emails);
   const [funil, setFunil] = useState(atual.funilId ?? NENHUM);
+  const [whatsapp, setWhatsapp] = useState(atual.whatsapp ? `+${atual.whatsapp}` : "");
   const [ocupado, setOcupado] = useState(false);
   // O funil pode ser de uma empresa que esta pessoa não administra: aparece, para salvar não o apagar.
   const deOutraPessoa = atual.funilId !== null && !funis.some((f) => f.id === atual.funilId);
@@ -29,7 +31,7 @@ export function RecuperacaoDoTeste({ atual, funis }: { atual: { emails: boolean;
   async function salvar() {
     setOcupado(true);
     try {
-      await apiClient.patch("/api/v1/admin/cobranca/recuperacao", { emails, funil_id: funil === NENHUM ? null : funil });
+      await apiClient.patch("/api/v1/admin/cobranca/recuperacao", { emails, funil_id: funil === NENHUM ? null : funil, whatsapp });
       toast.success(t("Recuperação salva."));
       router.refresh();
     } catch (e) {
@@ -72,6 +74,21 @@ export function RecuperacaoDoTeste({ atual, funis }: { atual: { emails: boolean;
         </Select>
         <p className="text-xs text-muted-foreground">
           {t("O negócio de quem veio do seu site anda sozinho, de hora em hora: entrou, conectou o WhatsApp, atendendo, por vencer, cliente ou perdido.")}
+        </p>
+      </div>
+      <div className="space-y-1">
+        <Label htmlFor="ajuda-whatsapp">{t("WhatsApp de ajuda")}</Label>
+        <Input
+          id="ajuda-whatsapp"
+          type="tel"
+          maxLength={32}
+          value={whatsapp}
+          onChange={(e) => setWhatsapp(e.target.value)}
+          placeholder="+595 981 123456"
+          className="sm:w-80"
+        />
+        <p className="text-xs text-muted-foreground">
+          {t("Aparece em todos os passos do início e nos e-mails de ajuda, com a mensagem já escrita: a empresa e o passo em que a pessoa parou. Vazio, não aparece.")}
         </p>
       </div>
       <Button disabled={ocupado} onClick={() => void salvar()}>

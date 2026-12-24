@@ -47,6 +47,7 @@ import { TEXTOS_ATALHOS_EXTERNOS } from "./atalhos-externos";
 import { TEXTOS_PROSPECCAO_ARQUIVO_DA_ABORDAGEM } from "./prospeccao-arquivo-da-abordagem";
 import { TEXTOS_COMPRA_DIRETA } from "./compra-direta";
 import { TEXTOS_RECUPERACAO_DO_TESTE } from "./recuperacao-do-teste";
+import { TEXTOS_PRIMEIRO_USO } from "./primeiro-uso";
 import { TEXTOS_GUIA_DE_INICIO } from "./guia-de-inicio";
 import { TEXTOS_CONTRATACAO } from "./contratacao";
 import { TEXTOS_INDICACAO } from "./indicacao";
@@ -234,6 +235,7 @@ export const DICIONARIO: Traducoes = {
   ...TEXTOS_CONTRATACAO,
   ...TEXTOS_COMPRA_DIRETA,
   ...TEXTOS_RECUPERACAO_DO_TESTE,
+  ...TEXTOS_PRIMEIRO_USO,
   ...TEXTOS_GUIA_DE_INICIO,
   ...TEXTOS_INDICACAO,
   ...TEXTOS_MCP_AGENTES,

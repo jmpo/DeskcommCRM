@@ -5070,3 +5070,27 @@ Spec: `tests/e2e/teste-gratis-sem-cartao.spec.ts`.
 - `evidence/teste-gratis-sem-cartao/assistente-de-inicio.png`
 - `evidence/teste-gratis-sem-cartao/aviso-faltan-2-dias.png`
 - `evidence/teste-gratis-sem-cartao/aviso-prueba-terminada.png`
+
+## J84 — O primeiro uso no teste grátis, no celular `[P0]` (2026-12-24)
+
+Medido em produção: a pessoa preencheu a empresa e parou na tela do telefone, a segunda, sem ter visto nada
+funcionar. Em teste grátis ela treina o atendente e o vê responder antes de conectar; no próprio celular a
+conexão abre no código, e não num QR que ela não tem como escanear; e o último toque, que tira o número do
+modo de teste, está no fim do assistente. Fora do teste grátis a ordem é a de sempre.
+Spec: `tests/e2e/teste-gratis-sem-cartao.spec.ts` (bloco 2b, 390×844).
+
+| Caso | Spec | Estado |
+|---|---|---|
+| Empresa → treinar → ver responder → conectar, no celular | `tests/e2e/teste-gratis-sem-cartao.spec.ts` | CI |
+| QR e API oficial da Meta com o mesmo destaque; no próprio celular o QR vira código, e continua a um toque | idem + `components/connections/PairingOptions.test.tsx` | CI |
+| O link de ajuda leva ao WhatsApp do dono, com a empresa e o passo escritos | idem + `lib/onboarding/link-de-ajuda.test.ts` | CI |
+| Autorizar um celular mantém a lista que já existia; ligar para todos só depois de confirmar | idem + `components/onboarding/LigarAtendente.test.tsx` | CI |
+| Quem já tinha parado no telefone volta para o passo de treinar | `lib/onboarding/passos.test.ts` | CI |
+
+**Não medido no CI:** parear um celular de verdade. O código da tela e o número conectado são dublês.
+
+**Evidência** (PNG em `evidence/teste-gratis-sem-cartao/`):
+- `evidence/teste-gratis-sem-cartao/cel-1-ver-responder-antes-de-conectar.png`
+- `evidence/teste-gratis-sem-cartao/cel-2-como-conectar.png`
+- `evidence/teste-gratis-sem-cartao/cel-3-codigo-en-el-celular.png`
+- `evidence/teste-gratis-sem-cartao/cel-4-falta-un-toque.png`

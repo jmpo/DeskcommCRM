@@ -5,8 +5,14 @@
  *   2. o formulário do site (um servidor, com o segredo da instalação) pede a conta; a
  *      pessoa cria a senha pelo botão da página de obrigado e cai no assistente, sem
  *      passar pelo e-mail nem pagar nada; o negócio dela anda no funil do dono;
+ *   2b. no celular, ela vê o atendente responder ANTES de conectar o WhatsApp, conecta com um
+ *      código, tem a ajuda à mão em todo passo e liga o atendente no fim, sem sair do assistente;
  *   3. nos 3 últimos dias e depois do fim, o convite para assinar abre na tela, fecha
  *      com um toque e não tapa a tela do plano; quem assina deixa de vê-lo.
+ *
+ * Dublês do 2b: a chave de IA é de mentira (o ensaio roda no provedor dublado do CI) e o
+ * WhatsApp exige um celular de verdade — o código é respondido no navegador e o número
+ * conectado é uma sessão `WORKING` semeada, em modo de teste, como nasce todo número.
  *
  * O bloqueio é da régua, provado em `cobranca-revendedor.spec.ts`; as contas do teto no
  * Postgres, em `tests/invariants/teto-de-ia-do-teste-gratis.test.ts`.
@@ -14,8 +20,14 @@
 import { randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
 
+import pg from "pg";
+
+import { seedPlatformPlaybook } from "../../lib/agent-engine/agent/playbook-seed";
+import { credenciaisSupabaseDeTeste } from "../../scripts/lib/env-de-teste";
+
 import { test, expect, esperarARevelacaoNasCargas } from "./helpers/test";
 import { seguirLinkDeAcesso } from "./helpers/auth";
+import { cifrarComoOProduto } from "./helpers/credencial-de-ia";
 import { assinaturaDe, criarPessoa, db, entrar, fotografarChaves, inserir, restaurarChaves, rodarCronDaCobranca, senha, type FotoDasChaves } from "./helpers/cobranca";
 
 const sufixo = randomUUID().slice(0, 8);
@@ -81,6 +93,7 @@ test("[P0] o formulário do site cria a conta em teste, sem cartão, e o sistema
     await page.getByRole("switch", { name: "E-mails de ajuda" }).click();
     await page.getByRole("combobox", { name: "Funil que acompanha cada teste" }).click();
     await page.getByRole("option", { name: `Casa do dono ${sufixo} · Testes ${sufixo}` }).click();
+    await page.getByLabel("WhatsApp de ajuda").fill("+595 974 000 111");
     await page.getByRole("button", { name: "Salvar recuperação" }).click();
     await expect(page.getByText("Recuperação salva.")).toBeVisible();
     await page.reload();
@@ -145,6 +158,93 @@ test("[P0] o formulário do site cria a conta em teste, sem cartão, e o sistema
     await seguirLinkDeAcesso(depois, link);
     await expect(depois).toHaveURL(/\/login$/);
     await curiosa.close();
+
+    // ── 2b. O primeiro uso, no celular ──────────────────────────────────────
+    const chave = await db.from("ai_provider_credentials").insert({
+      organization_id: org, provider: "anthropic", label: "E2E teste grátis", ...cifrarComoOProduto("sk-ant-e2e-teste-gratis"),
+      api_key_last4: "atis", is_active: true, validated_at: new Date().toISOString(),
+    } as never);
+    if (chave.error) throw chave.error;
+    const pool = new pg.Pool({ connectionString: credenciaisSupabaseDeTeste().dbUrl, max: 2 });
+    try {
+      await seedPlatformPlaybook(pool);
+    } finally {
+      await pool.end();
+    }
+    const celular = await browser.newContext({
+      storageState: await ctx.storageState(), locale: "es-CO", timezoneId: "America/Bogota",
+      viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true,
+    });
+    celular.on("page", esperarARevelacaoNasCargas);
+    const cel = await celular.newPage();
+    cel.setDefaultTimeout(30_000);
+    const foto = (nome: string) => cel.screenshot({ path: `${EVIDENCIA}/cel-${nome}.png`, fullPage: true });
+    const ajuda = cel.getByTestId("ajuda-pelo-whatsapp");
+
+    await cel.goto("/onboarding");
+    await cel.waitForURL(/\/onboarding\/welcome/);
+    await cel.locator("#o_que_faz").fill("Tienda de ropa por WhatsApp");
+    await cel.locator('input[type="checkbox"]').first().check();
+    await cel.getByRole("button", { name: "Continuar" }).click();
+
+    // Treinar e ver responder vêm antes do telefone.
+    await cel.waitForURL(/\/onboarding\/setup-ai/, { timeout: 60_000 });
+    await cel.locator("#name").fill("Lucía");
+    await cel.getByRole("button", { name: "Crear y continuar" }).click();
+    await cel.waitForURL(/\/onboarding\/testar/, { timeout: 60_000 });
+    await cel.getByRole("button", { name: "Enviar mensaje", exact: true }).click();
+    await expect(cel.getByText(/respondió/)).toBeVisible({ timeout: 90_000 });
+    await foto("1-ver-responder-antes-de-conectar");
+    await cel.getByRole("button", { name: "Continuar" }).click();
+
+    await cel.waitForURL(/\/onboarding\/connect-whatsapp/, { timeout: 60_000 });
+    await expect(cel.locator('[data-testid^="forma-"]').first()).toHaveAttribute("data-testid", "forma-qr");
+    const conversa = new URL((await ajuda.getAttribute("href")) ?? "");
+    expect(conversa.origin + conversa.pathname).toBe("https://wa.me/595974000111");
+    expect(conversa.searchParams.get("text")).toContain(`(Tienda ${sufixo})`);
+    await foto("2-como-conectar");
+
+    let conectado = false;
+    const canal = await db.from("channel_sessions").insert({
+      organization_id: org, waha_session_name: `e2e-teste-${sufixo}`, display_name: "Tienda", phone_number: "+573001112233", status: "SCAN_QR_CODE",
+      webhook_secret_encrypted: "\\x00", metadata: { ai_gate: "allowlist", ai_gate_mode: "pre_go_live" },
+    } as never).select("id").single();
+    if (canal.error) throw canal.error;
+    const canalId = (canal.data as { id: string }).id;
+    await cel.route("**/api/v1/onboarding/whatsapp/session*", (r) =>
+      r.fulfill({ json: { data: { status: conectado ? "WORKING" : "SCAN_QR_CODE", session: `e2e-teste-${sufixo}`, channel_session_id: canalId } } }),
+    );
+    await cel.route("**/pairing-code", (r) => r.fulfill({ json: { data: { code: "ABCD-1234" } } }));
+    await cel.getByTestId("forma-qr").locator("input").click();
+    // No próprio celular abre no código: ninguém escaneia a própria tela.
+    await cel.getByLabel("Teléfono con código de país y área").fill("+57 300 111 2233");
+    await cel.getByRole("button", { name: "Generar código" }).click();
+    await expect(cel.getByText("ABCD-1234")).toBeVisible();
+    await foto("3-codigo-en-el-celular");
+    const ligado = await db.from("channel_sessions").update({ status: "WORKING" }).eq("id", canalId);
+    if (ligado.error) throw ligado.error;
+    conectado = true;
+
+    await cel.waitForURL(/\/onboarding\/funil/, { timeout: 60_000 });
+    await cel.getByRole("button", { name: "Omitir por ahora" }).click();
+    await cel.waitForURL(/\/onboarding\/invite-team/, { timeout: 60_000 });
+    await cel.getByRole("button", { name: "Omitir por ahora" }).click();
+    await cel.waitForURL(/\/onboarding\/done/, { timeout: 60_000 });
+
+    // O último toque, sem sair do assistente: testar com outro celular e ligar para todos.
+    const ligar = cel.getByTestId("ligar-atendente");
+    await expect(ligar).toBeVisible();
+    await foto("4-falta-un-toque");
+    await ligar.getByLabel("Probar primero con otro celular").fill("+57 301 444 5566");
+    await ligar.getByRole("button", { name: "Autorizar este número" }).click();
+    await expect(ligar.getByRole("link", { name: "Abrir la conversación" })).toHaveAttribute("href", "https://wa.me/573001112233");
+    const acesso = async () => (await db.from("channel_sessions").select("metadata").eq("id", canalId).single()).data?.metadata as Record<string, unknown>;
+    expect(await acesso()).toMatchObject({ ai_gate_mode: "pre_go_live" });
+    await ligar.getByRole("button", { name: "Encenderlo para todos mis clientes" }).click();
+    await cel.getByRole("button", { name: "Sí, encenderlo" }).click();
+    await expect(ligar).toHaveCount(0);
+    expect((await acesso()).ai_gate_mode, "o número saiu do modo de teste").not.toBe("pre_go_live");
+    await celular.close();
 
     // ── 3. O fim do teste ───────────────────────────────────────────────────
     const pronta = await db.from("organizations").update({ onboarded_at: new Date().toISOString() }).eq("id", org);

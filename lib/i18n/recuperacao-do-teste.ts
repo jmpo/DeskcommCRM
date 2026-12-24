@@ -11,11 +11,12 @@ export const TEXTOS_RECUPERACAO_DO_TESTE = {
     en: "You opened a {marca} account and haven't signed in yet. No card needed. Create your password and follow the steps; you can start on your phone and finish on a computer.",
   },
   "Entrar na minha conta": { es: "Entrar a mi cuenta", en: "Go to my account" },
-  "Falta conectar seu WhatsApp": { es: "Falta conectar su WhatsApp", en: "Your WhatsApp isn't connected yet" },
-  "Sem um número conectado, o seu atendente não recebe nenhuma conversa. Sua conta guardou o passo em que você parou: continue de lá.": {
-    es: "Sin un número conectado, su asistente no recibe ninguna conversación. Su cuenta guardó el paso en el que se quedó: continúe desde ahí.",
-    en: "Without a connected number, your assistant gets no conversations. Your account saved the step you stopped at: pick up from there.",
+  "Falta pouco para o seu atendente responder": { es: "Falta poco para que su asistente responda", en: "Your assistant is almost ready to answer" },
+  "Sua conta guardou o passo em que você parou. Primeiro você conversa com o atendente na tela, sem conectar nada. Depois conecta o WhatsApp com um código no celular, em uns 2 minutos, e ele só responde aos seus clientes quando você liberar.": {
+    es: "Su cuenta guardó el paso en el que se quedó. Primero conversa con su asistente en la pantalla, sin conectar nada. Después conecta su WhatsApp con un código en el celular, en unos 2 minutos, y él solo les responde a sus clientes cuando usted lo habilite.",
+    en: "Your account saved the step you stopped at. First you chat with your assistant on screen, without connecting anything. Then you connect WhatsApp with a code on your phone, in about 2 minutes, and it only answers your customers when you turn it on.",
   },
+  "Prefere ajuda? Escreva para a gente no WhatsApp: {link}": { es: "¿Prefiere ayuda? Escríbanos por WhatsApp: {link}", en: "Prefer some help? Message us on WhatsApp: {link}" },
   "Continuar de onde parei": { es: "Continuar donde me quedé", en: "Continue where I left off" },
   "Seu WhatsApp está conectado. Falta ligar o atendente": { es: "Su WhatsApp está conectado. Falta encender el asistente", en: "Your WhatsApp is connected. Now turn on the assistant" },
   "Por enquanto as mensagens chegam, mas a IA não responde a ninguém. Converse com o atendente na aba Teste, publique e libere a IA para os seus clientes.": {
@@ -42,4 +43,10 @@ export const TEXTOS_RECUPERACAO_DO_TESTE = {
   },
   "Salvar recuperação": { es: "Guardar recuperación", en: "Save recovery" },
   "Recuperação salva.": { es: "Recuperación guardada.", en: "Recovery saved." },
+  "WhatsApp de ajuda": { es: "WhatsApp de ayuda", en: "Help WhatsApp" },
+  "Aparece em todos os passos do início e nos e-mails de ajuda, com a mensagem já escrita: a empresa e o passo em que a pessoa parou. Vazio, não aparece.": {
+    es: "Aparece en todos los pasos del inicio y en los correos de ayuda, con el mensaje ya escrito: la empresa y el paso en el que se quedó la persona. Vacío, no aparece.",
+    en: "Shows on every setup step and in the help emails, with the message already written: the company and the step the person stopped at. Leave empty to hide it.",
+  },
+  "Escreva o WhatsApp de ajuda com o código do país.": { es: "Escriba el WhatsApp de ayuda con el código del país.", en: "Enter the help WhatsApp with its country code." },
 } as const;

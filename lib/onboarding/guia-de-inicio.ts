@@ -16,7 +16,7 @@ import { listSelectableChannels } from "@/lib/channels/selectable";
 import { logger } from "@/lib/logger";
 
 export interface FatosDaGuia {
-  canais: { utilizavel: boolean; aberto: boolean }[];
+  canais: { utilizavel: boolean; aberto: boolean; id?: string; telefone?: string | null }[];
   agentePublicado: boolean;
   conhecimento: boolean;
   iaRespondeu: boolean;
@@ -146,6 +146,8 @@ export async function lerFatosDaGuia(
       canais: canais.map((c) => ({
         utilizavel: lerEstadoDoCanal(c.status).utilizavel,
         aberto: c.acessoDaAi.mode !== "pre_go_live",
+        id: c.id,
+        telefone: c.phone_number,
       })),
       agentePublicado: (agentes.data ?? []).length > 0,
       conhecimento: (materiais.data ?? []).length > 0 || (produtos.data ?? []).length > 0,

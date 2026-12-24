@@ -85,6 +85,7 @@ function montar(props?: {
   umClique?: boolean;
   visaoDaInstalacao?: boolean;
   temNumero?: boolean;
+  emTeste?: boolean;
 }) {
   return render(
     <ConnectWhatsappClient
@@ -94,6 +95,7 @@ function montar(props?: {
       umClique={props?.umClique ?? false}
       visaoDaInstalacao={props?.visaoDaInstalacao ?? true}
       temNumero={props?.temNumero ?? false}
+      emTeste={props?.emTeste ?? false}
     />,
   );
 }
@@ -221,6 +223,14 @@ describe("com o número oficial por UM CLIQUE na instalação", () => {
     expect(parceiro.textContent).toMatch(/WhatsApp Business oficial \(recomendado\)/);
     // Com um clique NÃO há chave: era o texto que mandava procurar uma.
     expect(parceiro.textContent).not.toMatch(/chave de acesso|sua chave|a minha chave/i);
+  });
+
+  it("⭐ no teste grátis são duas portas: QR primeiro e a API oficial da Meta ao lado", () => {
+    montar({ umClique: true, emTeste: true, visaoDaInstalacao: false, oficialPodeReceber: false });
+    const opcoes = screen.getAllByTestId(/^forma-/).map((el) => el.getAttribute("data-testid"));
+    expect(opcoes).toEqual(["forma-qr", "forma-parceiro"]);
+    expect(screen.getByTestId("forma-qr").textContent).toMatch(/código QR/);
+    expect(screen.getByTestId("forma-parceiro").textContent).toMatch(/API oficial da Meta/);
   });
 
   it("sem um clique, a ordem e o texto de sempre (o código no celular primeiro)", () => {

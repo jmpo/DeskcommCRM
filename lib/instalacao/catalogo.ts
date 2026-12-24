@@ -217,6 +217,16 @@ export const CATALOGO_DA_INSTALACAO: readonly ChaveDaInstalacao[] = [
     telaDona: "cobranca",
   },
   {
+    chave: "AJUDA_WHATSAPP",
+    rotulo: "WhatsApp de ajuda para quem está começando",
+    explicacao:
+      "O número que aparece em todos os passos do início, com a mensagem já escrita. Vazio, nada aparece.",
+    grupo: "integracao",
+    natureza: "texto",
+    controle: "edita",
+    telaDona: "cobranca",
+  },
+  {
     chave: "STRIPE_SECRET_KEY",
     rotulo: "Chave secreta da Stripe",
     explicacao:

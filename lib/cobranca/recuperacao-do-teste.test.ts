@@ -2,12 +2,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { argumentos, bancoFalso, operacao, type BancoFalso, type Cadeia, type Resposta } from "@/tests/helpers/banco-falso-da-cobranca";
 
-const h = vi.hoisted(() => ({ config: vi.fn(), funil: vi.fn(), email: vi.fn(), fatos: vi.fn(), getUserById: vi.fn() }));
+const h = vi.hoisted(() => ({ config: vi.fn(), funil: vi.fn(), email: vi.fn(), fatos: vi.fn(), getUserById: vi.fn(), ajuda: vi.fn() }));
 vi.mock("@/lib/env", () => ({ env: { INTERNAL_SECRET: "s".repeat(40), NEXT_PUBLIC_APP_URL: "https://app.exemplo.com" } }));
 vi.mock("./configuracao", () => ({ recuperacaoDoTeste: h.config }));
 vi.mock("./funil-do-teste", () => ({ acompanharNoFunil: h.funil }));
 vi.mock("@/lib/email/roteador", () => ({ sendEmail: h.email }));
 vi.mock("@/lib/onboarding/guia-de-inicio", () => ({ lerFatosDaGuia: h.fatos }));
+vi.mock("@/lib/onboarding/ajuda", () => ({ ajudaDeQuemComeca: h.ajuda }));
 vi.mock("@/lib/branding/saida", async (original) => ({
   ...(await original<object>()),
   marcaDaSaida: async () => ({ nome: "Chatea", logoUrl: null, accent: "#16a34a", accentFg: "#ffffff" }),
@@ -83,6 +84,7 @@ describe("recuperarTestes", () => {
     h.fatos.mockResolvedValue({ canais: [], agentePublicado: false });
     h.getUserById.mockResolvedValue({ data: { user: { id: "11111111-1111-4111-8111-111111111111", email: "ana@loja.test", last_sign_in_at: null, app_metadata: { senha_pendente: true } } }, error: null });
     h.email.mockResolvedValue({ ok: true });
+    h.ajuda.mockResolvedValue(null);
     h.funil.mockResolvedValue({ movidos: 2, falhas: 0 });
   });
   const escritas = () => banco.cadeias.filter((c) => operacao(c) === "update");
@@ -102,6 +104,14 @@ describe("recuperarTestes", () => {
     expect(argumentos(escritas()[0]!, "update")![0]).toEqual({ settings: { provisioning: { integration: "site" }, ajuda_do_teste: { entrar: AGORA.toISOString() } } });
     expect(h.email.mock.calls[0]![0]).toMatchObject({ to: "ana@loja.test", fromName: "Chatea" });
     expect(h.email.mock.calls[0]![0].text).toContain("/auth/confirm?type=primeiro_acesso&token_hash=");
+  });
+
+  it("o WhatsApp de ajuda vai no rodapé só quando existe", async () => {
+    await recuperarTestes(cliente(), AGORA);
+    expect(h.email.mock.calls[0]![0].text).not.toContain("wa.me");
+    h.ajuda.mockResolvedValue("595974000111");
+    await recuperarTestes(cliente(), AGORA);
+    expect(h.email.mock.calls[1]![0].text).toContain("Escríbanos por WhatsApp: https://wa.me/595974000111");
   });
 
   it("⭐ outra rodada marcou primeiro: não manda em dobro", async () => {

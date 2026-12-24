@@ -7,6 +7,7 @@ import { getWahaClient } from "@/lib/waha/client";
 import { ConnectWhatsappClient } from "./_client";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { perfilDoPais } from "@/lib/legal/perfil-do-pais";
+import { empresaEmTeste } from "@/lib/onboarding/contexto";
 import { umCliqueDisponivel } from "@/lib/channels/conexao-um-clique";
 import { listSelectableChannels } from "@/lib/channels/selectable";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -45,6 +46,8 @@ export default async function ConnectWhatsappPage({
     .then((canais) => canais.length > 0)
     .catch(() => false);
 
+  const emTeste = await empresaEmTeste(activeOrg.orgId);
+
   return (
     <div className="space-y-6">
       <header>
@@ -57,7 +60,9 @@ export default async function ConnectWhatsappPage({
         </p>
       </header>
       <p className="text-sm text-muted-foreground">
-        {traduzir("Novos canais começam em modo de teste. Após concluir a configuração, abra Conexões para autorizar seus números de teste ou liberar o público.", idioma)}
+        {emTeste
+          ? traduzir("Conectar não liga a IA: ela só começa a responder aos seus clientes quando você liberar, no último passo.", idioma)
+          : traduzir("Novos canais começam em modo de teste. Após concluir a configuração, abra Conexões para autorizar seus números de teste ou liberar o público.", idioma)}
       </p>
       <ConnectWhatsappClient
         wahaConfigured={wahaConfigured}
@@ -67,6 +72,7 @@ export default async function ConnectWhatsappPage({
         umClique={umClique}
         visaoDaInstalacao={user.is_platform_admin && !user.support}
         temNumero={temNumero}
+        emTeste={emTeste}
         // A volta da Meta no meio do wizard (`/app/connections/volta-do-parceiro`)
         // reabre aqui, no caminho do parceiro, para a tela concluir a conexão.
         formaInicial={forma === "parceiro" ? "parceiro" : null}

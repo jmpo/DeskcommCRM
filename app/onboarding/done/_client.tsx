@@ -6,6 +6,7 @@ import { useT } from "@/hooks/i18n/useT";
 
 import Link from "next/link";
 
+import { LigarAtendente } from "@/components/onboarding/LigarAtendente";
 import { Button } from "@/components/ui/button";
 import { finishOnboarding } from "@/app/actions/onboarding/finishOnboarding";
 import type { ItemDoResumo } from "@/lib/onboarding/passos";
@@ -16,6 +17,7 @@ export function DoneClient({
   pecas,
   noAr,
   semNumero = false,
+  aLigar = null,
   linkDoTelefone = "/onboarding/connect-whatsapp",
 }: {
   itens: ItemDoResumo[];
@@ -28,6 +30,8 @@ export function DoneClient({
   noAr: boolean;
   /** Nenhum número conectado: o fim do wizard oferece voltar ao telefone. */
   semNumero?: boolean;
+  /** O número conectado que ainda está em modo de teste: dá para ligar daqui mesmo. */
+  aLigar?: { canalId: string; telefone: string | null; telefoneExemplo?: string } | null;
   /** Para onde o botão "Conectar WhatsApp" leva (o passo do telefone). */
   linkDoTelefone?: string;
 }) {
@@ -81,6 +85,12 @@ export function DoneClient({
           <Button asChild className="w-full sm:w-auto">
             <Link href={linkDoTelefone}>{t("Conectar WhatsApp")}</Link>
           </Button>
+        </div>
+      )}
+
+      {aLigar && (
+        <div className="mx-auto max-w-lg">
+          <LigarAtendente {...aLigar} />
         </div>
       )}
 

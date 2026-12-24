@@ -96,7 +96,22 @@ dias e US$ 0,03 por conversa, são US$ 12,60.
 | Cerca de 48 h depois do último aviso | A empresa é suspensa: a IA cala, o acesso é bloqueado e a tela oferece só pagar. Os dados ficam guardados |
 | Pagou | Volta na hora |
 
-## 5. Recuperar quem parou no meio
+## 5. O primeiro uso, sem travar no telefone
+
+Em teste grátis, o assistente mostra o atendente respondendo **antes** de pedir o WhatsApp. A ordem é:
+empresa, treinar, conversar com ele na tela, conectar, funil e equipe. Fora do teste, o telefone segue logo
+depois da empresa.
+
+- **Duas formas de conectar, com o mesmo destaque.** Com código QR serve o WhatsApp comum e leva uns 2
+  minutos; no próprio celular, um código no lugar do QR. Com a API oficial da Meta, a pessoa entra com o
+  Facebook da empresa e confirma: é a recomendada para o dia a dia. Dá para trocar depois.
+- **Conectar não liga a IA.** Todo número nasce em modo de teste. No fim do assistente, e em Primeiros
+  passos, a pessoa autoriza um celular para testar ou coloca o atendente para responder a todos.
+- **WhatsApp de ajuda.** Em `/admin/cobranca`, aba **Régua**, escreva o seu número com o código do país. Ele
+  aparece em todos os passos e nos e-mails de ajuda, com a mensagem já escrita: a empresa e o passo em que a
+  pessoa parou. Vazio, não aparece.
+
+## 6. Recuperar quem parou no meio
 
 Em `/admin/cobranca`, aba **Régua**, o cartão **Quem parou no meio do teste grátis** tem duas ajudas.
 As duas nascem desligadas.

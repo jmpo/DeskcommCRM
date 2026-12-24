@@ -17,7 +17,7 @@ export const TOLERANCIA_PADRAO_DIAS = 7;
 export const TOLERANCIA_MINIMA_DIAS = 5;
 export const TOLERANCIA_MAXIMA_DIAS = 30;
 
-function doBanco(v: ValorDaInstalacao): string | null {
+export function doBanco(v: ValorDaInstalacao): string | null {
   return v.fonte === "banco" ? v.valor : null;
 }
 

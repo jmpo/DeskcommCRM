@@ -24,6 +24,7 @@ import { env } from "@/lib/env";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { normalizarIdioma, type Idioma } from "@/lib/i18n/idiomas";
 import { logger } from "@/lib/logger";
+import { ajudaDeQuemComeca } from "@/lib/onboarding/ajuda";
 import { lerFatosDaGuia } from "@/lib/onboarding/guia-de-inicio";
 import { ehOperante } from "@/lib/organizacao/operante";
 
@@ -110,8 +111,10 @@ export function textoDaAjuda(
       };
     case "conectar":
       return {
-        titulo: t("Falta conectar seu WhatsApp"),
-        corpo: t("Sem um número conectado, o seu atendente não recebe nenhuma conversa. Sua conta guardou o passo em que você parou: continue de lá."),
+        titulo: t("Falta pouco para o seu atendente responder"),
+        corpo: t(
+          "Sua conta guardou o passo em que você parou. Primeiro você conversa com o atendente na tela, sem conectar nada. Depois conecta o WhatsApp com um código no celular, em uns 2 minutos, e ele só responde aos seus clientes quando você liberar.",
+        ),
         botao: { rotulo: t("Continuar de onde parei"), href: `${o.base}/app` },
       };
     case "publicar":
@@ -206,7 +209,11 @@ async function mandarAjuda(admin: SupabaseClient, s: SituacaoDoTeste, ajuda: Aju
     linkDeEntrada: linkDoPrimeiroAcesso(dono.id, agora.getTime()),
     base: env.NEXT_PUBLIC_APP_URL.replace(/\/+$/, ""),
   });
-  const rodape = traduzir("Você recebe esta ajuda porque abriu um teste grátis. Ela para quando o seu atendente começa a responder.", s.idioma);
+  const ajudaNoWhatsApp = await ajudaDeQuemComeca();
+  const convite = ajudaNoWhatsApp
+    ? `${traduzir("Prefere ajuda? Escreva para a gente no WhatsApp: {link}", s.idioma).replace("{link}", `https://wa.me/${ajudaNoWhatsApp}`)} · `
+    : "";
+  const rodape = convite + traduzir("Você recebe esta ajuda porque abriu um teste grátis. Ela para quando o seu atendente começa a responder.", s.idioma);
   const { subject, html, text } = buildEmailDaCobranca({ ...texto, marca, idioma: s.idioma, rodape });
   const r = await sendEmail({
     to: dono.email,

@@ -5,6 +5,7 @@ import { CopiarLinkDePagamento } from "@/components/admin/cobranca/CopiarLinkDeP
 import { requirePlatformAdmin } from "@/lib/auth/requirePlatformAdmin";
 import { linkDeCompra } from "@/lib/cobranca/compra-direta";
 import { recuperacaoDoTeste, toleranciaDias } from "@/lib/cobranca/configuracao";
+import { ajudaDeQuemComeca } from "@/lib/onboarding/ajuda";
 import { funisDeQuemAdministra } from "@/lib/cobranca/funis-de-quem-administra";
 import { relatorioDasIndicacoes } from "@/lib/cobranca/indicacao";
 import { ROTULO_DO_ERRO, ROTULO_DO_ESTADO } from "@/lib/cobranca/rotulos";
@@ -63,7 +64,7 @@ export default async function CobrancaPage({ searchParams }: { searchParams: Pro
   const { aba } = await searchParams;
   const inicial: AbaDaCobranca = ABAS_DA_COBRANCA.find((a) => a === aba) ?? "visao-geral";
 
-  const [planos, clientes, visao, tolerancia, indicacoes, linkDaCompra, recuperacao, funis] = await Promise.all([
+  const [planos, clientes, visao, tolerancia, indicacoes, linkDaCompra, recuperacao, funis, ajuda] = await Promise.all([
     admin.from("cobranca_planos").select(COLUNAS_DO_PLANO).order("nome"),
     admin
       .from("organizations")
@@ -77,6 +78,7 @@ export default async function CobrancaPage({ searchParams }: { searchParams: Pro
     linkDeCompra(admin),
     recuperacaoDoTeste(),
     funisDeQuemAdministra(admin, user.id),
+    ajudaDeQuemComeca(),
   ]);
   if (planos.error || clientes.error) {
     throw new Error(`cobrança: leitura falhou (${planos.error?.code ?? clientes.error?.code})`);
@@ -153,7 +155,7 @@ export default async function CobrancaPage({ searchParams }: { searchParams: Pro
           regua: (
             <div className="space-y-4">
               <ReguaDaCobranca tolerancia={tolerancia} />
-              <RecuperacaoDoTeste atual={recuperacao} funis={funis} />
+              <RecuperacaoDoTeste atual={{ ...recuperacao, whatsapp: ajuda }} funis={funis} />
             </div>
           ),
           planos: <PlanosDaInstalacao planos={lista} linkDeCompra={linkDaCompra} />,
