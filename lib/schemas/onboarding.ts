@@ -44,6 +44,9 @@ export const aiAgentDefaultSchema = z.object({
    * preso no passo. O teto acompanha o da tela de Memória.
    */
   regras_da_casa: z.string().max(20000).optional(),
+  /** Fork: o treino como a pessoa deixou. Ausente = a tela não chegou a mostrá-lo. */
+  instrucoes: z.string().max(4000).optional(),
+  respostas: z.array(z.string().max(500)).max(3).default([]),
 });
 export type AiAgentDefaultInput = z.infer<typeof aiAgentDefaultSchema>;
 
@@ -88,6 +91,19 @@ export const onboardingStateSchema = z.object({
       agent_id: z.string(),
       prompt_template: z.string(),
       skipped: z.boolean().optional(),
+    })
+    .optional(),
+  /**
+   * Fork: o que a IA escreveu a partir de `welcome.o_que_faz`, as perguntas opcionais que ela fez
+   * e o que a pessoa respondeu (`lib/onboarding/treino.ts`). `do_que` diz de qual resposta saiu:
+   * mudou o que o negócio faz, o rascunho é outro.
+   */
+  treino: z
+    .object({
+      do_que: z.string(),
+      instrucoes: z.string(),
+      perguntas: z.array(z.object({ rotulo: z.string(), pergunta: z.string() })),
+      respostas: z.array(z.object({ rotulo: z.string(), valor: z.string() })).optional(),
     })
     .optional(),
   /**

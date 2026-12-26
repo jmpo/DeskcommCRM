@@ -12,8 +12,23 @@ import { estadoEfetivoDasCamadas } from "@/lib/agent-engine/guardrails/camadas-d
 import { lerConfigDoJev } from "@/lib/ai/decisao/config";
 import { estadoEfetivoDaTarefa, TAREFA_DA_AFIRMACAO_DE_FATO } from "@/lib/ai/decisao/tarefas";
 import { traduzir } from "@/lib/i18n/dicionario";
+import { loadOnboardingState } from "@/app/actions/onboarding/_shared";
+import { contextoDoWizard } from "@/lib/onboarding/contexto";
 
 export const dynamic = "force-dynamic";
+
+async function contextoDoTreino(
+  orgId: string,
+): Promise<{ oQueFaz: string | undefined; curto: boolean }> {
+  const [ctx, estado] = await Promise.all([
+    contextoDoWizard(orgId),
+    loadOnboardingState(orgId).catch(() => null),
+  ]);
+  return {
+    oQueFaz: estado?.state.welcome?.o_que_faz?.trim() || undefined,
+    curto: ctx.verAntesDeConectar === true,
+  };
+}
 
 /**
  * O passo que era "Configurar IA" e pedia dois campos.
@@ -60,12 +75,18 @@ export default async function SetupAiPage() {
     motor faz de verdade num clone que atualizou o código antes do schema.
   */
   const [{ data: linhasDasCamadas }, { data: orgRow }] = await Promise.all([
-    supabase.from("org_guardrail_layers").select("layer, enabled").eq("organization_id", activeOrg.orgId),
+    supabase
+      .from("org_guardrail_layers")
+      .select("layer, enabled")
+      .eq("organization_id", activeOrg.orgId),
     supabase.from("organizations").select("settings").eq("id", activeOrg.orgId).maybeSingle(),
   ]);
   const itens = itensDaColuna({
     painel: estadoEfetivoDasCamadas(linhasDasCamadas ?? []),
-    afirmacaoDeFato: estadoEfetivoDaTarefa(lerConfigDoJev(orgRow?.settings), TAREFA_DA_AFIRMACAO_DE_FATO),
+    afirmacaoDeFato: estadoEfetivoDaTarefa(
+      lerConfigDoJev(orgRow?.settings),
+      TAREFA_DA_AFIRMACAO_DE_FATO,
+    ),
   });
 
   // `Object.values(NUNCA_FAZ)` e não `itens`: a frase continua saindo da tabela
@@ -77,12 +98,20 @@ export default async function SetupAiPage() {
   // se um dia não existir, a fala sai em português em vez de vazia.
   const conferencias = itens.map((item, i) => ({ ...item, frase: frases[i] ?? item.frase }));
 
+  // Fork: o que ela contou no primeiro passo vira o treino; no teste grátis a tela é curta.
+  const { oQueFaz, curto } = await contextoDoTreino(activeOrg.orgId);
+
   return (
     <div className="space-y-6">
       <header>
-        <h2 className="text-2xl font-semibold tracking-tight">{traduzir("Treine seu funcionário", idioma)}</h2>
+        <h2 className="text-2xl font-semibold tracking-tight">
+          {traduzir("Treine seu funcionário", idioma)}
+        </h2>
         <p className="text-sm text-muted-foreground">
-          {traduzir("Quem ele é, como fala e o que pode prometer. Dá para mudar tudo depois.", idioma)}
+          {traduzir(
+            "Quem ele é, como fala e o que pode prometer. Dá para mudar tudo depois.",
+            idioma,
+          )}
         </p>
       </header>
       {/*
@@ -90,16 +119,23 @@ export default async function SetupAiPage() {
         pessoa preencher abaixo produz um funcionário que responde. E é aqui que
         a chave passa a importar — um clique antes de ele ser criado com ela.
       */}
-      <InteligenciaDele
-        inicial={{
-          origem: retrato.inteligencia.origemDaChave,
-          provedor: retrato.inteligencia.provedor,
-          rotulo: retrato.inteligencia.rotulo,
-          final: retrato.inteligencia.chaveDaOrg?.final ?? null,
-        }}
-      />
+      {!(curto && retrato.inteligencia.origemDaChave === "instalacao") && (
+        <InteligenciaDele
+          inicial={{
+            origem: retrato.inteligencia.origemDaChave,
+            provedor: retrato.inteligencia.provedor,
+            rotulo: retrato.inteligencia.rotulo,
+            final: retrato.inteligencia.chaveDaOrg?.final ?? null,
+          }}
+        />
+      )}
 
-      <SetupAiForm capacidades={capacidades} conferencias={conferencias} />
+      <SetupAiForm
+        capacidades={capacidades}
+        conferencias={conferencias}
+        oQueFaz={oQueFaz}
+        curto={curto}
+      />
     </div>
   );
 }

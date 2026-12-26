@@ -42,6 +42,7 @@ vi.mock("@/app/actions/onboarding/createDefaultAgent", () => ({
   createDefaultAgent: vi.fn(),
   skipAi: vi.fn(),
 }));
+vi.mock("@/app/actions/onboarding/prepararTreino", () => ({ prepararTreino: vi.fn(async () => null) }));
 vi.mock("sonner", () => ({
   toast: { warning: vi.fn(), error: vi.fn(), success: vi.fn() },
 }));

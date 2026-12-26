@@ -21,6 +21,7 @@ vi.mock("@/app/actions/onboarding/createDefaultAgent", () => ({
 
 const toastWarning = vi.fn();
 const toastError = vi.fn();
+vi.mock("@/app/actions/onboarding/prepararTreino", () => ({ prepararTreino: vi.fn(async () => null) }));
 vi.mock("sonner", () => ({
   toast: { warning: (m: string) => toastWarning(m), error: (m: string) => toastError(m), success: vi.fn() },
 }));

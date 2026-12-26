@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import "@testing-library/jest-dom/vitest";
 
@@ -28,23 +28,27 @@ describe("InicioDoCliente", () => {
     pedir.mockResolvedValue({
       data: {
         falta: "Conectar o WhatsApp", ultimo_acesso: null,
-        passos: [{ rotulo: "Seu negócio", estado: "feito" }, { rotulo: "Treinar", estado: "pulado" }, { rotulo: "O telefone dele", estado: "falta" }],
-        respostas: [{ rotulo: "O que faz", valor: "Falta", traduzir: false }, { rotulo: "Jeito de falar", valor: "Próximo e caloroso", traduzir: true }],
+        passos: [
+          { rotulo: "Seu negócio", estado: "feito", dados: [{ rotulo: "O que faz", valor: "Falta", traduzir: false }] },
+          { rotulo: "Treinar", estado: "pulado", dados: [{ rotulo: "Jeito de falar", valor: "Próximo e caloroso", traduzir: true }] },
+          { rotulo: "O telefone dele", estado: "falta", dados: [] },
+        ],
       },
     });
     montar();
     expect(await screen.findByText("Conectar el WhatsApp")).toBeInTheDocument();
     expect(screen.getByText("Nunca entró")).toBeInTheDocument();
     expect(screen.getByText("Lo omitió")).toBeInTheDocument();
-    expect(screen.getByText("Cercano y cálido")).toBeInTheDocument();
-    expect(screen.getByText("Qué hace:").nextElementSibling).toHaveTextContent("Falta");
+    const passos = screen.getAllByRole("listitem");
+    expect(within(passos[0]!).getByText("Qué hace").nextElementSibling).toHaveTextContent("Falta");
+    expect(within(passos[1]!).getByText("Forma de hablar").nextElementSibling).toHaveTextContent("Cercano y cálido");
+    expect(passos[2]!.querySelector("dl")).toBeNull();
   });
 
   it("já atende: diz isso em vez de um passo", async () => {
-    pedir.mockResolvedValue({ data: { falta: null, ultimo_acesso: "2026-12-25T21:00:00Z", passos: [], respostas: [] } });
+    pedir.mockResolvedValue({ data: { falta: null, ultimo_acesso: "2026-12-25T21:00:00Z", passos: [] } });
     montar();
     expect(await screen.findByText("Ya atiende clientes")).toBeInTheDocument();
-    expect(screen.getByText("Todavía no completó nada.")).toBeInTheDocument();
   });
 
   it("⭐ falha de leitura aparece como falha, não como cliente parado", async () => {

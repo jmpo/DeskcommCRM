@@ -14,6 +14,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { aiAgentDefaultSchema } from "@/lib/schemas/onboarding";
 import { promptDoOnboarding } from "@/lib/ai/agents/prompt-do-onboarding";
 import { publicarMemoriaDaOrg } from "@/lib/ai/memoria-da-org";
+import { comTreino, respostasDoTreino, type Treino } from "@/lib/onboarding/treino";
 import {
   requireOnboardingCtx,
   patchOnboardingState,
@@ -100,6 +101,8 @@ export async function createDefaultAgent(formData: FormData): Promise<CreateAgen
     name: String(formData.get("name") ?? "Atendente IA").trim(),
     prompt_template: String(formData.get("prompt_template") ?? "ecommerce_friendly"),
     regras_da_casa: String(formData.get("regras_da_casa") ?? "").trim() || undefined,
+    instrucoes: formData.has("instrucoes") ? String(formData.get("instrucoes")).trim() : undefined,
+    respostas: formData.getAll("resposta").map((r) => String(r).trim()),
   };
 
   let input;
@@ -118,9 +121,12 @@ export async function createDefaultAgent(formData: FormData): Promise<CreateAgen
   // passo: o funcionário nasce sem essa frase, que é degradação honesta — o
   // contrário seria travar a contratação por causa de um adjetivo.
   let oQueFaz: string | undefined;
+  let treino: Treino | undefined;
   try {
     const { state } = await loadOnboardingState(ctx.orgId);
     oQueFaz = state.welcome?.o_que_faz;
+    // Rascunho de outra resposta ("Trabajo", antes de ela contar melhor) não vale para esta.
+    if (state.treino?.do_que === oQueFaz?.trim()) treino = state.treino;
   } catch {
     oQueFaz = undefined;
   }
@@ -128,7 +134,11 @@ export async function createDefaultAgent(formData: FormData): Promise<CreateAgen
   // No idioma da EMPRESA, não no de quem clica: o prompt é do funcionário dela,
   // e é o que o dono vai ler e ajustar depois no editor.
   const idioma = await idiomaDaEmpresa(ctx.orgId);
-  const systemPrompt = promptDoOnboarding(input.prompt_template, ctx.orgName, oQueFaz, idioma);
+  // Fork: quem clica antes de o rascunho aparecer na tela leva o rascunho assim mesmo (as actions
+  // do cliente rodam em fila, então ele já está gravado); quem apagou o texto fica sem ele.
+  const instrucoes = input.instrucoes ?? treino?.instrucoes;
+  const systemPrompt = comTreino(promptDoOnboarding(input.prompt_template, ctx.orgName, oQueFaz, idioma), instrucoes, idioma);
+  const respostas = respostasDoTreino(treino?.perguntas ?? [], input.respostas);
 
   // O agente padrão do onboarding é UM por organização, e o banco já garante
   // isso: `ai_agents_one_default_per_org` é índice único parcial em
@@ -198,8 +208,9 @@ export async function createDefaultAgent(formData: FormData): Promise<CreateAgen
   // Falha aqui NÃO derruba o passo: o agente já existe e o treinamento
   // principal aconteceu. Some do caminho crítico e vira aviso.
   let regrasNaoSalvas: string | null = null;
-  if (input.regras_da_casa) {
-    const pub = await publicarMemoriaDaOrg(admin, ctx.orgId, ctx.userId, input.regras_da_casa);
+  const memoria = [...respostas.map((r) => `${r.rotulo}: ${r.valor}`), ...(input.regras_da_casa ? [input.regras_da_casa] : [])].join("\n");
+  if (memoria) {
+    const pub = await publicarMemoriaDaOrg(admin, ctx.orgId, ctx.userId, memoria);
     if (!pub.ok) regrasNaoSalvas = pub.mensagem;
   }
 
@@ -212,6 +223,7 @@ export async function createDefaultAgent(formData: FormData): Promise<CreateAgen
   try {
     await patchOnboardingState(ctx.orgId, {
       ai: { agent_id: agent.id, prompt_template: input.prompt_template },
+      ...(treino ? { treino: { ...treino, instrucoes: instrucoes ?? "", respostas } } : {}),
     });
   } catch (err) {
     if (err instanceof OnboardingError)

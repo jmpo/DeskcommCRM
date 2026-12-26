@@ -5,12 +5,14 @@
  *   2. o formulário do site (um servidor, com o segredo da instalação) pede a conta; a
  *      pessoa cria a senha pelo botão da página de obrigado e cai no assistente, sem
  *      passar pelo e-mail nem pagar nada; o negócio dela anda no funil do dono;
- *   2b. no celular, ela vê o atendente responder ANTES de conectar o WhatsApp, conecta com um
+ *   2a. chega ao último dia sem ter conectado o WhatsApp e ganha mais dias, uma vez só;
+ *   2b. no celular, ela lê o treino que a IA escreveu com o que ela contou, vê o atendente responder ANTES de conectar o WhatsApp, conecta com um
  *      código, tem a ajuda à mão em todo passo e liga o atendente no fim, sem sair do assistente;
  *   3. nos 3 últimos dias e depois do fim, o convite para assinar abre na tela, fecha
  *      com um toque e não tapa a tela do plano; quem assina deixa de vê-lo.
  *
- * Dublês do 2b: a chave de IA é de mentira (o ensaio roda no provedor dublado do CI) e o
+ * Dublês do 2b: a chave de IA é de mentira (o ensaio roda no provedor dublado do CI; o treino
+ * vem gravado, como fica depois que a IA responde) e o
  * WhatsApp exige um celular de verdade — o código é respondido no navegador e o número
  * conectado é uma sessão `WORKING` semeada, em modo de teste, como nasce todo número.
  *
@@ -84,7 +86,7 @@ test("[P0] o formulário do site cria a conta em teste, sem cartão, e o sistema
     expect(plano.data).toMatchObject({ teto_ia_usd_cents: 5700, teto_ia_teste_usd_cents: 1500 });
 
     // ── 1b. Recuperar quem parou no meio: e-mails e o funil do dono ─────────
-    const funil = await inserir("crm_pipelines", { organization_id: casa, name: `Testes ${sufixo}`, slug: `testes-${sufixo}`, settings: { fields: [{ key: "passo_que_falta", label: "Passo que falta", type: "text" }] } });
+    const funil = await inserir("crm_pipelines", { organization_id: casa, name: `Testes ${sufixo}`, slug: `testes-${sufixo}`, settings: { fields: [{ key: "ramo", label: "Ramo", type: "text" }, { key: "passo_que_falta", label: "Passo que falta", type: "text" }, { key: "teste_ampliado_em", label: "Teste ampliado em", type: "text" }] } });
     const etapa = (name: string, slug: string, position: number) => inserir("crm_stages", { organization_id: casa, pipeline_id: funil, name, slug, position });
     const registrado = await etapa("Registrado", "registrado", 1000);
     const entrou = await etapa("Entrou", "entrou", 2000);
@@ -94,12 +96,14 @@ test("[P0] o formulário do site cria a conta em teste, sem cartão, e o sistema
     await page.getByRole("combobox", { name: "Funil que acompanha cada teste" }).click();
     await page.getByRole("option", { name: `Casa do dono ${sufixo} · Testes ${sufixo}` }).click();
     await page.getByLabel("WhatsApp de ajuda").fill("+595 974 000 111");
+    await page.getByLabel("Dias a mais para quem não conectou").fill("7");
     await page.getByRole("button", { name: "Salvar recuperação" }).click();
     await expect(page.getByText("Recuperação salva.")).toBeVisible();
     await page.reload();
     await page.getByRole("tab", { name: "Régua" }).click();
     await expect(page.getByRole("switch", { name: "E-mails de ajuda" })).toBeChecked();
     await expect(page.getByRole("combobox", { name: "Funil que acompanha cada teste" })).toContainText(`Testes ${sufixo}`);
+    await expect(page.getByLabel("Dias a mais para quem não conectou")).toHaveValue("7");
     await page.screenshot({ path: `${EVIDENCIA}/regua-recuperar-quem-parou.png`, fullPage: true });
 
     // ── 2. O formulário do site ─────────────────────────────────────────────
@@ -131,9 +135,10 @@ test("[P0] o formulário do site cria a conta em teste, sem cartão, e o sistema
     expect(repetida).toMatchObject({ organization_id: org, replay: true });
     expect(repetida, "repetir o pedido não pode dar a conta a quem só sabe o número").not.toHaveProperty("access_link");
     const contato = await inserir("contacts", { organization_id: casa, name: "Ana Ruiz" });
-    const negocio = await inserir("crm_leads", { organization_id: casa, pipeline_id: funil, stage_id: registrado, contact_id: contato, title: `Tienda ${sufixo}`, position_in_stage: 1000, custom_fields: { conta_id: org } });
+    const negocio = await inserir("crm_leads", { organization_id: casa, pipeline_id: funil, stage_id: registrado, contact_id: contato, title: `Tienda ${sufixo}`, position_in_stage: 1000, custom_fields: { conta_id: org, ramo: "Ropa" } });
     const etapaDoNegocio = async () => (await db.from("crm_leads").select("stage_id").eq("id", negocio).single()).data?.stage_id;
-    const passoNoNegocio = async () => ((await db.from("crm_leads").select("custom_fields").eq("id", negocio).single()).data?.custom_fields as Record<string, unknown>)?.passo_que_falta;
+    const camposDoNegocio = async () => (await db.from("crm_leads").select("custom_fields").eq("id", negocio).single()).data?.custom_fields as Record<string, unknown>;
+    const passoNoNegocio = async () => (await camposDoNegocio())?.passo_que_falta;
     await rodarCronDaCobranca(request);
     expect(await etapaDoNegocio(), "ainda não entrou: o negócio fica onde nasceu").toBe(registrado);
     expect(await passoNoNegocio()).toBe("Criar a senha e entrar");
@@ -146,7 +151,9 @@ test("[P0] o formulário do site cria a conta em teste, sem cartão, e o sistema
     await page.goto(`/admin/tenants/${org}`);
     const inicio = page.getByRole("region", { name: "Onde o cliente parou" });
     await expect(inicio.getByText("Criar a senha e entrar")).toBeVisible();
-    await expect(inicio.getByText("Ainda não preencheu nada.")).toBeVisible();
+    const passo = (nome: string) => inicio.getByRole("listitem").filter({ hasText: nome });
+    // O cadastro junta o que veio do formulário do site, com o rótulo do funil do dono.
+    for (const dado of ["Ana Ruiz", email, "Ropa", "Ainda não criou"]) await expect(passo("Cadastro").getByText(dado, { exact: true })).toBeVisible();
     await expect(page.getByText("Nunca entrou")).toHaveCount(2);
     await page.getByRole("button", { name: "Copiar link de acesso" }).click();
     const doPainel = page.getByRole("textbox", { name: "Link de acesso" });
@@ -186,6 +193,21 @@ test("[P0] o formulário do site cria a conta em teste, sem cartão, e o sistema
     await expect(page.getByRole("button", { name: "Enviar redefinição de senha" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Copiar link de acesso" })).toHaveCount(0);
 
+    // ── 2a. Último dia sem conectar o WhatsApp: ganha 7 dias, uma vez só ────
+    const fimDoTeste = async () => Date.parse(String((await db.from("cobranca_assinaturas").select("trial_ate").eq("organization_id", org).single()).data?.trial_ate));
+    const encurtar = async () => {
+      const r = await db.from("cobranca_assinaturas").update({ trial_ate: daquiA(1) }).eq("organization_id", org);
+      if (r.error) throw r.error;
+      return fimDoTeste();
+    };
+    const ultimoDia = await encurtar();
+    await rodarCronDaCobranca(request);
+    expect(await fimDoTeste()).toBe(ultimoDia + 7 * 86_400_000);
+    expect((await camposDoNegocio()).teste_ampliado_em).toBe(new Date().toISOString().slice(0, 10));
+    const segundaVez = await encurtar();
+    await rodarCronDaCobranca(request);
+    expect(await fimDoTeste(), "os dias a mais são uma vez só").toBe(segundaVez);
+
     // ── 2b. O primeiro uso, no celular ──────────────────────────────────────
     const chave = await db.from("ai_provider_credentials").insert({
       organization_id: org, provider: "anthropic", label: "E2E teste grátis", ...cifrarComoOProduto("sk-ant-e2e-teste-gratis"),
@@ -208,6 +230,9 @@ test("[P0] o formulário do site cria a conta em teste, sem cartão, e o sistema
     const foto = (nome: string) => cel.screenshot({ path: `${EVIDENCIA}/cel-${nome}.png`, fullPage: true });
     const ajuda = cel.getByTestId("ajuda-pelo-whatsapp");
 
+    const instrucoes = "- Pregunta qué prenda busca, la talla y el color\n- Muestra las opciones disponibles y lleva la conversación al pedido\n- Pasa la conversación a una persona si piden un cambio";
+    const semear = await db.from("organizations").update({ onboarding_state: { treino: { do_que: "Tienda de ropa por WhatsApp", instrucoes, perguntas: [{ rotulo: "Horario", pergunta: "¿En qué horario atiende?" }, { rotulo: "Entrega", pergunta: "¿Hace entregas? ¿A qué zonas?" }] } } } as never).eq("id", org);
+    if (semear.error) throw semear.error;
     await cel.goto("/onboarding");
     await cel.waitForURL(/\/onboarding\/welcome/);
     await cel.locator("#o_que_faz").fill("Tienda de ropa por WhatsApp");
@@ -216,7 +241,10 @@ test("[P0] o formulário do site cria a conta em teste, sem cartão, e o sistema
 
     // Treinar e ver responder vêm antes do telefone.
     await cel.waitForURL(/\/onboarding\/setup-ai/, { timeout: 60_000 });
+    await expect(cel.getByLabel("Así va a atender")).toHaveValue(instrucoes);
+    await cel.getByLabel("¿En qué horario atiende?").fill("Lunes a sábado, de 9 a 18");
     await cel.locator("#name").fill("Lucía");
+    await foto("0-entrenar");
     await cel.getByRole("button", { name: "Crear y continuar" }).click();
     await cel.waitForURL(/\/onboarding\/testar/, { timeout: 60_000 });
     await cel.getByRole("button", { name: "Enviar mensaje", exact: true }).click();
@@ -234,8 +262,11 @@ test("[P0] o formulário do site cria a conta em teste, sem cartão, e o sistema
     // Do outro lado, quem oferece o teste vê onde ela está e o que já contou.
     await page.goto(`/admin/tenants/${org}`);
     await expect(inicio.getByText("Conectar o WhatsApp")).toBeVisible();
-    await expect(inicio.getByText("Tienda de ropa por WhatsApp")).toBeVisible();
-    await expect(inicio.getByText("Lucía")).toBeVisible();
+    await expect(passo("Seu negócio").getByText("Tienda de ropa por WhatsApp", { exact: true })).toBeVisible();
+    const treinar = passo("Atendente de IA");
+    await expect(treinar.getByText("Lucía", { exact: true })).toBeVisible();
+    await expect(treinar.getByText("Lunes a sábado, de 9 a 18", { exact: true })).toBeVisible();
+    await expect(treinar.getByText("Pregunta qué prenda busca")).toBeVisible();
     await inicio.screenshot({ path: `${EVIDENCIA}/painel-onde-o-cliente-parou.png` });
     await page.goto(`/admin/tenants?q=${sufixo}`);
     await expect(page.getByRole("row", { name: new RegExp(`Tienda ${sufixo}`) })).toContainText("Falta: Conectar o WhatsApp");

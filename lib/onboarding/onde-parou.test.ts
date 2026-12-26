@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { OnboardingState } from "@/lib/schemas/onboarding";
 
-import { ondeParou, respostasDoInicio } from "./onde-parou";
+import { ondeParou, oQuePreencheu, type ContaDoInicio } from "./onde-parou";
 
 const TESTE = { lojaLigada: false, verAntesDeConectar: true };
 const FATOS = { entrou: true, conectou: false, atendendo: false };
@@ -32,16 +32,34 @@ describe("ondeParou", () => {
   });
 });
 
-describe("respostasDoInicio", () => {
-  it("mostra o que a pessoa escreveu, e nada do que ela pulou", () => {
-    expect(respostasDoInicio({ welcome, ai }, "Sofía").map((r) => [r.rotulo, r.valor, r.traduzir])).toEqual([
-      ["Negócio", "Parrilla París", false],
-      ["O que faz", "Parrillero", false],
-      ["Onde atende", "Bogotá", true],
-      ["Atendente de IA", "Sofía", false],
-      ["Jeito de falar", "Próximo e caloroso", true],
+describe("oQuePreencheu", () => {
+  const VAZIA: ContaDoInicio = { atendente: null, canais: [], quadro: null };
+  const CONTA: ContaDoInicio = {
+    atendente: { nome: "Sofía", instrucoes: "Atiendes a los clientes de Parrilla París" },
+    canais: [{ telefone: "+573001112233", conectado: true, aberto: false }],
+    quadro: { nome: "Ventas", colunas: ["Nuevo", "Pagó"] },
+  };
+  const ver = (passo: string, state: OnboardingState, conta = CONTA) => oQuePreencheu(passo, state, conta).map((d) => [d.rotulo, d.valor, d.traduzir]);
+  const treino = { do_que: "Parrillero", instrucoes: "- x", perguntas: [], respostas: [{ rotulo: "Horario", valor: "de 9 a 18" }] };
+
+  it("⭐ cada passo mostra o que a pessoa pôs nele, sem marcar para traduzir a palavra dela", () => {
+    expect(ver("welcome", { welcome })).toEqual([["Negócio", "Parrilla París", false], ["O que faz", "Parrillero", false], ["Onde atende", "Bogotá", true]]);
+    expect(ver("setup-ai", { ai, treino })).toEqual([
+      ["Atendente de IA", "Sofía", false], ["Jeito de falar", "Próximo e caloroso", true], ["Horario", "de 9 a 18", false],
+      ["Instruções", "Atiendes a los clientes de Parrilla París", false],
     ]);
-    expect(respostasDoInicio(PULOU_TUDO, "Asistente IA").map((r) => r.rotulo)).toEqual(["Negócio", "O que faz", "Onde atende"]);
-    expect(respostasDoInicio({}, null)).toEqual([]);
+    expect(ver("testar", { teste: { respondeu: true } })).toEqual([["Ele respondeu", "Sim", true]]);
+    expect(ver("connect-whatsapp", {})).toEqual([["Número", "+573001112233", false], ["Conexão", "Conectado", true], ["A IA responde a", "Só aos números de teste", true]]);
+    expect(ver("funil", { funil: {} as never })).toEqual([["Ventas", "Nuevo · Pagó", false]]);
+    expect(ver("invite-team", { team: { invites_sent: 2 } })).toEqual([["Convites enviados", "2", false]]);
+  });
+
+  it("⭐ passo pulado ou não alcançado não inventa dado, mesmo com o atendente e o quadro que já nascem na conta", () => {
+    for (const passo of ["setup-ai", "testar", "funil", "invite-team"]) {
+      expect(ver(passo, PULOU_TUDO), passo).toEqual([]);
+      expect(ver(passo, {}), passo).toEqual([]);
+    }
+    expect(ver("welcome", {})).toEqual([]);
+    expect(ver("connect-whatsapp", {}, VAZIA)).toEqual([]);
   });
 });

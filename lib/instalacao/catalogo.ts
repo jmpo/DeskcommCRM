@@ -217,6 +217,16 @@ export const CATALOGO_DA_INSTALACAO: readonly ChaveDaInstalacao[] = [
     telaDona: "cobranca",
   },
   {
+    chave: "TESTE_GRATIS_DIAS_EXTRAS",
+    rotulo: "Dias a mais para quem não conectou",
+    explicacao:
+      "Quem chega ao último dia do teste sem ter conectado o WhatsApp ganha estes dias, uma vez só. Zero, ninguém ganha.",
+    grupo: "integracao",
+    natureza: "numero",
+    controle: "edita",
+    telaDona: "cobranca",
+  },
+  {
     chave: "AJUDA_WHATSAPP",
     rotulo: "WhatsApp de ajuda para quem está começando",
     explicacao:

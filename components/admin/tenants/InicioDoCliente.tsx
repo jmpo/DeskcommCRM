@@ -1,7 +1,8 @@
 "use client";
 
-/** Onde este cliente parou no início e o que já preencheu (fork, `GET /api/v1/admin/tenants/[id]/inicio`). */
+/** O caminho deste cliente, passo a passo: onde parou e o que preencheu em cada um (fork, `GET /api/v1/admin/tenants/[id]/inicio`). */
 import { useQuery } from "@tanstack/react-query";
+import { Fragment } from "react";
 
 import type { InicioDoCliente as Inicio } from "@/app/api/v1/admin/tenants/[id]/inicio/route";
 import { Badge } from "@/components/ui/badge";
@@ -46,26 +47,28 @@ export function InicioDoCliente({ organizationId }: { organizationId: string }) 
                 : t("Nunca entrou")}
             </p>
           </div>
-          <ol className="grid gap-x-6 sm:grid-cols-2">
-            {inicio.passos.map((p) => (
-              <li key={p.rotulo} className="flex items-center justify-between gap-3 border-b py-2 text-sm">
-                <span>{t(p.rotulo)}</span>
-                <Badge variant={ESTADO[p.estado].variant}>{t(ESTADO[p.estado].rotulo)}</Badge>
+          <ol>
+            {inicio.passos.map((p, i) => (
+              <li key={p.rotulo} className="border-t py-3">
+                <div className="flex items-center justify-between gap-3 text-sm">
+                  <span className="font-medium">
+                    {i + 1}. {t(p.rotulo)}
+                  </span>
+                  <Badge variant={ESTADO[p.estado].variant}>{t(ESTADO[p.estado].rotulo)}</Badge>
+                </div>
+                {p.dados.length > 0 && (
+                  <dl className="mt-2 grid gap-x-4 gap-y-1 text-sm sm:grid-cols-[12rem_1fr]">
+                    {p.dados.map((d, j) => (
+                      <Fragment key={`${d.rotulo}-${j}`}>
+                        <dt className="text-muted-foreground">{t(d.rotulo)}</dt>
+                        <dd className="mb-1 min-w-0 whitespace-pre-line break-words sm:mb-0">{d.traduzir ? t(d.valor) : d.valor}</dd>
+                      </Fragment>
+                    ))}
+                  </dl>
+                )}
               </li>
             ))}
           </ol>
-          {inicio.respostas.length === 0 ? (
-            <p className="text-sm text-muted-foreground">{t("Ainda não preencheu nada.")}</p>
-          ) : (
-            <dl className="space-y-2 text-sm">
-              {inicio.respostas.map((r) => (
-                <div key={r.rotulo} className="flex flex-wrap gap-x-2">
-                  <dt className="text-muted-foreground">{t(r.rotulo)}:</dt>
-                  <dd className="min-w-0 break-words font-medium">{r.traduzir ? t(r.valor) : r.valor}</dd>
-                </div>
-              ))}
-            </dl>
-          )}
         </div>
       )}
     </section>

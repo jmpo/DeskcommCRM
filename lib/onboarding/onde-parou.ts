@@ -51,24 +51,57 @@ export const JEITO_DE_FALAR: Record<PromptTemplate, string> = {
   support_minimal: "Curto e prático",
 };
 
-export interface RespostaDoInicio {
+export interface DadoDoInicio {
   rotulo: string;
   valor: string;
   /** O valor é texto NOSSO (uma opção escolhida), e a tela o traduz; o que a pessoa digitou, não. */
   traduzir: boolean;
 }
 
-/** O que a pessoa preencheu. Só o que existe: campo em branco não vira linha. */
-export function respostasDoInicio(state: OnboardingState, nomeDoAtendente: string | null): RespostaDoInicio[] {
-  const w = state.welcome;
-  const linhas: (RespostaDoInicio | null)[] = [
-    w?.display_name ? { rotulo: "Negócio", valor: w.display_name, traduzir: false } : null,
-    w?.o_que_faz ? { rotulo: "O que faz", valor: w.o_que_faz, traduzir: false } : null,
-    w?.timezone ? { rotulo: "Onde atende", valor: FUSOS_DO_ONBOARDING.find((f) => f.id === w.timezone)?.cidade ?? w.timezone, traduzir: true } : null,
-    state.ai && !state.ai.skipped && nomeDoAtendente ? { rotulo: "Atendente de IA", valor: nomeDoAtendente, traduzir: false } : null,
-    state.ai && !state.ai.skipped && state.ai.prompt_template in JEITO_DE_FALAR
-      ? { rotulo: "Jeito de falar", valor: JEITO_DE_FALAR[state.ai.prompt_template as PromptTemplate], traduzir: true }
-      : null,
-  ];
-  return linhas.filter((l): l is RespostaDoInicio => l !== null);
+/** O que existe na conta e o estado do wizard não guarda. */
+export interface ContaDoInicio {
+  atendente: { nome: string; instrucoes: string } | null;
+  canais: { telefone: string | null; conectado: boolean; aberto: boolean }[];
+  quadro: { nome: string; colunas: string[] } | null;
+}
+
+/** O que a pessoa preencheu em UM passo. Só o que existe: campo em branco não vira linha. */
+export function oQuePreencheu(segmento: string, state: OnboardingState, conta: ContaDoInicio): DadoDoInicio[] {
+  const dela = (rotulo: string, valor: string | null | undefined) => (valor?.trim() ? [{ rotulo, valor: valor.trim(), traduzir: false }] : []);
+  const nosso = (rotulo: string, valor: string) => [{ rotulo, valor, traduzir: true }];
+  switch (segmento) {
+    case "welcome": {
+      const w = state.welcome;
+      if (!w) return [];
+      return [
+        ...dela("Negócio", w.display_name),
+        ...dela("O que faz", w.o_que_faz),
+        ...nosso("Onde atende", FUSOS_DO_ONBOARDING.find((f) => f.id === w.timezone)?.cidade ?? w.timezone),
+      ];
+    }
+    case "setup-ai": {
+      if (!state.ai || state.ai.skipped) return [];
+      const jeito = JEITO_DE_FALAR[state.ai.prompt_template as PromptTemplate];
+      return [
+        ...dela("Atendente de IA", conta.atendente?.nome),
+        ...(jeito ? nosso("Jeito de falar", jeito) : []),
+        ...(state.treino?.respostas ?? []).flatMap((r) => dela(r.rotulo, r.valor)),
+        ...dela("Instruções", conta.atendente?.instrucoes),
+      ];
+    }
+    case "testar":
+      return state.teste && !state.teste.skipped ? nosso("Ele respondeu", state.teste.respondeu ? "Sim" : "Não") : [];
+    case "connect-whatsapp":
+      return conta.canais.flatMap((c) => [
+        ...dela("Número", c.telefone),
+        ...nosso("Conexão", c.conectado ? "Conectado" : "Desconectado"),
+        ...(c.conectado ? nosso("A IA responde a", c.aberto ? "Todos os clientes" : "Só aos números de teste") : []),
+      ]);
+    case "funil":
+      return state.funil && !state.funil.skipped ? dela(conta.quadro?.nome ?? "", conta.quadro?.colunas.join(" · ")) : [];
+    case "invite-team":
+      return state.team && !state.team.skipped ? dela("Convites enviados", String(state.team.invites_sent)) : [];
+    default:
+      return [];
+  }
 }

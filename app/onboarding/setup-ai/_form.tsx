@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { useT } from "@/hooks/i18n/useT";
 
@@ -9,8 +9,15 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { createDefaultAgent, skipAi } from "@/app/actions/onboarding/createDefaultAgent";
-import type { EstadoDoItem, ItemDaColuna, OndeLigar } from "@/lib/ai/guardrails/lista-de-conferencia";
+import { prepararTreino } from "@/app/actions/onboarding/prepararTreino";
+import { Skeleton } from "@/components/ui/skeleton";
+import type {
+  EstadoDoItem,
+  ItemDaColuna,
+  OndeLigar,
+} from "@/lib/ai/guardrails/lista-de-conferencia";
 import { JEITO_DE_FALAR } from "@/lib/onboarding/onde-parou";
+import type { Treino } from "@/lib/onboarding/treino";
 import type { PromptTemplate } from "@/lib/schemas/onboarding";
 import { cn } from "@/lib/utils";
 import { PROVEDOR_POR_ID } from "@/lib/ai/pontos/provedores";
@@ -52,6 +59,29 @@ interface Props {
   capacidades: string[];
   /** O que ele nunca faz — as conferências antes de cada mensagem sair. */
   conferencias: ItemDaColuna[];
+  /** Fork: o que a pessoa contou no primeiro passo. Com isto, o treino chega escrito. */
+  oQueFaz?: string;
+  /** Fork: teste grátis — uma tela curta, com o que é só leitura recolhido. */
+  curto?: boolean;
+}
+
+/** Fork: recolhe o que não é decisão. Fora do teste grátis a tela é a de sempre. */
+function Recolhido({
+  titulo,
+  ativo,
+  children,
+}: {
+  titulo: string;
+  ativo: boolean;
+  children: React.ReactNode;
+}) {
+  if (!ativo) return <>{children}</>;
+  return (
+    <details className="rounded-lg border bg-background p-4">
+      <summary className="cursor-pointer text-sm font-medium">{titulo}</summary>
+      <div className="mt-4 space-y-5">{children}</div>
+    </details>
+  );
 }
 
 /**
@@ -73,30 +103,35 @@ interface Props {
  * o selo visível existe só onde há o que dizer ("sempre" é o silêncio das que
  * rodam sem escolha de ninguém).
  */
-function SeloDoItem({ estado, ondeLigar }: { estado: EstadoDoItem | null; ondeLigar: OndeLigar | null }) {
+function SeloDoItem({
+  estado,
+  ondeLigar,
+}: {
+  estado: EstadoDoItem | null;
+  ondeLigar: OndeLigar | null;
+}) {
   const t = useT();
   if (estado === null) return null;
   if (estado === "so_anota") {
     return (
-      <span className="ml-1">
-        — {t("ligada, mas só anota: ainda não barra nenhuma mensagem")}
-      </span>
+      <span className="ml-1">— {t("ligada, mas só anota: ainda não barra nenhuma mensagem")}</span>
     );
   }
   if (estado === "ligada") {
     return <span className="ml-1">— {t("ligada nesta organização")}</span>;
   }
   const caminho =
-    ondeLigar === "jev" ? t("IA › Provedores de IA › cartão do Jev") : t("IA › Agentes › Confere antes de enviar");
+    ondeLigar === "jev"
+      ? t("IA › Provedores de IA › cartão do Jev")
+      : t("IA › Agentes › Confere antes de enviar");
   return (
     <span className="ml-1">
-      — {t("desligada nesta organização — ligue em")}{" "}
-      <span className="font-medium">{caminho}</span>
+      — {t("desligada nesta organização — ligue em")} <span className="font-medium">{caminho}</span>
     </span>
   );
 }
 
-export function SetupAiForm({ capacidades, conferencias }: Props) {
+export function SetupAiForm({ capacidades, conferencias, oQueFaz, curto = false }: Props) {
   const t = useT();
   // O nome sugerido no idioma da tela ("Asistente IA" em espanhol).
   const [name, setName] = useState(() => t("Atendente IA"));
@@ -112,6 +147,31 @@ export function SetupAiForm({ capacidades, conferencias }: Props) {
   >(null);
   const [regrasNaoSalvas, setRegrasNaoSalvas] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  const [treino, setTreino] = useState<Treino | null>(null);
+  const [instrucoes, setInstrucoes] = useState("");
+  const [respostas, setRespostas] = useState<string[]>([]);
+  const [preparando, setPreparando] = useState(Boolean(oQueFaz));
+
+  useEffect(() => {
+    if (!oQueFaz) return;
+    let vivo = true;
+    prepararTreino()
+      .catch(() => null) // sem o texto pronto, o passo é o de sempre
+      .then((pronto) => {
+        if (!vivo) return;
+        setTreino(pronto);
+        setInstrucoes(pronto?.instrucoes ?? "");
+        setRespostas(
+          (pronto?.perguntas ?? []).map(
+            (p) => pronto?.respostas?.find((r) => r.rotulo === p.rotulo)?.valor ?? "",
+          ),
+        );
+        setPreparando(false);
+      });
+    return () => {
+      vivo = false;
+    };
+  }, [oQueFaz]);
 
   return (
     <form
@@ -156,6 +216,59 @@ export function SetupAiForm({ capacidades, conferencias }: Props) {
         });
       }}
     >
+      {preparando && (
+        <div className="space-y-3 rounded-lg border bg-background p-6" role="status">
+          <p className="text-sm font-medium">
+            {t("Preparando seu atendente com o que você contou…")}
+          </p>
+          <Skeleton className="h-4 w-full" />
+          <Skeleton className="h-4 w-5/6" />
+          <Skeleton className="h-4 w-2/3" />
+        </div>
+      )}
+      {treino && (
+        <div className="space-y-5 rounded-lg border bg-background p-6">
+          <div className="space-y-2">
+            <Label htmlFor="instrucoes">{t("Ele vai atender assim")}</Label>
+            <p className="text-xs text-muted-foreground">
+              {t("Escrevemos com o que você contou. Leia e mude o que quiser.")}
+            </p>
+            <Textarea
+              id="instrucoes"
+              name="instrucoes"
+              value={instrucoes}
+              onChange={(e) => setInstrucoes(e.target.value)}
+              rows={9}
+              maxLength={4000}
+            />
+          </div>
+          {treino.perguntas.length > 0 && (
+            <fieldset className="space-y-3">
+              <legend className="text-sm font-medium">{t("Conte um pouco mais (opcional)")}</legend>
+              <p className="text-xs text-muted-foreground">
+                {t("Com isto ele responde melhor. Pode deixar em branco e completar depois.")}
+              </p>
+              {treino.perguntas.map((p, i) => (
+                <div key={p.pergunta} className="space-y-1">
+                  <Label htmlFor={`resposta-${i}`} className="font-normal">
+                    {p.pergunta}
+                  </Label>
+                  <Input
+                    id={`resposta-${i}`}
+                    name="resposta"
+                    maxLength={500}
+                    value={respostas[i] ?? ""}
+                    onChange={(e) =>
+                      setRespostas((r) => r.map((v, j) => (j === i ? e.target.value : v)))
+                    }
+                  />
+                </div>
+              ))}
+            </fieldset>
+          )}
+        </div>
+      )}
+
       <div className="space-y-5 rounded-lg border bg-background p-6">
         <div className="space-y-2">
           <Label htmlFor="name">{t("Como ele vai se chamar")}</Label>
@@ -173,55 +286,57 @@ export function SetupAiForm({ capacidades, conferencias }: Props) {
           </p>
         </div>
 
-        <fieldset className="space-y-2">
-          <legend className="text-sm font-medium">{t("O jeito dele falar")}</legend>
-          <div className="grid gap-2">
-            {JEITOS.map((j) => (
-              <label
-                key={j.id}
-                className={cn(
-                  "flex cursor-pointer items-start gap-3 rounded-md border p-3 transition-colors",
-                  jeito === j.id ? "border-primary bg-primary/5" : "hover:bg-muted/40",
-                )}
-              >
-                <input
-                  type="radio"
-                  name="prompt_template"
-                  value={j.id}
-                  checked={jeito === j.id}
-                  onChange={() => setJeito(j.id)}
-                  className="mt-1"
-                />
-                <span>
-                  <span className="block text-sm font-medium">{t(j.titulo)}</span>
-                  <span className="block text-xs text-muted-foreground">{t(j.desc)}</span>
-                </span>
-              </label>
-            ))}
-          </div>
-        </fieldset>
+        <Recolhido titulo={t("Jeito de falar e regras da casa (opcional)")} ativo={curto}>
+          <fieldset className="space-y-2">
+            <legend className="text-sm font-medium">{t("O jeito dele falar")}</legend>
+            <div className="grid gap-2">
+              {JEITOS.map((j) => (
+                <label
+                  key={j.id}
+                  className={cn(
+                    "flex cursor-pointer items-start gap-3 rounded-md border p-3 transition-colors",
+                    jeito === j.id ? "border-primary bg-primary/5" : "hover:bg-muted/40",
+                  )}
+                >
+                  <input
+                    type="radio"
+                    name="prompt_template"
+                    value={j.id}
+                    checked={jeito === j.id}
+                    onChange={() => setJeito(j.id)}
+                    className="mt-1"
+                  />
+                  <span>
+                    <span className="block text-sm font-medium">{t(j.titulo)}</span>
+                    <span className="block text-xs text-muted-foreground">{t(j.desc)}</span>
+                  </span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
 
-        <div className="space-y-2">
-          <Label htmlFor="regras_da_casa">{t("As regras da casa (opcional)")}</Label>
-          <Textarea
-            id="regras_da_casa"
-            name="regras_da_casa"
-            value={regras}
-            onChange={(e) => setRegras(e.target.value)}
-            rows={5}
-            maxLength={20000}
-            placeholder={
-              `${t("Nunca prometa desconto sem confirmar com uma pessoa.")}\n` +
-              `${t("Horário de atendimento: 9h às 18h, de segunda a sexta.")}\n` +
-              t("Sempre chame o cliente pelo primeiro nome.")
-            }
-          />
-          <p className="text-xs text-muted-foreground">
-            {t(
-              "O que vale para qualquer atendimento aqui. Pode deixar em branco agora e escrever depois — ele aprende com você ao longo do tempo.",
-            )}
-          </p>
-        </div>
+          <div className="space-y-2">
+            <Label htmlFor="regras_da_casa">{t("As regras da casa (opcional)")}</Label>
+            <Textarea
+              id="regras_da_casa"
+              name="regras_da_casa"
+              value={regras}
+              onChange={(e) => setRegras(e.target.value)}
+              rows={5}
+              maxLength={20000}
+              placeholder={
+                `${t("Nunca prometa desconto sem confirmar com uma pessoa.")}\n` +
+                `${t("Horário de atendimento: 9h às 18h, de segunda a sexta.")}\n` +
+                t("Sempre chame o cliente pelo primeiro nome.")
+              }
+            />
+            <p className="text-xs text-muted-foreground">
+              {t(
+                "O que vale para qualquer atendimento aqui. Pode deixar em branco agora e escrever depois — ele aprende com você ao longo do tempo.",
+              )}
+            </p>
+          </div>
+        </Recolhido>
       </div>
 
       {/*
@@ -230,30 +345,34 @@ export function SetupAiForm({ capacidades, conferencias }: Props) {
         é capaz de fazer — e a primeira pergunta de quem contrata alguém é
         exatamente essa.
       */}
-      <div className="grid gap-3 sm:grid-cols-2">
-        <section className="rounded-lg border bg-background p-4">
-          <h3 className="text-sm font-medium">{t("O que ele já sabe fazer")}</h3>
-          <ul className="mt-2 space-y-1 text-xs text-muted-foreground">
-            {capacidades.map((c) => (
-              <li key={c}>· {c}</li>
-            ))}
-          </ul>
-        </section>
-        <section className="rounded-lg border bg-background p-4">
-          <h3 className="text-sm font-medium">{t("O que ele nunca faz")}</h3>
-          <ul className="mt-2 space-y-1 text-xs text-muted-foreground">
-            {conferencias.map((c) => (
-              <li key={c.nome} data-estado={c.estado ?? "sempre"}>
-                · {c.frase}
-                <SeloDoItem estado={c.estado} ondeLigar={c.ondeLigar} />
-              </li>
-            ))}
-          </ul>
-          <p className="mt-2 text-xs text-muted-foreground">
-            {t("Essas conferências rodam antes de cada mensagem sair. As que dependem de um interruptor aparecem com o estado desta empresa e o caminho para ligar; as demais rodam sempre.")}
-          </p>
-        </section>
-      </div>
+      <Recolhido titulo={t("O que ele sabe fazer e o que nunca faz")} ativo={curto}>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <section className="rounded-lg border bg-background p-4">
+            <h3 className="text-sm font-medium">{t("O que ele já sabe fazer")}</h3>
+            <ul className="mt-2 space-y-1 text-xs text-muted-foreground">
+              {capacidades.map((c) => (
+                <li key={c}>· {c}</li>
+              ))}
+            </ul>
+          </section>
+          <section className="rounded-lg border bg-background p-4">
+            <h3 className="text-sm font-medium">{t("O que ele nunca faz")}</h3>
+            <ul className="mt-2 space-y-1 text-xs text-muted-foreground">
+              {conferencias.map((c) => (
+                <li key={c.nome} data-estado={c.estado ?? "sempre"}>
+                  · {c.frase}
+                  <SeloDoItem estado={c.estado} ondeLigar={c.ondeLigar} />
+                </li>
+              ))}
+            </ul>
+            <p className="mt-2 text-xs text-muted-foreground">
+              {t(
+                "Essas conferências rodam antes de cada mensagem sair. As que dependem de um interruptor aparecem com o estado desta empresa e o caminho para ligar; as demais rodam sempre.",
+              )}
+            </p>
+          </section>
+        </div>
+      </Recolhido>
 
       {regrasNaoSalvas && (
         <div
@@ -291,7 +410,9 @@ export function SetupAiForm({ capacidades, conferencias }: Props) {
           ) : (
             <p className="text-sm">
               {t("Não achei chave")} {provedorLegivel(provedor, t)}{" "}
-              {t("nem cadastrada aqui, nem vinda da instalação. Cole a chave no campo acima («o cérebro dele») e crie o atendente de novo — ou cadastre em")}{" "}
+              {t(
+                "nem cadastrada aqui, nem vinda da instalação. Cole a chave no campo acima («o cérebro dele») e crie o atendente de novo — ou cadastre em",
+              )}{" "}
               <strong>{t("IA › Credenciais")}</strong>.
             </p>
           )}
@@ -343,8 +464,8 @@ export function SetupAiForm({ capacidades, conferencias }: Props) {
             </p>
           ) : (
             <p className="text-sm">
-              {t("Esta instalação ainda não tem a lista de modelos")} {provedorLegivel(provedor, t)}.{" "}
-              {t("Ela é baixada automaticamente uma vez por dia; depois disso, publique em")}{" "}
+              {t("Esta instalação ainda não tem a lista de modelos")} {provedorLegivel(provedor, t)}
+              . {t("Ela é baixada automaticamente uma vez por dia; depois disso, publique em")}{" "}
               <strong>{t("IA › Agentes")}</strong>.
             </p>
           )}
@@ -378,7 +499,9 @@ export function SetupAiForm({ capacidades, conferencias }: Props) {
             {t("Erro do banco de dados:")} <code className="break-all">{naoPublicado}</code>
           </p>
           <p className="text-sm">
-            {t("Tente de novo no botão abaixo (clicar de novo não cria um segundo agente) ou siga agora e publique depois em")}{" "}
+            {t(
+              "Tente de novo no botão abaixo (clicar de novo não cria um segundo agente) ou siga agora e publique depois em",
+            )}{" "}
             <strong>{t("IA › Agentes")}</strong>.
           </p>
           <div className="flex sm:justify-end">

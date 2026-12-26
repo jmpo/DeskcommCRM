@@ -12,9 +12,10 @@
  * As etapas são achadas pelo slug, como nas pontes da agenda e do handoff: funil sem a
  * etapa correspondente só pula aquele passo. Ganho e perda saem das marcas do funil.
  *
- * Funil que declara o campo `passo_que_falta` (ou `paso_que_falta`) recebe nele o passo
- * em que a pessoa parou, no idioma da empresa que vende: é o que o cartão mostra e o que
- * uma mensagem automática pode dizer. Sem o campo declarado, nada é gravado.
+ * O funil recebe só os campos que DECLARAR, cada um com o nome em português ou espanhol: o
+ * passo que falta (`passo_que_falta`/`paso_que_falta`), até quando vai o teste
+ * (`teste_ate`/`prueba_hasta`) e o dia em que ganhou mais dias (`teste_ampliado_em`/
+ * `prueba_ampliada_em`). É o que o cartão mostra e o que uma mensagem automática pode dizer.
  *
  * Só anda PARA A FRENTE. Quem o atendente pôs adiante fica onde está, e quem perdeu o
  * número conectado não volta: a etapa conta até onde a pessoa chegou.
@@ -24,16 +25,27 @@ import { randomUUID } from "node:crypto";
 
 import { moveLeadHandler, updateLeadHandler } from "@/app/api/v1/leads/_handler";
 import { traduzir } from "@/lib/i18n/dicionario";
-import { normalizarIdioma } from "@/lib/i18n/idiomas";
+import { normalizarIdioma, type Idioma } from "@/lib/i18n/idiomas";
 import { logger } from "@/lib/logger";
 import { ehOperante } from "@/lib/organizacao/operante";
 
+import { recuperacaoDoTeste } from "./configuracao";
+import { formatadorDeData } from "./fuso";
 import type { SituacaoDoTeste } from "./recuperacao-do-teste";
 
 const DIAS_DO_FIM_MS = 3 * 24 * 3_600_000;
 // ponytail: teto por rodada; acima disto, paginar por `created_at`.
 const NEGOCIOS_POR_RODADA = 500;
 const CAMPOS_DO_PASSO = ["passo_que_falta", "paso_que_falta"];
+
+/** O que o sistema escreve no negócio; `null` = não há o que dizer, e o campo fica como está. */
+function oQueSeSabe(s: SituacaoDoTeste, idioma: Idioma): [chaves: string[], valor: string | null][] {
+  return [
+    [CAMPOS_DO_PASSO, traduzir(s.falta ?? "Já atende clientes", idioma)],
+    [["teste_ate", "prueba_hasta"], s.trialAte && s.estado === "trial" ? formatadorDeData(idioma, s.fuso, { day: "numeric", month: "long" }).format(s.trialAte) : null],
+    [["teste_ampliado_em", "prueba_ampliada_em"], s.enviadas.mais_dias?.slice(0, 10) ?? null],
+  ];
+}
 /** O funil guarda negócio de meses atrás: depois disto o teste já se decidiu. */
 const IDADE_MAXIMA_MS = 60 * 24 * 3_600_000;
 
@@ -97,7 +109,7 @@ export async function acompanharNoFunil(
     settings: { fields?: { key?: string }[] } | null;
     organizations: { locale: string | null } | null;
   };
-  const campo = settings?.fields?.find((f) => CAMPOS_DO_PASSO.includes(f.key ?? ""))?.key;
+  const declarados = new Set(settings?.fields?.map((f) => f.key));
   const idioma = normalizarIdioma(empresa?.locale);
 
   const [etapas, negocios] = await Promise.all([
@@ -121,8 +133,11 @@ export async function acompanharNoFunil(
     try {
       const s = await ler(conta);
       const ctx = { organization_id: organizationId, actor: { type: "webhook_source" as const, id: "teste-gratis" }, requestId: randomUUID() };
-      const falta = s && traduzir(s.falta ?? "Já atende clientes", idioma);
-      if (campo && falta && n.custom_fields?.[campo] !== falta) await updateLeadHandler(admin as never, ctx, n.id, { custom_fields: { [campo]: falta } });
+      const novos = (s ? oQueSeSabe(s, idioma) : []).flatMap(([chaves, valor]) => {
+        const chave = chaves.find((c) => declarados.has(c));
+        return chave && valor !== null && n.custom_fields?.[chave] !== valor ? [[chave, valor]] : [];
+      });
+      if (novos.length > 0) await updateLeadHandler(admin as never, ctx, n.id, { custom_fields: Object.fromEntries(novos) });
       const passo = s && passoDoTeste(s, agora);
       const alvo = passo && etapaDoPasso(passo, n.stage_id, (etapas.data ?? []) as EtapaDoFunil[]);
       if (!alvo) continue;
@@ -139,4 +154,32 @@ export async function acompanharNoFunil(
     }
   }
   return resumo;
+}
+
+/**
+ * O que a pessoa escreveu no formulário do site, com os rótulos do funil de quem vende: a ficha
+ * da empresa mostra junto do que ela preencheu depois. Só os campos DECLARADOS no funil
+ * escolhido pela instalação; leitura que falha não derruba a ficha.
+ */
+export async function formularioDoTeste(admin: SupabaseClient, conta: string): Promise<{ rotulo: string; valor: string; traduzir: false }[]> {
+  const { funilId } = await recuperacaoDoTeste();
+  if (funilId === null) return [];
+  const { data: funil } = await admin.from("crm_pipelines").select("organization_id, settings").eq("id", funilId).maybeSingle();
+  const { organization_id: organizationId, settings } = (funil ?? {}) as { organization_id?: string; settings?: { fields?: { key?: string; label?: string }[] } };
+  if (!organizationId || !settings?.fields) return [];
+  const { data: negocios } = await admin
+    .from("crm_leads")
+    .select("custom_fields, contacts!crm_leads_contact_id_fkey(phone_number)")
+    .eq("organization_id", organizationId)
+    .eq("pipeline_id", funilId)
+    .or(`custom_fields->>cuenta_id.eq.${conta},custom_fields->>conta_id.eq.${conta}`)
+    .order("created_at", { ascending: false })
+    .limit(1);
+  const negocio = (negocios as unknown as { custom_fields: Record<string, unknown> | null; contacts: { phone_number: string | null } | null }[] | null)?.[0];
+  if (!negocio) return [];
+  const campos = settings.fields.flatMap(({ key, label }) => {
+    const valor = key && !CAMPOS_DO_PASSO.includes(key) ? negocio.custom_fields?.[key] : null;
+    return label && (typeof valor === "string" || typeof valor === "number") && valor !== "" ? [{ rotulo: label, valor: String(valor), traduzir: false as const }] : [];
+  });
+  return [...(negocio.contacts?.phone_number ? [{ rotulo: "WhatsApp", valor: negocio.contacts.phone_number, traduzir: false as const }] : []), ...campos];
 }
