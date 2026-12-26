@@ -5087,11 +5087,15 @@ Spec: `tests/e2e/teste-gratis-sem-cartao.spec.ts` (bloco 2b, 390×844).
 | Autorizar um celular mantém a lista que já existia; ligar para todos só depois de confirmar | idem + `components/onboarding/LigarAtendente.test.tsx` | CI |
 | Quem já tinha parado no telefone volta para o passo de treinar | `lib/onboarding/passos.test.ts` | CI |
 | "Começar a usar" fica acima das explicações, sai do assistente e abre Primeiros passos | `tests/e2e/teste-gratis-sem-cartao.spec.ts` + `tests/unit/fim-do-onboarding-nao-afirma-o-que-nao-entregou.test.tsx` | CI |
+| Uma pergunta só: a IA escreve as instruções, a pessoa lê e corrige, e as perguntas do ramo são opcionais; o texto corrigido e as respostas chegam ao atendente e à memória da empresa | `tests/e2e/teste-gratis-sem-cartao.spec.ts` + `tests/unit/onboarding-treino-escrito.test.tsx` + `app/actions/onboarding/prepararTreino.test.ts` | CI |
+| O dono vê, na lista e na ficha da empresa, o passo que falta e o que a pessoa preencheu em cada um | `tests/e2e/teste-gratis-sem-cartao.spec.ts` + `app/api/v1/admin/tenants/[id]/inicio/route.test.ts` | CI |
+| Último dia sem conectar: ganha os dias a mais uma vez só; na segunda rodada nada muda | idem + `lib/cobranca/recuperacao-do-teste.test.ts` | CI |
 | "Não me chegou o e-mail": o dono copia o link na ficha da empresa e a pessoa entra com ele; com senha criada, só resta a redefinição por e-mail | `tests/e2e/teste-gratis-sem-cartao.spec.ts` + `app/api/v1/admin/tenants/[id]/members/[userId]/access-link/route.test.ts` | CI |
 
 **Não medido no CI:** parear um celular de verdade. O código da tela e o número conectado são dublês.
 
 **Evidência** (PNG em `evidence/teste-gratis-sem-cartao/`):
+- `evidence/teste-gratis-sem-cartao/cel-0-entrenar.png`
 - `evidence/teste-gratis-sem-cartao/cel-1-ver-responder-antes-de-conectar.png`
 - `evidence/teste-gratis-sem-cartao/cel-2-como-conectar.png`
 - `evidence/teste-gratis-sem-cartao/cel-3-codigo-en-el-celular.png`
@@ -5099,3 +5103,6 @@ Spec: `tests/e2e/teste-gratis-sem-cartao.spec.ts` (bloco 2b, 390×844).
 - `evidence/teste-gratis-sem-cartao/cel-5-empezar-a-usar.png`
 - `evidence/teste-gratis-sem-cartao/cel-6-primeros-pasos.png`
 - `evidence/teste-gratis-sem-cartao/painel-copiar-link-de-acesso.png`
+- `evidence/teste-gratis-sem-cartao/link-velho-ja-criou-a-senha.png`
+- `evidence/teste-gratis-sem-cartao/painel-lista-com-o-passo.png`
+- `evidence/teste-gratis-sem-cartao/painel-onde-o-cliente-parou.png`
