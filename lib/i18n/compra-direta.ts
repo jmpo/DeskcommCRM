@@ -5,6 +5,12 @@ export const TEXTOS_COMPRA_DIRETA = {
   "Sua conta no {marca} já existe. Crie sua senha para entrar e conectar seu WhatsApp.": { es: "Su cuenta en {marca} ya existe. Cree su contraseña para entrar y conectar su WhatsApp." },
   "Seu teste grátis no {marca} vai até {data}, sem cartão. Crie sua senha para entrar e conectar seu WhatsApp.": { es: "Su prueba gratis de {marca} va hasta el {data}, sin tarjeta. Cree su contraseña para entrar y conectar su WhatsApp." },
   "O link vale por tempo limitado. Se ele expirar, use “Esqueci minha senha” na tela de entrada, com este mesmo e-mail.": { es: "El enlace vale por tiempo limitado. Si vence, use «Olvidé mi contraseña» en la pantalla de ingreso, con este mismo correo." },
+  "Nesse dia, {valor} serão cobrados no seu cartão e a sua conta continua funcionando sem interrupção. Se quiser cancelar, faça isso antes dessa data em «Plano e cobrança» e nada será cobrado.": {
+    es: "Ese día se cobran {valor} a su tarjeta y su cuenta sigue funcionando sin cortes. Si quiere cancelar, hágalo antes de esa fecha en «Plan y facturación» y no se le cobra nada.",
+    en: "On that day, {valor} will be charged to your card and your account keeps working without interruption. If you want to cancel, do it before that date in “Plan and billing” and nothing will be charged.",
+  },
+  "{valor} mais impostos": { es: "{valor} más impuestos", en: "{valor} plus tax" },
+  "Ver meu plano": { es: "Ver mi plan", en: "View my plan" },
   "Sua conta está pronta": { es: "Su cuenta está lista" },
   "Criar minha senha": { es: "Crear mi contraseña" },
   "Não foi possível abrir o pagamento": { es: "No se pudo abrir el pago" },

@@ -174,6 +174,11 @@ export interface AdaptadorDeCobranca {
    */
   clienteExiste(clienteRef: string): Promise<boolean>;
   /**
+   * Fork: o país deste cliente soma o imposto POR CIMA do preço do plano? Só quem
+   * vende como comerciante registrado (Polar) sabe. Ausente = o preço é o que se cobra.
+   */
+  impostoPorFora?(clienteRef: string): Promise<boolean>;
+  /**
    * null = inválido. Corpo CRU. Tempo constante. Nunca lança.
    *
    * `url` é a URL do aviso COMO CHEGOU. Stripe e Asaas autenticam no cabeçalho e
