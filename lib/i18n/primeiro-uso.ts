@@ -65,4 +65,34 @@ export const TEXTOS_PRIMEIRO_USO = {
   "Agora não": { es: "Ahora no", en: "Not now" },
   "Sim, ligar": { es: "Sí, encenderlo", en: "Yes, turn it on" },
   "Pronto: ele já responde aos seus clientes.": { es: "Listo: ya les responde a sus clientes.", en: "Done: it's now answering your customers." },
+  "Nunca entrou": { es: "Nunca entró", en: "Never signed in" },
+  "Reenviar acesso por e-mail": { es: "Reenviar acceso por correo", en: "Resend access by email" },
+  "Enviar redefinição de senha": { es: "Enviar cambio de contraseña", en: "Send password reset" },
+  "Copiar link de acesso": { es: "Copiar enlace de acceso", en: "Copy access link" },
+  "E-mail enviado. Peça para a pessoa olhar também o spam.": { es: "Correo enviado. Pídale a la persona que mire también el spam.", en: "Email sent. Ask the person to check spam too." },
+  "Não foi possível reenviar o acesso": { es: "No se pudo reenviar el acceso", en: "Couldn't resend the access" },
+  "Mande só para a própria pessoa: quem abrir este link cria a senha e entra na conta. Vale 30 dias e deixa de funcionar quando a senha é criada.": {
+    es: "Envíelo solo a esa persona: quien abra este enlace crea la contraseña y entra a la cuenta. Vale 30 días y deja de funcionar cuando la contraseña se crea.",
+    en: "Send it only to that person: whoever opens this link creates the password and enters the account. It lasts 30 days and stops working once the password is created.",
+  },
+  "Não deu para copiar. Selecione o link e copie à mão.": { es: "No se pudo copiar. Seleccione el enlace y cópielo a mano.", en: "Couldn't copy. Select the link and copy it by hand." },
+  // As recusas da rota de reenvio, que o painel mostra embaixo do aviso.
+  "Membro sem acesso ativo neste tenant.": { es: "Esta persona no tiene acceso activo en esta empresa.", en: "This person has no active access to this company." },
+  "O acesso de um administrador da plataforma só é recuperado por ele mesmo.": {
+    es: "El acceso de un administrador de la plataforma solo lo recupera esa misma persona.",
+    en: "A platform administrator can only recover their own access.",
+  },
+  "Esta pessoa já criou a senha: mande a redefinição para o e-mail dela.": {
+    es: "Esta persona ya creó su contraseña: envíele el cambio de contraseña a su correo.",
+    en: "This person already created a password: send the reset to their email.",
+  },
+  "Já saíram vários e-mails para esta pessoa. Tente de novo em uma hora.": {
+    es: "Ya salieron varios correos para esta persona. Intente de nuevo en una hora.",
+    en: "Several emails already went out to this person. Try again in an hour.",
+  },
+  "O e-mail não saiu. Confira o envio de e-mail da instalação.": {
+    es: "El correo no salió. Revise el envío de correo de la instalación.",
+    en: "The email didn't go out. Check the installation's email settings.",
+  },
+  "Não foi possível enviar o acesso agora.": { es: "No se pudo enviar el acceso ahora.", en: "Couldn't send the access right now." },
 };

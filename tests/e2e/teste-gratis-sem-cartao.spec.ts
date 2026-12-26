@@ -139,9 +139,21 @@ test("[P0] o formulário do site cria a conta em teste, sem cartão, e o sistema
     // O botão da página de obrigado: o link que a rota devolveu, sem passar pelo e-mail.
     const link = corpo.data.access_link ?? "";
     expect(link).toContain("/auth/confirm?type=primeiro_acesso&token_hash=");
+
+    // "Não me chegou o e-mail": quem administra copia o link na ficha da empresa e manda por onde a pessoa responde.
+    await page.goto(`/admin/tenants/${org}`);
+    await expect(page.getByText("Nunca entrou")).toBeVisible();
+    await page.getByRole("button", { name: "Copiar link de acesso" }).click();
+    const doPainel = page.getByRole("textbox", { name: "Link de acesso" });
+    await expect(doPainel).toHaveValue(/\/auth\/confirm\?type=primeiro_acesso&token_hash=/);
+    const linkDoPainel = await doPainel.inputValue();
+    await page.getByRole("button", { name: "Copiar", exact: true }).click();
+    await expect(page.getByText("Link copiado.")).toBeVisible();
+    await page.screenshot({ path: `${EVIDENCIA}/painel-copiar-link-de-acesso.png`, mask: [doPainel] });
+
     const pessoa = await ctx.newPage();
     pessoa.setDefaultTimeout(20_000);
-    await seguirLinkDeAcesso(pessoa, link);
+    await seguirLinkDeAcesso(pessoa, linkDoPainel);
     await expect(pessoa).toHaveURL(/\/login\/reset/);
     await pessoa.locator("#password").fill(senha);
     await pessoa.locator("#password_confirm").fill(senha);
@@ -159,6 +171,10 @@ test("[P0] o formulário do site cria a conta em teste, sem cartão, e o sistema
     await seguirLinkDeAcesso(depois, link);
     await expect(depois).toHaveURL(/\/login$/);
     await curiosa.close();
+    // E o painel já não oferece o link: só a redefinição, para o e-mail da pessoa.
+    await page.goto(`/admin/tenants/${org}`);
+    await expect(page.getByRole("button", { name: "Enviar redefinição de senha" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Copiar link de acesso" })).toHaveCount(0);
 
     // ── 2b. O primeiro uso, no celular ──────────────────────────────────────
     const chave = await db.from("ai_provider_credentials").insert({
@@ -248,11 +264,19 @@ test("[P0] o formulário do site cria a conta em teste, sem cartão, e o sistema
     await expect(ultimoToque).toHaveCount(0);
     await expect(cel.getByText("¡Todo listo!")).toBeVisible();
     expect((await acesso()).ai_gate_mode, "o número saiu do modo de teste").not.toBe("pre_go_live");
+    // "Empezar a usar" fica antes das explicações: no celular, embaixo delas, ninguém o via.
+    const comecar = cel.getByRole("button", { name: "Empezar a usar" });
+    const pecas = cel.getByText("Qué más hay aquí");
+    expect((await comecar.boundingBox())!.y).toBeLessThan((await pecas.boundingBox())!.y);
+    await foto("5-empezar-a-usar");
+    await comecar.click();
+    await cel.waitForURL(/\/app\/primeiros-passos/, { timeout: 60_000 });
+    await expect(cel.getByRole("heading").first()).toBeVisible();
+    await foto("6-primeros-pasos");
     await celular.close();
+    expect((await db.from("organizations").select("onboarded_at").eq("id", org).single()).data?.onboarded_at, "a empresa saiu do assistente").not.toBeNull();
 
     // ── 3. O fim do teste ───────────────────────────────────────────────────
-    const pronta = await db.from("organizations").update({ onboarded_at: new Date().toISOString() }).eq("id", org);
-    if (pronta.error) throw pronta.error;
     const assinatura = async (campos: Record<string, unknown>) => {
       const r = await db.from("cobranca_assinaturas").update(campos).eq("organization_id", org);
       if (r.error) throw r.error;

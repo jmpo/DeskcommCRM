@@ -113,6 +113,17 @@ depois da empresa.
 
 ## 6. Recuperar quem parou no meio
 
+**"Não me chegou o e-mail".** Abra a empresa em `/admin/tenants` e, em Membros, use:
+
+| Botão | Para quem | O que faz |
+|---|---|---|
+| **Reenviar acesso por e-mail** | Quem nunca criou a senha (selo "Nunca entrou") | Manda de novo o link de criar a senha |
+| **Copiar link de acesso** | Quem nunca criou a senha | Mostra o link para você mandar pelo WhatsApp. Mande só para a própria pessoa: quem abre entra na conta |
+| **Enviar redefinição de senha** | Quem já tem senha | Manda a redefinição ao e-mail da pessoa. O link nunca aparece para você |
+
+Os mesmos botões estão na ficha da pessoa, em `/admin/users`. São no máximo 5 e-mails por hora para cada uma, e
+cada envio fica no registro de auditoria.
+
 Em `/admin/cobranca`, aba **Régua**, o cartão **Quem parou no meio do teste grátis** tem duas ajudas.
 As duas nascem desligadas.
 
