@@ -20,6 +20,8 @@ export interface AdminTenantRow {
   created_at: string;
   user_count: Array<{ count: number }> | null;
   conversations_count: Array<{ count: number }> | null;
+  /** O passo em que a empresa parou (`lib/onboarding/onde-parou.ts`); nulo = já passou do início. */
+  falta?: string | null;
 }
 
 export interface AdminTenantsFilters {

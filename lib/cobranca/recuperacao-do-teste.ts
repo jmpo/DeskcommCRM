@@ -26,7 +26,9 @@ import { normalizarIdioma, type Idioma } from "@/lib/i18n/idiomas";
 import { logger } from "@/lib/logger";
 import { ajudaDeQuemComeca } from "@/lib/onboarding/ajuda";
 import { lerFatosDaGuia } from "@/lib/onboarding/guia-de-inicio";
+import { ondeParou } from "@/lib/onboarding/onde-parou";
 import { ehOperante } from "@/lib/organizacao/operante";
+import { onboardingStateSchema } from "@/lib/schemas/onboarding";
 import type { createAdminClient } from "@/lib/supabase/admin";
 
 import { recuperacaoDoTeste } from "./configuracao";
@@ -61,6 +63,8 @@ export interface SituacaoDoTeste {
   readonly entrou: boolean;
   readonly conectou: boolean;
   readonly atendendo: boolean;
+  /** O passo que falta (`lib/onboarding/onde-parou.ts`), em português; `null` = já atende. */
+  readonly falta: string | null;
   /** Quando cada ajuda saiu — `organizations.settings.ajuda_do_teste`. */
   readonly enviadas: Partial<Record<AjudaDoTeste, string>>;
 }
@@ -138,6 +142,8 @@ type LinhaDaOrg = {
   locale: string | null;
   timezone: string | null;
   settings: Record<string, unknown> | null;
+  onboarded_at: string | null;
+  onboarding_state: unknown;
   cobranca_assinaturas: { estado: EstadoDaAssinatura; trial_ate: string | null } | { estado: EstadoDaAssinatura; trial_ate: string | null }[] | null;
 };
 
@@ -145,7 +151,7 @@ type LinhaDaOrg = {
 export async function lerSituacaoDoTeste(admin: SupabaseClient, orgId: string): Promise<SituacaoDoTeste | null> {
   const { data, error } = await admin
     .from("organizations")
-    .select("id, status, suspended_kind, created_at, created_by, locale, timezone, settings, cobranca_assinaturas(estado, trial_ate)")
+    .select("id, status, suspended_kind, created_at, created_by, locale, timezone, settings, onboarded_at, onboarding_state, cobranca_assinaturas(estado, trial_ate)")
     .eq("id", orgId)
     .maybeSingle();
   if (error) throw new Error(`teste grátis: empresa ilegível (${error.code ?? "sem_codigo"})`);
@@ -160,6 +166,13 @@ export async function lerSituacaoDoTeste(admin: SupabaseClient, orgId: string): 
   if (!fatos || dono?.error) return null;
   const pessoa = dono?.data.user ?? null;
   const conectados = fatos.canais.filter((c) => c.utilizavel);
+  const situacao = {
+    // Abrir o link e fechar antes de criar a senha conta como login no provedor de auth, e não é entrar.
+    entrou: Boolean(pessoa?.last_sign_in_at) && !senhaPendente(pessoa),
+    conectou: conectados.length > 0,
+    atendendo: fatos.agentePublicado && conectados.some((c) => c.aberto),
+  };
+  const inicio = onboardingStateSchema.safeParse(org.onboarding_state ?? {});
   return {
     organizationId: orgId,
     status: org.status,
@@ -170,10 +183,8 @@ export async function lerSituacaoDoTeste(admin: SupabaseClient, orgId: string): 
     idioma: normalizarIdioma(org.locale),
     fuso: org.timezone,
     dono: pessoa ? { id: pessoa.id, email: pessoa.email ?? null } : null,
-    // Abrir o link e fechar antes de criar a senha conta como login no provedor de auth, e não é entrar.
-    entrou: Boolean(pessoa?.last_sign_in_at) && !senhaPendente(pessoa),
-    conectou: conectados.length > 0,
-    atendendo: fatos.agentePublicado && conectados.some((c) => c.aberto),
+    ...situacao,
+    falta: ondeParou(inicio.success ? inicio.data : {}, { lojaLigada: env.NUVEMSHOP_ENABLED, verAntesDeConectar: true }, { terminou: org.onboarded_at != null, fatos: situacao }),
     enviadas: (org.settings?.ajuda_do_teste as SituacaoDoTeste["enviadas"] | undefined) ?? {},
   };
 }

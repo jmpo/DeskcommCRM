@@ -84,7 +84,7 @@ test("[P0] o formulário do site cria a conta em teste, sem cartão, e o sistema
     expect(plano.data).toMatchObject({ teto_ia_usd_cents: 5700, teto_ia_teste_usd_cents: 1500 });
 
     // ── 1b. Recuperar quem parou no meio: e-mails e o funil do dono ─────────
-    const funil = await inserir("crm_pipelines", { organization_id: casa, name: `Testes ${sufixo}`, slug: `testes-${sufixo}` });
+    const funil = await inserir("crm_pipelines", { organization_id: casa, name: `Testes ${sufixo}`, slug: `testes-${sufixo}`, settings: { fields: [{ key: "passo_que_falta", label: "Passo que falta", type: "text" }] } });
     const etapa = (name: string, slug: string, position: number) => inserir("crm_stages", { organization_id: casa, pipeline_id: funil, name, slug, position });
     const registrado = await etapa("Registrado", "registrado", 1000);
     const entrou = await etapa("Entrou", "entrou", 2000);
@@ -133,8 +133,10 @@ test("[P0] o formulário do site cria a conta em teste, sem cartão, e o sistema
     const contato = await inserir("contacts", { organization_id: casa, name: "Ana Ruiz" });
     const negocio = await inserir("crm_leads", { organization_id: casa, pipeline_id: funil, stage_id: registrado, contact_id: contato, title: `Tienda ${sufixo}`, position_in_stage: 1000, custom_fields: { conta_id: org } });
     const etapaDoNegocio = async () => (await db.from("crm_leads").select("stage_id").eq("id", negocio).single()).data?.stage_id;
+    const passoNoNegocio = async () => ((await db.from("crm_leads").select("custom_fields").eq("id", negocio).single()).data?.custom_fields as Record<string, unknown>)?.passo_que_falta;
     await rodarCronDaCobranca(request);
     expect(await etapaDoNegocio(), "ainda não entrou: o negócio fica onde nasceu").toBe(registrado);
+    expect(await passoNoNegocio()).toBe("Criar a senha e entrar");
 
     // O botão da página de obrigado: o link que a rota devolveu, sem passar pelo e-mail.
     const link = corpo.data.access_link ?? "";
@@ -142,7 +144,10 @@ test("[P0] o formulário do site cria a conta em teste, sem cartão, e o sistema
 
     // "Não me chegou o e-mail": quem administra copia o link na ficha da empresa e manda por onde a pessoa responde.
     await page.goto(`/admin/tenants/${org}`);
-    await expect(page.getByText("Nunca entrou")).toBeVisible();
+    const inicio = page.getByRole("region", { name: "Onde o cliente parou" });
+    await expect(inicio.getByText("Criar a senha e entrar")).toBeVisible();
+    await expect(inicio.getByText("Ainda não preencheu nada.")).toBeVisible();
+    await expect(page.getByText("Nunca entrou")).toHaveCount(2);
     await page.getByRole("button", { name: "Copiar link de acesso" }).click();
     const doPainel = page.getByRole("textbox", { name: "Link de acesso" });
     await expect(doPainel).toHaveValue(/\/auth\/confirm\?type=primeiro_acesso&token_hash=/);
@@ -153,7 +158,9 @@ test("[P0] o formulário do site cria a conta em teste, sem cartão, e o sistema
 
     const pessoa = await ctx.newPage();
     pessoa.setDefaultTimeout(20_000);
-    await seguirLinkDeAcesso(pessoa, linkDoPainel);
+    // O mesmo token no endereço curto, o do botão do WhatsApp.
+    const noBotao = (url: string) => url.replace("/auth/confirm?type=primeiro_acesso&token_hash=", "/entrar/");
+    await seguirLinkDeAcesso(pessoa, noBotao(linkDoPainel));
     await expect(pessoa).toHaveURL(/\/login\/reset/);
     await pessoa.locator("#password").fill(senha);
     await pessoa.locator("#password_confirm").fill(senha);
@@ -164,12 +171,15 @@ test("[P0] o formulário do site cria a conta em teste, sem cartão, e o sistema
     await pessoa.screenshot({ path: `${EVIDENCIA}/assistente-de-inicio.png`, fullPage: true });
     await rodarCronDaCobranca(request);
     expect(await etapaDoNegocio(), "entrou: o negócio anda sozinho no funil do dono").toBe(entrou);
+    expect(await passoNoNegocio()).toBe("Contar o que o negócio faz");
     // O link antigo não abre mais a conta de quem já tem senha.
     const curiosa = await browser.newContext({ locale: "es-CO" });
     curiosa.on("page", esperarARevelacaoNasCargas);
     const depois = await curiosa.newPage();
     await seguirLinkDeAcesso(depois, link);
-    await expect(depois).toHaveURL(/\/login$/);
+    await expect(depois).toHaveURL(/\/login\?acesso=ja_criado$/);
+    await expect(depois.getByRole("status")).toBeVisible();
+    await depois.screenshot({ path: `${EVIDENCIA}/link-velho-ja-criou-a-senha.png` });
     await curiosa.close();
     // E o painel já não oferece o link: só a redefinição, para o e-mail da pessoa.
     await page.goto(`/admin/tenants/${org}`);
@@ -220,6 +230,16 @@ test("[P0] o formulário do site cria a conta em teste, sem cartão, e o sistema
     expect(conversa.origin + conversa.pathname).toBe("https://wa.me/595974000111");
     expect(conversa.searchParams.get("text")).toContain(`(Tienda ${sufixo})`);
     await foto("2-como-conectar");
+
+    // Do outro lado, quem oferece o teste vê onde ela está e o que já contou.
+    await page.goto(`/admin/tenants/${org}`);
+    await expect(inicio.getByText("Conectar o WhatsApp")).toBeVisible();
+    await expect(inicio.getByText("Tienda de ropa por WhatsApp")).toBeVisible();
+    await expect(inicio.getByText("Lucía")).toBeVisible();
+    await inicio.screenshot({ path: `${EVIDENCIA}/painel-onde-o-cliente-parou.png` });
+    await page.goto(`/admin/tenants?q=${sufixo}`);
+    await expect(page.getByRole("row", { name: new RegExp(`Tienda ${sufixo}`) })).toContainText("Falta: Conectar o WhatsApp");
+    await page.screenshot({ path: `${EVIDENCIA}/painel-lista-com-o-passo.png` });
 
     let conectado = false;
     const canal = await db.from("channel_sessions").insert({

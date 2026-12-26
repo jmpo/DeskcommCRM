@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { createDefaultAgent, skipAi } from "@/app/actions/onboarding/createDefaultAgent";
 import type { EstadoDoItem, ItemDaColuna, OndeLigar } from "@/lib/ai/guardrails/lista-de-conferencia";
+import { JEITO_DE_FALAR } from "@/lib/onboarding/onde-parou";
 import type { PromptTemplate } from "@/lib/schemas/onboarding";
 import { cn } from "@/lib/utils";
 import { PROVEDOR_POR_ID } from "@/lib/ai/pontos/provedores";
@@ -31,17 +32,17 @@ function provedorLegivel(id: string | null, t: (texto: string) => string): strin
 const JEITOS: { id: PromptTemplate; titulo: string; desc: string }[] = [
   {
     id: "ecommerce_friendly",
-    titulo: "Próximo e caloroso",
+    titulo: JEITO_DE_FALAR.ecommerce_friendly,
     desc: "Conversa como gente, puxa assunto, tranquiliza. Bom para quem vende no dia a dia.",
   },
   {
     id: "ecommerce_professional",
-    titulo: "Objetivo e cordial",
+    titulo: JEITO_DE_FALAR.ecommerce_professional,
     desc: "Vai direto ao ponto sem ser seco, e sempre indica o próximo passo.",
   },
   {
     id: "support_minimal",
-    titulo: "Curto e prático",
+    titulo: JEITO_DE_FALAR.support_minimal,
     desc: "Frases curtas, pergunta só o essencial e chama uma pessoa cedo.",
   },
 ];

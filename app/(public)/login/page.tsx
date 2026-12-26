@@ -17,9 +17,9 @@ export const generateMetadata = () => tituloDaTelaPublica((t) => t("Entrar"));
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ next?: string; reset?: string; error?: string }>;
+  searchParams: Promise<{ next?: string; reset?: string; error?: string; acesso?: string }>;
 }) {
-  const { next, reset, error } = await searchParams;
+  const { next, reset, error, acesso } = await searchParams;
   const invite = typeof next === "string" ? next.match(/^\/team\/accept-invite\/([^/?#]+)$/)?.[1] : undefined;
   const convite = invite ? verifyInviteToken(invite) : null;
   // Fora da árvore de `app/app/layout.tsx` — sem `IdiomaProvider` do lado do
@@ -48,6 +48,11 @@ export default async function LoginPage({
           role="status"
         >
           {t("Senha redefinida com sucesso. Entre com a nova senha.")}
+        </div>
+      )}
+      {acesso === "ja_criado" && (
+        <div className="rounded-md border border-primary/30 bg-primary/10 px-3 py-2 text-sm" role="status">
+          {t("Você já criou sua senha. Entre com o seu e-mail e a sua senha.")}
         </div>
       )}
       {error === "link_invalido" && (

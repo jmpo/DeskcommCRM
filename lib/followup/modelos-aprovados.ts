@@ -22,7 +22,7 @@ import { slotKey } from "@/lib/channels/meta/build-components";
 import { renderTemplateBody } from "@/lib/channels/meta/render-template";
 import { isStatusSendable } from "@/lib/channels/meta/template-binding";
 import { deriveTemplateContract } from "@/lib/channels/meta/template-contract";
-import { variavelPreenchivelPeloFluxo } from "@/lib/channels/meta/variaveis-do-fluxo";
+import { ehBotaoDeEntrada, variavelPreenchivelPeloFluxo } from "@/lib/channels/meta/variaveis-do-fluxo";
 
 export interface LinhaDeModeloDoCanal {
   id: string;
@@ -55,7 +55,8 @@ export interface VariavelDoModelo {
   noCabecalho: boolean;
 }
 
-export function modelosQueOFluxoEnvia(linhas: LinhaDeModeloDoCanal[]): ModeloAprovadoDoFluxo[] {
+/** `prefixoDeEntrada`: o botão que o próprio sistema preenche (`ehBotaoDeEntrada`) não barra o modelo nem pede origem. */
+export function modelosQueOFluxoEnvia(linhas: LinhaDeModeloDoCanal[], prefixoDeEntrada?: string): ModeloAprovadoDoFluxo[] {
   const saida: ModeloAprovadoDoFluxo[] = [];
   for (const l of linhas) {
     if (!isStatusSendable(l.status)) continue;
@@ -65,7 +66,8 @@ export function modelosQueOFluxoEnvia(linhas: LinhaDeModeloDoCanal[]): ModeloApr
       ...(l.parameter_format ? { parameter_format: l.parameter_format } : {}),
       components: l.components as never,
     });
-    if (contrato.slots.some((slot) => !variavelPreenchivelPeloFluxo(slot))) continue;
+    const slots = contrato.slots.filter((slot) => !prefixoDeEntrada || !ehBotaoDeEntrada(slot, prefixoDeEntrada));
+    if (slots.some((slot) => !variavelPreenchivelPeloFluxo(slot))) continue;
     saida.push({
       id: l.id,
       name: l.name,
@@ -75,7 +77,7 @@ export function modelosQueOFluxoEnvia(linhas: LinhaDeModeloDoCanal[]): ModeloApr
         language: l.language,
         ...(l.parameter_format ? { parameterFormat: l.parameter_format } : {}),
       }),
-      variaveis: contrato.slots.map((slot) => ({
+      variaveis: slots.map((slot) => ({
         chave: slotKey(slot.address, slot.key),
         marcador: `{{${slot.key}}}`,
         antes: slot.contextBefore,

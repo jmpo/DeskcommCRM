@@ -68,10 +68,13 @@ import { resolverMidiaDoPasso } from '@/lib/followup/midia-do-passo';
 import { isStatusSendable } from '@/lib/channels/meta/template-binding';
 import { deriveTemplateContract } from '@/lib/channels/meta/template-contract';
 import {
+  ehBotaoDeEntrada,
   resolverVariaveisDoModelo,
   variaveisDoModeloSchema,
   type VariaveisDoModelo,
 } from '@/lib/channels/meta/variaveis-do-fluxo';
+import { prefixoDoBotaoDeEntrada } from '@/lib/auth/primeiro-acesso';
+import { tokenDeEntradaDoContato } from '@/lib/cobranca/entrada-do-teste';
 import { nomeDoContato } from '@/lib/contacts/rotulo-do-contato';
 import { camadaLigada, lerCamadasDaOrg } from '../guardrails/camadas-da-org';
 import { classifyPromise } from '../guardrails/promise/semantic';
@@ -1729,7 +1732,11 @@ async function resolveModeloAprovado(
   let values: Record<string, string> = {};
   if (contrato.slots.length > 0) {
     const dados = await dadosParaVariaveis(pool, tenantId, alvoDasVariaveis.contactId);
-    const resolucao = resolverVariaveisDoModelo(contrato, alvoDasVariaveis.variaveis, dados);
+    const prefixo = prefixoDoBotaoDeEntrada();
+    const entrada = contrato.slots.some((slot) => ehBotaoDeEntrada(slot, prefixo))
+      ? { prefixo, token: await tokenDeEntradaDoContato(pool, tenantId, alvoDasVariaveis.contactId) }
+      : undefined;
+    const resolucao = resolverVariaveisDoModelo(contrato, alvoDasVariaveis.variaveis, { ...dados, ...(entrada && { entrada }) });
     if (!resolucao.ok) {
       return {
         tipo: 'recusado',

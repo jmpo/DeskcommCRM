@@ -16,6 +16,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { TemplateContract } from "@/lib/channels/meta/template-contract";
 import {
+  ehBotaoDeEntrada,
   resolverVariaveisDoModelo,
   type DadosParaVariaveis,
 } from "@/lib/channels/meta/variaveis-do-fluxo";
@@ -58,6 +59,38 @@ describe("1. resolução das variáveis", () => {
         "3": "Cafeteira Elétrica",
         "4": "18990",
       },
+    });
+  });
+
+  describe("o botão que leva a criar a senha do teste", () => {
+    const PREFIXO = "https://app.exemplo.com/entrar/";
+    const botao = (contextBefore: string, contextAfter = "") => ({
+      address: { kind: "button" as const, subType: "url" as const, index: 0 }, key: "1", expects: "url_suffix" as const, contextBefore, contextAfter,
+    });
+    const com = (token: string | null) => ({ ...DADOS, entrada: { prefixo: PREFIXO, token } });
+
+    it("⭐ é preenchido pelo sistema, sem origem no passo", () => {
+      const r = resolverVariaveisDoModelo(contrato([corpo("1"), botao(PREFIXO)]), { "1": { kind: "contact_first_name" } }, com("tok"));
+      expect(r).toEqual({ ok: true, values: { "1": "Maria", "button0:1": "tok" } });
+    });
+
+    it("⭐ quem já criou a senha não recebe: o passo é pulado com o motivo", () => {
+      const r = resolverVariaveisDoModelo(contrato([botao(PREFIXO)]), undefined, com(null));
+      expect(r).toMatchObject({ ok: false, problemas: [expect.stringContaining("ainda não a criou")] });
+    });
+
+    it.each([
+      ["outro endereço", "https://outro.com/entrar/", ""],
+      ["o nosso no meio de outro", "https://outro.com/?u=https://app.exemplo.com/entrar/", ""],
+      ["algo depois do token", PREFIXO, "/x"],
+      ["outra página nossa", "https://app.exemplo.com/entrar", ""],
+    ])("⭐ o token nunca vai para %s", (_nome, antes, depois) => {
+      expect(resolverVariaveisDoModelo(contrato([botao(antes, depois)]), undefined, com("tok")).ok).toBe(false);
+    });
+
+    it("endereço longo: o contrato guarda só o fim, e o fim basta", () => {
+      const longo = "https://atendimento.minha-empresa-de-teste.com.br/entrar/";
+      expect(ehBotaoDeEntrada(botao(longo.slice(-40)), longo)).toBe(true);
     });
   });
 

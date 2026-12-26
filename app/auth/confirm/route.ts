@@ -116,7 +116,7 @@ export async function POST(request: NextRequest) {
   if (campo("type") === TIPO_DO_PRIMEIRO_ACESSO) {
     const acesso = await abrirPrimeiroAcesso(createAdminClient(), tokenHash);
     if (acesso.tipo !== "abrir") {
-      const destino = acesso.tipo === "ja_tem_senha" ? "/login" : "/login?error=link_invalido";
+      const destino = acesso.tipo === "ja_tem_senha" ? "/login?acesso=ja_criado" : "/login?error=link_invalido";
       return NextResponse.redirect(new URL(destino, env.NEXT_PUBLIC_APP_URL), 303);
     }
     tokenHash = acesso.tokenHash;

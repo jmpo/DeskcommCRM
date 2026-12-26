@@ -29,10 +29,23 @@ export function senhaPendente(user: Pick<User, "app_metadata"> | null | undefine
   return user?.app_metadata?.senha_pendente === true;
 }
 
-export function linkDoPrimeiroAcesso(userId: string, agora = Date.now()): string {
+const base = () => env.NEXT_PUBLIC_APP_URL.trim().replace(/\/+$/, "");
+
+export function tokenDoPrimeiroAcesso(userId: string, agora = Date.now()): string {
   const corpo = `${userId}.${Math.floor((agora + VALIDADE_MS) / 1_000)}`;
-  const base = env.NEXT_PUBLIC_APP_URL.trim().replace(/\/+$/, "");
-  return `${base}/auth/confirm?type=${TIPO_DO_PRIMEIRO_ACESSO}&token_hash=${corpo}.${assinar(corpo)}`;
+  return `${corpo}.${assinar(corpo)}`;
+}
+
+export function linkDoPrimeiroAcesso(userId: string, agora = Date.now()): string {
+  return `${base()}/auth/confirm?type=${TIPO_DO_PRIMEIRO_ACESSO}&token_hash=${tokenDoPrimeiroAcesso(userId, agora)}`;
+}
+
+/**
+ * O mesmo link no formato do botão de um modelo de WhatsApp, onde só o FIM da URL
+ * varia (`<base>/entrar/{{1}}`, `app/entrar/[token]/route.ts`).
+ */
+export function prefixoDoBotaoDeEntrada(): string {
+  return `${base()}/entrar/`;
 }
 
 /** De quem é o token; `null` quando a assinatura não confere ou ele venceu. */

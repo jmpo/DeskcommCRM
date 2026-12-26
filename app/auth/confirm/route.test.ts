@@ -172,7 +172,7 @@ describe("GET /auth/confirm", () => {
   });
 
   it.each([
-    ["ja_tem_senha", "/login"],
+    ["ja_tem_senha", "/login?acesso=ja_criado"],
     ["invalido", "/login?error=link_invalido"],
   ] as const)("primeiro acesso %s: não chama o provedor e leva a %s", async (tipo, esperado) => {
     const supabase = stubSupabase({ verifyOtp: { data: { user: USUARIO }, error: null }, getUser: { data: { user: null } } });

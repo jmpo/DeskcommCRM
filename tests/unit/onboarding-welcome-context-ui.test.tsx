@@ -16,7 +16,7 @@ it.each([
     const org = "11111111-1111-4111-8111-111111111111";
     f.accept.mockResolvedValue({ ok: false, error });
     const { container } = render(<WelcomeForm orgId={org} defaultOrgName="Empresa A" />);
-    fireEvent.change(screen.getByLabelText("O que vocês fazem?"), {
+    fireEvent.change(screen.getByLabelText("O que o seu negócio vende ou que serviço oferece?"), {
       target: { value: "Serviços de teste" },
     });
     fireEvent.click(screen.getByRole("checkbox"));
@@ -26,6 +26,6 @@ it.each([
     expect(submitted.get("organization_id")).toBe(org);
     expect(submitted.get("display_name")).toBe("Empresa A");
     await waitFor(() => expect(f.toast).toHaveBeenCalledWith(message));
-    expect(screen.getByLabelText("O que vocês fazem?")).toHaveValue("Serviços de teste");
+    expect(screen.getByLabelText("O que o seu negócio vende ou que serviço oferece?")).toHaveValue("Serviços de teste");
   },
 );

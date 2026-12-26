@@ -23,7 +23,7 @@ const HORA = 3_600_000;
 const em = (horas: number) => new Date(AGORA.getTime() + horas * HORA);
 const s = (p: Partial<SituacaoDoTeste> = {}): SituacaoDoTeste => ({
   organizationId: "org", status: "active", suspendedKind: null, estado: "trial", criadaEm: em(-24), trialAte: em(13 * 24), idioma: "es", fuso: "America/Asuncion",
-  dono: { id: "11111111-1111-4111-8111-111111111111", email: "ana@loja.test" }, entrou: false, conectou: false, atendendo: false, enviadas: {}, ...p,
+  dono: { id: "11111111-1111-4111-8111-111111111111", email: "ana@loja.test" }, entrou: false, conectou: false, atendendo: false, falta: "Criar a senha e entrar", enviadas: {}, ...p,
 });
 
 describe("ajudaQueCabe", () => {
@@ -143,5 +143,14 @@ describe("recuperarTestes", () => {
     expect(await recuperarTestes(cliente(), AGORA)).toEqual({ ajudas: 0, etapas: 2, falhas: 0 });
     h.funil.mockRejectedValue(new Error("banco"));
     expect(await recuperarTestes(cliente(), AGORA)).toEqual({ ajudas: 0, etapas: 0, falhas: 1 });
+  });
+
+  it("⭐ quem pulou tudo não \"só falta terminar\": falta conectar", async () => {
+    h.getUserById.mockResolvedValue({ data: { user: { id: "u", email: "a@b.test", last_sign_in_at: em(-2).toISOString(), app_metadata: {} } }, error: null });
+    org.onboarding_state = {
+      welcome: { accepted_at: "x", timezone: "America/Bogota", display_name: "Mela", o_que_faz: "Trabajo" }, whatsapp: { status: "skipped", skipped: true },
+      ai: { agent_id: "", prompt_template: "skipped", skipped: true }, teste: { skipped: true }, funil: { skipped: true }, team: { invites_sent: 0, skipped: true },
+    };
+    expect((await lerSituacaoDoTeste(cliente(), "org"))?.falta).toBe("Conectar o WhatsApp");
   });
 });

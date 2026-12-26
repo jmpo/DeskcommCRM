@@ -104,6 +104,10 @@ export const PUBLIC_PATHS: RegExp[] = [
   // volta do Google não tem, e não pode ter, o cookie.
   /^\/api\/v1\/plataformas-de-anuncio\/google\/callback$/,
   /^\/api\/v1\/integrations\/nuvemshop\/callback$/,
+  // O link do primeiro acesso no botão do WhatsApp (`app/entrar/[token]/route.ts`):
+  // quem toca nele ainda não tem senha. A rota só encaminha; quem confere o token é
+  // o POST de `/auth/confirm`. A forma é a do token, nenhum sub-path nasce público.
+  /^\/entrar\/[0-9a-f.-]{80,140}$/,
   /^\/api\/internal\//,
   // `/api/mcp` e o OAuth dele (`/api/mcp/oauth/{register,authorize,token,revoke}`,
   // migration 9390): bearer ou nenhuma sessão por natureza. A autoridade mora

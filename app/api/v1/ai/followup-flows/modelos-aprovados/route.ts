@@ -13,6 +13,7 @@ import type { NextRequest } from "next/server";
 import { resolveAuthDual, tetoDeEscritaDoToken } from "@/lib/api/auth-dual";
 import { ok, fail } from "@/lib/api/wrappers";
 import { IDIOMA_PADRAO } from "@/lib/i18n/idiomas";
+import { prefixoDoBotaoDeEntrada } from "@/lib/auth/primeiro-acesso";
 import { modelosQueOFluxoEnvia, type LinhaDeModeloDoCanal } from "@/lib/followup/modelos-aprovados";
 
 export const dynamic = "force-dynamic";
@@ -39,5 +40,5 @@ export async function GET(req: NextRequest): Promise<Response> {
     .order("name");
   if (error) return fail("internal_error", error.message, 500, { requestId });
 
-  return ok(modelosQueOFluxoEnvia((data ?? []) as LinhaDeModeloDoCanal[]), { requestId });
+  return ok(modelosQueOFluxoEnvia((data ?? []) as LinhaDeModeloDoCanal[], prefixoDoBotaoDeEntrada()), { requestId });
 }

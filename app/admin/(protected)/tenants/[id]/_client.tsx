@@ -4,6 +4,7 @@ import { useTenantDetail } from "@/hooks/useTenantDetail";
 import { TenantOverview } from "@/components/admin/tenants/TenantOverview";
 import { TenantActions } from "@/components/admin/tenants/TenantActions";
 import { SuspendedBanner } from "@/components/admin/tenants/SuspendedBanner";
+import { InicioDoCliente } from "@/components/admin/tenants/InicioDoCliente";
 import { TenantMembers } from "@/components/admin/tenants/TenantMembers";
 import { useT } from "@/hooks/i18n/useT";
 
@@ -48,6 +49,7 @@ export function TenantOverviewClient({ id, cobrancaLigada = false }: TenantOverv
 
       <div className="grid gap-6 lg:grid-cols-[1fr_280px]">
         <div className="space-y-6">
+          <InicioDoCliente organizationId={organization.id} />
           <TenantOverview
             organization={organization}
             counts={counts}

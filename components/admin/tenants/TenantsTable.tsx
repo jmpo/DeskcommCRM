@@ -157,7 +157,7 @@ export function TenantsTable({
               <TableHead className="w-[140px]">Slug</TableHead>
               <TableHead>{t("Nome")}</TableHead>
               <TableHead className="w-[130px]">CNPJ</TableHead>
-              <TableHead className="w-[110px]">{t("Status")}</TableHead>
+              <TableHead className="w-[150px]">{t("Status")}</TableHead>
               <TableHead className="w-[70px] text-right">{t("Users")}</TableHead>
               <TableHead className="w-[90px] text-right">{t("Conversas")}</TableHead>
               <TableHead className="w-[90px]">{t("Criado em")}</TableHead>
@@ -176,6 +176,7 @@ export function TenantsTable({
                 </TableCell>
                 <TableCell>
                   <StatusBadge status={row.status} onboardedAt={row.onboarded_at} />
+                  {row.falta && <p className="mt-1 text-xs leading-tight text-muted-foreground">{t("Falta: {passo}").replace("{passo}", t(row.falta))}</p>}
                 </TableCell>
                 <TableCell className="text-right tabular-nums">
                   {extractCount(row.user_count)}

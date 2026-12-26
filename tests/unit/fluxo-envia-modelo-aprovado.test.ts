@@ -34,6 +34,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { prefixoDoBotaoDeEntrada } from "@/lib/auth/primeiro-acesso";
 import type { JobRow } from "@/lib/agent-engine/queue/queue";
 
 const runBeforeSend = vi.fn(async (args: Record<string, unknown>) => {
@@ -51,6 +52,9 @@ vi.mock("@/lib/agent-engine/edge/crm/get-lead-context", () => ({
     lgpd: { isAnonymized: false, isProspecting: false, legalBasis: {} },
   })),
 }));
+
+const tokenDeEntradaDoContato = vi.fn(async (..._a: unknown[]): Promise<string | null> => null);
+vi.mock("@/lib/cobranca/entrada-do-teste", () => ({ tokenDeEntradaDoContato: (...a: unknown[]) => tokenDeEntradaDoContato(...a) }));
 
 const runAgentTurn = vi.fn(async () => undefined);
 vi.mock("@/lib/agent-engine/agent/inbound-turn", async (original) => ({
@@ -112,6 +116,8 @@ interface Cenario {
     botoes?: string[];
     /** #4835 — `meta_templates.category`; ausente = coluna nula */
     categoria?: string;
+    /** Fork — botão de URL dinâmica (`…/entrar/{{1}}`) */
+    urlDoBotao?: string;
     /** #4835 — HEADER do modelo: TEXT entra no texto; LOCATION, não */
     cabecalho?: "TEXT" | "LOCATION";
     /** #4835 — texto do FOOTER, se houver */
@@ -144,6 +150,7 @@ function fakePool(c: Cenario) {
       if ((c.modelo.botoes ?? []).length > 0) {
         componentes.push({ type: "BUTTONS", buttons: (c.modelo.botoes ?? []).map((text) => ({ type: "QUICK_REPLY", text })) });
       }
+      if (c.modelo.urlDoBotao) componentes.push({ type: "BUTTONS", buttons: [{ type: "URL", text: "Terminar", url: c.modelo.urlDoBotao }] });
       return {
         rows: [{ components: componentes, parameter_format: "POSITIONAL", status: c.modelo.status, category: c.modelo.categoria ?? null }],
       };
@@ -313,6 +320,38 @@ describe("plano B da mensagem por IA (`fallback_template_id`)", () => {
     await criarHandler(d)(job(PASSO_IA), fakePool({ texto: "oi", ultimoInboundHa: 30 }), { workerId: "w1" });
 
     expect(runAgentTurn).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("o botão que leva a criar a senha do teste (fork)", () => {
+  const modelo = () => ({ status: "APPROVED", texto: "Olá {{1}}, falta um passo.", urlDoBotao: `${prefixoDoBotaoDeEntrada()}{{1}}` });
+  const passo = { template_id: MODELO_ID, template_values: { "1": { kind: "contact_first_name" } } };
+  beforeEach(() => tokenDeEntradaDoContato.mockReset());
+
+  it("⭐ cada pessoa recebe o SEU link, sem nada para configurar no passo", async () => {
+    tokenDeEntradaDoContato.mockResolvedValue("token-dela");
+    const { d, send, completeFollowupTurn } = deps();
+    await criarHandler(d)(job(passo), fakePool({ modelo: modelo(), ultimoInboundHa: 72, contato: { name: "Maria Gómez" } }), { workerId: "w1" });
+
+    expect(tokenDeEntradaDoContato).toHaveBeenCalledWith(expect.anything(), ORG, LEAD);
+    expect(send.mock.calls[0]![0].template).toEqual({ name: "lembrete_cafeteira", language: "es", values: { "1": "Maria", "button0:1": "token-dela" } });
+    expect(runBeforeSend.mock.calls[0]![0].body).not.toContain("token-dela");
+    expect(resultado(completeFollowupTurn).kind).toBe("sent");
+  });
+
+  it("⭐ quem já criou a senha não recebe nada: o passo é pulado", async () => {
+    tokenDeEntradaDoContato.mockResolvedValue(null);
+    const { d, completeFollowupTurn } = deps();
+    await criarHandler(d)(job(passo), fakePool({ modelo: modelo(), ultimoInboundHa: 72, contato: { name: "Maria Gómez" } }), { workerId: "w1" });
+
+    expect(runBeforeSend).not.toHaveBeenCalled();
+    expect(resultado(completeFollowupTurn)).toMatchObject({ kind: "skipped", reason: expect.stringContaining("ainda não a criou") });
+  });
+
+  it("modelo sem esse botão não procura conta nenhuma", async () => {
+    const { d } = deps();
+    await criarHandler(d)(job({ template_id: MODELO_ID }), fakePool({ modelo: { status: "APPROVED" }, ultimoInboundHa: 72 }), { workerId: "w1" });
+    expect(tokenDeEntradaDoContato).not.toHaveBeenCalled();
   });
 });
 

@@ -12,13 +12,19 @@
  * As etapas são achadas pelo slug, como nas pontes da agenda e do handoff: funil sem a
  * etapa correspondente só pula aquele passo. Ganho e perda saem das marcas do funil.
  *
+ * Funil que declara o campo `passo_que_falta` (ou `paso_que_falta`) recebe nele o passo
+ * em que a pessoa parou, no idioma da empresa que vende: é o que o cartão mostra e o que
+ * uma mensagem automática pode dizer. Sem o campo declarado, nada é gravado.
+ *
  * Só anda PARA A FRENTE. Quem o atendente pôs adiante fica onde está, e quem perdeu o
  * número conectado não volta: a etapa conta até onde a pessoa chegou.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { randomUUID } from "node:crypto";
 
-import { moveLeadHandler } from "@/app/api/v1/leads/_handler";
+import { moveLeadHandler, updateLeadHandler } from "@/app/api/v1/leads/_handler";
+import { traduzir } from "@/lib/i18n/dicionario";
+import { normalizarIdioma } from "@/lib/i18n/idiomas";
 import { logger } from "@/lib/logger";
 import { ehOperante } from "@/lib/organizacao/operante";
 
@@ -27,6 +33,7 @@ import type { SituacaoDoTeste } from "./recuperacao-do-teste";
 const DIAS_DO_FIM_MS = 3 * 24 * 3_600_000;
 // ponytail: teto por rodada; acima disto, paginar por `created_at`.
 const NEGOCIOS_POR_RODADA = 500;
+const CAMPOS_DO_PASSO = ["passo_que_falta", "paso_que_falta"];
 /** O funil guarda negócio de meses atrás: depois disto o teste já se decidiu. */
 const IDADE_MAXIMA_MS = 60 * 24 * 3_600_000;
 
@@ -82,10 +89,16 @@ export async function acompanharNoFunil(
   agora: Date,
 ): Promise<{ movidos: number; falhas: number }> {
   const resumo = { movidos: 0, falhas: 0 };
-  const { data: funil, error: erroDoFunil } = await admin.from("crm_pipelines").select("organization_id").eq("id", funilId).maybeSingle();
+  const { data: funil, error: erroDoFunil } = await admin.from("crm_pipelines").select("organization_id, settings, organizations(locale)").eq("id", funilId).maybeSingle();
   if (erroDoFunil) throw new Error(`funil do teste ilegível (${erroDoFunil.code ?? "sem_codigo"})`);
   if (!funil) return resumo; // apagado depois de escolhido: a tela mostra "Nenhum"
-  const organizationId = (funil as { organization_id: string }).organization_id;
+  const { organization_id: organizationId, settings, organizations: empresa } = funil as unknown as {
+    organization_id: string;
+    settings: { fields?: { key?: string }[] } | null;
+    organizations: { locale: string | null } | null;
+  };
+  const campo = settings?.fields?.find((f) => CAMPOS_DO_PASSO.includes(f.key ?? ""))?.key;
+  const idioma = normalizarIdioma(empresa?.locale);
 
   const [etapas, negocios] = await Promise.all([
     admin.from("crm_stages").select("id, slug, position, is_won, is_lost").eq("organization_id", organizationId).eq("pipeline_id", funilId).eq("is_archived", false),
@@ -107,12 +120,15 @@ export async function acompanharNoFunil(
     if (typeof conta !== "string" || !UUID.test(conta)) continue;
     try {
       const s = await ler(conta);
+      const ctx = { organization_id: organizationId, actor: { type: "webhook_source" as const, id: "teste-gratis" }, requestId: randomUUID() };
+      const falta = s && traduzir(s.falta ?? "Já atende clientes", idioma);
+      if (campo && falta && n.custom_fields?.[campo] !== falta) await updateLeadHandler(admin as never, ctx, n.id, { custom_fields: { [campo]: falta } });
       const passo = s && passoDoTeste(s, agora);
       const alvo = passo && etapaDoPasso(passo, n.stage_id, (etapas.data ?? []) as EtapaDoFunil[]);
       if (!alvo) continue;
       await moveLeadHandler(
         admin as never,
-        { organization_id: organizationId, actor: { type: "webhook_source", id: "teste-gratis" }, requestId: randomUUID() },
+        ctx,
         n.id,
         { to_stage_id: alvo.id, ...(alvo.is_lost ? { lost_reason: "no_response" } : {}) },
       );
