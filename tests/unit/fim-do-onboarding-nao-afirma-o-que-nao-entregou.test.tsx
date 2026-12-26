@@ -82,6 +82,14 @@ describe("a última página do wizard concorda com o banco", () => {
     expect(texto).toContain("Falta um toque: ele ainda não responde aos seus clientes");
   });
 
+  it("⭐ «Começar a usar» vem antes das peças, e nenhuma peça é link: antes dele o app devolve a pessoa para cá", () => {
+    const peca = { href: "/app/inbox", label: "Inbox", comoChamar: "As conversas", porQue: "x", comoFunciona: ["y"] };
+    render(<DoneClient itens={todosCumpridos()} pecas={[peca] as never} noAr />);
+    const botao = screen.getByRole("button", { name: "Começar a usar" });
+    expect(botao.compareDocumentPosition(screen.getByText("As conversas")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "As conversas" })).toBeNull();
+  });
+
   it("no ar e sem pendências: é a frase de sempre", () => {
     const texto = tela(todosCumpridos(), true);
 

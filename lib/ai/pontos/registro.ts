@@ -294,6 +294,16 @@ export const PONTOS_DE_IA: readonly PontoDeIa[] = [
     registraEm: "llm_calls",
   },
   {
+    id: "onboarding_treino",
+    rotulo: "Escrever o treino do atendente novo",
+    oQueFaz: "No primeiro uso, transforma o que a pessoa contou do negócio nas instruções do atendente, para ela ler e corrigir antes de criar.",
+    papel: "melhorar",
+    exige: {},
+    emissor: "lib/onboarding/treino.ts",
+    sintomaDeFalha: "O passo Treinar abre sem o texto pronto, e o atendente nasce com as instruções gerais.",
+    registraEm: "llm_calls",
+  },
+  {
     id: "draft_suggestion",
     rotulo: "Sugerir resposta ao atendente",
     oQueFaz:

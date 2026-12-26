@@ -9,7 +9,7 @@
  * sem passar por nada disso. Lido a cada uso, sem memo: trocar pela tela vale
  * no worker na hora (mesmo contrato de `lib/instalacao/config.ts`).
  */
-import { PROVEDORES_DE_COBRANCA, type ProvedorDeCobranca } from "@/lib/cobranca/vocabulario";
+import { DIAS_EXTRAS_MAXIMO, PROVEDORES_DE_COBRANCA, type ProvedorDeCobranca } from "@/lib/cobranca/vocabulario";
 import { valorDaInstalacao, type ValorDaInstalacao } from "@/lib/instalacao/config";
 
 /** D-5: 7 dias por padrão, ajustável de 5 a 30. O piso mora aqui também (boleto + fim de semana). */
@@ -28,10 +28,22 @@ export async function toleranciaDias(): Promise<number> {
   return Math.min(TOLERANCIA_MAXIMA_DIAS, Math.max(TOLERANCIA_MINIMA_DIAS, dias));
 }
 
-/** Fork: os e-mails de ajuda a quem parou no meio do teste, e o funil que acompanha cada um. Ambos nascem desligados. */
-export async function recuperacaoDoTeste(): Promise<{ emails: boolean; funilId: string | null }> {
-  const [emails, funil] = await Promise.all([valorDaInstalacao("TESTE_GRATIS_EMAILS"), valorDaInstalacao("TESTE_GRATIS_FUNIL")]);
-  return { emails: doBanco(emails) === "ligado", funilId: doBanco(funil) };
+/**
+ * Fork: os e-mails de ajuda a quem parou no meio do teste, o funil que acompanha cada um e os
+ * dias a mais de quem chega ao fim sem ter conectado o WhatsApp. Os três nascem desligados.
+ */
+export async function recuperacaoDoTeste(): Promise<{ emails: boolean; funilId: string | null; diasExtras: number }> {
+  const [emails, funil, dias] = await Promise.all([
+    valorDaInstalacao("TESTE_GRATIS_EMAILS"),
+    valorDaInstalacao("TESTE_GRATIS_FUNIL"),
+    valorDaInstalacao("TESTE_GRATIS_DIAS_EXTRAS"),
+  ]);
+  const extras = Number(doBanco(dias) ?? 0);
+  return {
+    emails: doBanco(emails) === "ligado",
+    funilId: doBanco(funil),
+    diasExtras: Number.isInteger(extras) ? Math.min(DIAS_EXTRAS_MAXIMO, Math.max(0, extras)) : 0,
+  };
 }
 
 /** O provedor das assinaturas NOVAS (D-8). As antigas seguem no provedor da linha. */

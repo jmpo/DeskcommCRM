@@ -888,6 +888,52 @@ describe("onboarding: o que o funcionário sabe sobre o negócio", () => {
     expect(redirects).toEqual([]);
   });
 
+  // Fork: o treino escrito pela IA (`lib/onboarding/treino.ts`).
+  describe("o treino que a IA escreveu", () => {
+    const TREINO = {
+      do_que: "roupa esportiva",
+      instrucoes: "- Pergunte o tamanho",
+      perguntas: [{ rotulo: "Horário", pergunta: "Que horas abre?" }, { rotulo: "Entrega", pergunta: "Entrega onde?" }],
+    };
+    const comTreino = (treino = TREINO) => {
+      const estado = montarBanco();
+      estado.onboardingState = { welcome: { accepted_at: "x", timezone: "America/Sao_Paulo", display_name: "QA", o_que_faz: "roupa esportiva" }, treino };
+      return estado;
+    };
+    const enviar = async (campos: Record<string, string | string[]>) => {
+      const dados = formulario("Lia", "Nunca prometa desconto.");
+      for (const [nome, valor] of Object.entries(campos)) for (const v of [valor].flat()) dados.append(nome, v);
+      await createDefaultAgent(dados).catch((err: Error) => {
+        if (!err.message.startsWith("NEXT_REDIRECT")) throw err;
+      });
+    };
+    const prompt = (estado: Estado) => String((estado.versoes[0] as { system_prompt?: string }).system_prompt ?? "");
+
+    it("⭐ o texto corrigido vai para o prompt; as respostas, para a memória da empresa, antes das regras", async () => {
+      const estado = comTreino();
+      await enviar({ instrucoes: "- Pergunte a cor", resposta: ["", "Toda a cidade"] });
+      expect(prompt(estado)).toContain("- Pergunte a cor");
+      expect(prompt(estado)).not.toContain("Pergunte o tamanho");
+      expect(estado.memoria[0]).toMatchObject({ content: "Entrega: Toda a cidade\nNunca prometa desconto." });
+      expect(estado.onboardingState.treino).toMatchObject({ instrucoes: "- Pergunte a cor", respostas: [{ rotulo: "Entrega", valor: "Toda a cidade" }] });
+    });
+
+    it("⭐ quem não esperou o texto aparecer leva o rascunho; quem o apagou fica sem ele", async () => {
+      const semEsperar = comTreino();
+      await enviar({});
+      expect(prompt(semEsperar)).toContain("- Pergunte o tamanho");
+      const apagou = comTreino();
+      await enviar({ instrucoes: "" });
+      expect(prompt(apagou)).not.toContain("Pergunte o tamanho");
+    });
+
+    it("⭐ rascunho feito com outra resposta não entra", async () => {
+      const estado = comTreino({ ...TREINO, do_que: "trabalho" });
+      await enviar({});
+      expect(prompt(estado)).not.toContain("Pergunte o tamanho");
+    });
+  });
+
   it("o prompt sabe o nome do negócio (e não fala de loja online)", async () => {
     // Dois dos três jeitos de falar diziam "loja online"/"e-commerce" — numa
     // clínica, o atendente se apresentava como sendo de outro negócio.

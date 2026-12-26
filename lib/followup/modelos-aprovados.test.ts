@@ -56,4 +56,17 @@ describe("modelos que um passo de fluxo consegue mandar sozinho", () => {
     ]);
     expect(lista).toEqual([]);
   });
+
+  it("⭐ o botão de criar a senha é do sistema: o modelo entra, e só pede origem para o resto", () => {
+    const modelo = {
+      ...linha("s", "APPROVED", "Olá {{1}}"),
+      components: [
+        { type: "BODY", text: "Olá {{1}}" },
+        { type: "BUTTONS", buttons: [{ type: "URL", text: "Terminar", url: "https://app.exemplo.com/entrar/{{1}}" }] },
+      ],
+    };
+    expect(modelosQueOFluxoEnvia([modelo])).toEqual([]);
+    expect(modelosQueOFluxoEnvia([modelo], "https://outro.com/entrar/")).toEqual([]);
+    expect(modelosQueOFluxoEnvia([modelo], "https://app.exemplo.com/entrar/")[0]?.variaveis.map((v) => v.chave)).toEqual(["1"]);
+  });
 });

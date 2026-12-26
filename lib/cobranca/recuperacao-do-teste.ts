@@ -1,20 +1,24 @@
 /**
  * RECUPERAR QUEM PAROU NO MEIO DO TESTE GRÁTIS (fork) — roda no cron horário da
- * cobrança. São duas tarefas independentes, cada uma com sua chave em
- * /admin/cobranca › Régua, e as duas nascem desligadas:
+ * cobrança. São três tarefas independentes, cada uma com sua chave em
+ * /admin/cobranca › Régua, e as três nascem desligadas:
  *
  *  1. E-MAILS DE AJUDA: um por obstáculo, com o botão do passo que falta. Param
  *     sozinhos quando o atendente está no ar e nos 3 últimos dias, em que quem fala
  *     é a régua (`trial_acabando`);
  *  2. O FUNIL DE QUEM VENDE (`funil-do-teste.ts`): o negócio de cada pessoa anda
- *     sozinho conforme ela avança.
+ *     sozinho conforme ela avança;
+ *  3. DIAS A MAIS: quem chega ao último dia sem ter conectado o WhatsApp não testou nada,
+ *     e quase não custou. Ganha os dias que a tela disser, uma vez só.
  *
- * As duas leem a MESMA situação, tirada de fatos do banco (entrou, tem número,
+ * As três leem a MESMA situação, tirada de fatos do banco (entrou, tem número,
  * publicou o agente) e nunca do passo em que o assistente de início ficou: a pessoa
  * pode ter pulado o assistente e estar atendendo.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { randomUUID } from "node:crypto";
 
+import { audit } from "@/lib/audit";
 import { linkDoPrimeiroAcesso, senhaPendente } from "@/lib/auth/primeiro-acesso";
 import { marcaDaSaida } from "@/lib/branding/saida";
 import { sendEmail } from "@/lib/email/roteador";
@@ -26,7 +30,9 @@ import { normalizarIdioma, type Idioma } from "@/lib/i18n/idiomas";
 import { logger } from "@/lib/logger";
 import { ajudaDeQuemComeca } from "@/lib/onboarding/ajuda";
 import { lerFatosDaGuia } from "@/lib/onboarding/guia-de-inicio";
+import { ondeParou } from "@/lib/onboarding/onde-parou";
 import { ehOperante } from "@/lib/organizacao/operante";
+import { onboardingStateSchema } from "@/lib/schemas/onboarding";
 import type { createAdminClient } from "@/lib/supabase/admin";
 
 import { recuperacaoDoTeste } from "./configuracao";
@@ -46,7 +52,7 @@ const ULTIMA_HORA = 19;
 // ponytail: teto por rodada; com mais de 500 testes ao mesmo tempo, paginar como `rodada.ts`.
 const TESTES_POR_RODADA = 500;
 
-export type AjudaDoTeste = "entrar" | "entrar_de_novo" | "conectar" | "publicar";
+export type AjudaDoTeste = "entrar" | "entrar_de_novo" | "conectar" | "publicar" | "mais_dias";
 
 export interface SituacaoDoTeste {
   readonly organizationId: string;
@@ -61,6 +67,8 @@ export interface SituacaoDoTeste {
   readonly entrou: boolean;
   readonly conectou: boolean;
   readonly atendendo: boolean;
+  /** O passo que falta (`lib/onboarding/onde-parou.ts`), em português; `null` = já atende. */
+  readonly falta: string | null;
   /** Quando cada ajuda saiu — `organizations.settings.ajuda_do_teste`. */
   readonly enviadas: Partial<Record<AjudaDoTeste, string>>;
 }
@@ -86,6 +94,13 @@ export function ajudaQueCabe(s: SituacaoDoTeste, agora: Date): AjudaDoTeste | nu
   }
   const falta: AjudaDoTeste = s.conectou ? "publicar" : "conectar";
   return s.enviadas[falta] ? null : falta;
+}
+
+/** No último dia do teste, quem ainda não conectou o WhatsApp ganha mais dias. Uma vez só. */
+export function cabemMaisDias(s: SituacaoDoTeste, agora: Date): boolean {
+  if (s.estado !== "trial" || !ehOperante(s.status) || s.conectou || s.trialAte === null || s.enviadas.mais_dias) return false;
+  const resta = s.trialAte.getTime() - agora.getTime();
+  return resta > 0 && resta <= DIA_MS;
 }
 
 export function textoDaAjuda(
@@ -118,6 +133,14 @@ export function textoDaAjuda(
         ),
         botao: { rotulo: t("Continuar de onde parei"), href: `${o.base}/app` },
       };
+    case "mais_dias":
+      return {
+        titulo: t("Seu teste grátis agora vai até {data}"),
+        corpo: t(
+          "Seu teste estava para terminar e o seu WhatsApp ainda não está conectado, então demos mais dias, sem cartão. Falta pouco: a conta guardou o passo em que você parou, e se preferir a gente faz com você.",
+        ),
+        botao: { rotulo: t("Continuar de onde parei"), href: o.linkDeEntrada },
+      };
     case "publicar":
       return {
         titulo: t("Seu WhatsApp está conectado. Falta ligar o atendente"),
@@ -138,6 +161,8 @@ type LinhaDaOrg = {
   locale: string | null;
   timezone: string | null;
   settings: Record<string, unknown> | null;
+  onboarded_at: string | null;
+  onboarding_state: unknown;
   cobranca_assinaturas: { estado: EstadoDaAssinatura; trial_ate: string | null } | { estado: EstadoDaAssinatura; trial_ate: string | null }[] | null;
 };
 
@@ -145,7 +170,7 @@ type LinhaDaOrg = {
 export async function lerSituacaoDoTeste(admin: SupabaseClient, orgId: string): Promise<SituacaoDoTeste | null> {
   const { data, error } = await admin
     .from("organizations")
-    .select("id, status, suspended_kind, created_at, created_by, locale, timezone, settings, cobranca_assinaturas(estado, trial_ate)")
+    .select("id, status, suspended_kind, created_at, created_by, locale, timezone, settings, onboarded_at, onboarding_state, cobranca_assinaturas(estado, trial_ate)")
     .eq("id", orgId)
     .maybeSingle();
   if (error) throw new Error(`teste grátis: empresa ilegível (${error.code ?? "sem_codigo"})`);
@@ -160,6 +185,13 @@ export async function lerSituacaoDoTeste(admin: SupabaseClient, orgId: string): 
   if (!fatos || dono?.error) return null;
   const pessoa = dono?.data.user ?? null;
   const conectados = fatos.canais.filter((c) => c.utilizavel);
+  const situacao = {
+    // Abrir o link e fechar antes de criar a senha conta como login no provedor de auth, e não é entrar.
+    entrou: Boolean(pessoa?.last_sign_in_at) && !senhaPendente(pessoa),
+    conectou: conectados.length > 0,
+    atendendo: fatos.agentePublicado && conectados.some((c) => c.aberto),
+  };
+  const inicio = onboardingStateSchema.safeParse(org.onboarding_state ?? {});
   return {
     organizationId: orgId,
     status: org.status,
@@ -170,10 +202,8 @@ export async function lerSituacaoDoTeste(admin: SupabaseClient, orgId: string): 
     idioma: normalizarIdioma(org.locale),
     fuso: org.timezone,
     dono: pessoa ? { id: pessoa.id, email: pessoa.email ?? null } : null,
-    // Abrir o link e fechar antes de criar a senha conta como login no provedor de auth, e não é entrar.
-    entrou: Boolean(pessoa?.last_sign_in_at) && !senhaPendente(pessoa),
-    conectou: conectados.length > 0,
-    atendendo: fatos.agentePublicado && conectados.some((c) => c.aberto),
+    ...situacao,
+    falta: ondeParou(inicio.success ? inicio.data : {}, { lojaLigada: env.NUVEMSHOP_ENABLED, verAntesDeConectar: true }, { terminou: org.onboarded_at != null, fatos: situacao }),
     enviadas: (org.settings?.ajuda_do_teste as SituacaoDoTeste["enviadas"] | undefined) ?? {},
   };
 }
@@ -199,16 +229,60 @@ async function marcarEnvio(admin: ReturnType<typeof createAdminClient>, orgId: s
   return !escrita && Boolean(salva);
 }
 
+/**
+ * O prazo primeiro, a marca depois: se a marca falhar, o pior é a pessoa ganhar os dias outra vez;
+ * na ordem contrária, ficaria marcada sem ter ganhado. A trava é a data que foi lida (numa faixa de
+ * 1 ms: o banco guarda microssegundos, e a igualdade exata nunca casaria). Quem já deixou o cartão
+ * fica de fora: a data da cobrança é do provedor, não nossa.
+ */
+async function darMaisDias(admin: SupabaseClient, s: SituacaoDoTeste, dias: number, agora: Date): Promise<Date | null> {
+  const de = s.trialAte;
+  if (!de) return null;
+  const ate = new Date(de.getTime() + dias * DIA_MS);
+  const { data, error } = await admin
+    .from("cobranca_assinaturas")
+    // `ultimo_aviso` volta a nulo para o aviso de fim do teste valer também para a data nova (`regua.ts`).
+    .update({ trial_ate: ate.toISOString(), ultimo_aviso: null, ultimo_aviso_em: null, updated_at: agora.toISOString() })
+    .eq("organization_id", s.organizationId)
+    .eq("estado", "trial")
+    .eq("assinaturas_vivas", 0)
+    .gte("trial_ate", de.toISOString())
+    .lt("trial_ate", new Date(de.getTime() + 1).toISOString())
+    .select("organization_id")
+    .maybeSingle();
+  if (error) throw new Error(`teste grátis: dias a mais não gravados (${error.code ?? "sem_codigo"})`);
+  if (!data) return null;
+  await marcarEnvio(admin, s.organizationId, "mais_dias", agora);
+  void audit({
+    action: "cobranca.prazo_concedido",
+    actorUserId: null,
+    bypassedRls: true,
+    organizationId: s.organizationId,
+    resourceType: "cobranca_assinatura",
+    resourceId: s.organizationId,
+    requestId: randomUUID(),
+    metadata: { motivo: "teste_sem_conectar", dias, ate: ate.toISOString() },
+  });
+  return ate;
+}
+
 async function mandarAjuda(admin: SupabaseClient, s: SituacaoDoTeste, ajuda: AjudaDoTeste, agora: Date): Promise<boolean> {
+  if (!s.dono?.email || !s.trialAte || !(await marcarEnvio(admin, s.organizationId, ajuda, agora))) return false;
+  return escreverPara(s, ajuda, agora);
+}
+
+async function escreverPara(s: SituacaoDoTeste, ajuda: AjudaDoTeste, agora: Date): Promise<boolean> {
   const { dono, trialAte } = s;
-  if (!dono?.email || !trialAte || !(await marcarEnvio(admin, s.organizationId, ajuda, agora))) return false;
+  if (!dono?.email || !trialAte) return false;
   const marca = await marcaDaSaida(s.organizationId, { semMemo: true });
+  const base = env.NEXT_PUBLIC_APP_URL.replace(/\/+$/, "");
   const texto = textoDaAjuda(ajuda, {
     idioma: s.idioma,
     marca: marca.nome,
     ate: formatadorDeData(s.idioma, s.fuso, { day: "numeric", month: "long" }).format(trialAte),
-    linkDeEntrada: linkDoPrimeiroAcesso(dono.id, agora.getTime()),
-    base: env.NEXT_PUBLIC_APP_URL.replace(/\/+$/, ""),
+    // Quem já criou a senha entra pela porta de sempre: o link de primeiro acesso não abre mais nada.
+    linkDeEntrada: s.entrou ? `${base}/app` : linkDoPrimeiroAcesso(dono.id, agora.getTime()),
+    base,
   });
   const ajudaNoWhatsApp = await ajudaDeQuemComeca();
   const convite = ajudaNoWhatsApp
@@ -228,10 +302,10 @@ async function mandarAjuda(admin: SupabaseClient, s: SituacaoDoTeste, ajuda: Aju
   return r.ok;
 }
 
-export async function recuperarTestes(admin: SupabaseClient, agora = new Date()): Promise<{ ajudas: number; etapas: number; falhas: number }> {
-  const resumo = { ajudas: 0, etapas: 0, falhas: 0 };
-  const { emails, funilId } = await recuperacaoDoTeste();
-  if (!emails && funilId === null) return resumo;
+export async function recuperarTestes(admin: SupabaseClient, agora = new Date()): Promise<{ ajudas: number; etapas: number; prorrogados: number; falhas: number }> {
+  const resumo = { ajudas: 0, etapas: 0, prorrogados: 0, falhas: 0 };
+  const { emails, funilId, diasExtras } = await recuperacaoDoTeste();
+  if (!emails && funilId === null && diasExtras === 0) return resumo;
 
   const lidas = new Map<string, Promise<SituacaoDoTeste | null>>();
   const ler = (orgId: string) => {
@@ -258,6 +332,31 @@ export async function recuperarTestes(admin: SupabaseClient, agora = new Date())
         const s = await ler(orgId);
         const ajuda = s && ajudaQueCabe(s, agora);
         if (ajuda && (await mandarAjuda(admin, s, ajuda, agora))) resumo.ajudas += 1;
+      } catch (e) {
+        falhou(orgId, e);
+      }
+    }
+  }
+  if (diasExtras > 0) {
+    const { data, error } = await admin
+      .from("cobranca_assinaturas")
+      .select("organization_id")
+      .eq("estado", "trial")
+      .eq("assinaturas_vivas", 0)
+      .gt("trial_ate", agora.toISOString())
+      .lte("trial_ate", new Date(agora.getTime() + DIA_MS).toISOString())
+      .limit(TESTES_POR_RODADA);
+    if (error) falhou(null, new Error(`testes no fim ilegíveis (${error.code ?? "sem_codigo"})`));
+    for (const { organization_id: orgId } of (data ?? []) as { organization_id: string }[]) {
+      try {
+        const s = await ler(orgId);
+        const ate = s && cabemMaisDias(s, agora) ? await darMaisDias(admin, s, diasExtras, agora) : null;
+        if (!s || !ate) continue;
+        resumo.prorrogados += 1;
+        // O funil, logo abaixo, já vê a data nova.
+        const depois = { ...s, trialAte: ate, enviadas: { ...s.enviadas, mais_dias: agora.toISOString() } };
+        lidas.set(orgId, Promise.resolve(depois));
+        if (emails && (await escreverPara(depois, "mais_dias", agora))) resumo.ajudas += 1;
       } catch (e) {
         falhou(orgId, e);
       }

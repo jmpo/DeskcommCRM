@@ -24,6 +24,9 @@
 import { z } from "zod";
 
 import type { AdminTenantRow } from "@/hooks/useAdminTenants";
+import { env } from "@/lib/env";
+import { ondeParou } from "@/lib/onboarding/onde-parou";
+import { onboardingStateSchema } from "@/lib/schemas/onboarding";
 import type { createAdminClient } from "@/lib/supabase/admin";
 
 // ---------------------------------------------------------------------------
@@ -71,6 +74,20 @@ function decodeCursor(cursor: string): CursorPayload | null {
 // A leitura
 // ---------------------------------------------------------------------------
 
+type LinhaLida = AdminTenantRow & {
+  onboarding_state?: unknown;
+  cobranca_assinaturas?: { estado: string } | { estado: string }[] | null;
+};
+
+/** Fork: quem ainda está no início sai com o passo em que parou. O estado bruto fica no servidor. */
+function comOndeParou({ onboarding_state, cobranca_assinaturas, ...row }: LinhaLida): AdminTenantRow {
+  if (row.status !== "active" || row.onboarded_at !== null) return row;
+  const assinatura = Array.isArray(cobranca_assinaturas) ? cobranca_assinaturas[0] : cobranca_assinaturas;
+  const lido = onboardingStateSchema.safeParse(onboarding_state ?? {});
+  const ctx = { lojaLigada: env.NUVEMSHOP_ENABLED, verAntesDeConectar: assinatura?.estado === "trial" };
+  return { ...row, falta: ondeParou(lido.success ? lido.data : {}, ctx, { terminou: false }) };
+}
+
 export interface PaginaDeTenants {
   page: AdminTenantRow[];
   has_more: boolean;
@@ -100,6 +117,8 @@ export async function listarTenants(
       suspended_at,
       suspended_kind,
       created_at,
+      onboarding_state,
+      cobranca_assinaturas(estado),
       user_count:user_organizations!user_organizations_organization_id_fkey(count),
       conversations_count:conversations!conversations_organization_id_fkey(count)
     `,
@@ -128,7 +147,7 @@ export async function listarTenants(
   const { data, error } = await query;
   if (error) return { page: [], has_more: false, nextCursor: null, error };
 
-  const rows = (data ?? []) as AdminTenantRow[];
+  const rows = ((data ?? []) as unknown as LinhaLida[]).map(comOndeParou);
   const has_more = rows.length > limit;
   const page = has_more ? rows.slice(0, limit) : rows;
 

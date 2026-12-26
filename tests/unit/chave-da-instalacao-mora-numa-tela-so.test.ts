@@ -53,7 +53,7 @@ describe("uma chave da instalação mora numa tela só", () => {
       "EFI_CLIENT", "EFI_WEBHOOK_TOKEN", "POLAR_ACCESS_TOKEN", "POLAR_WEBHOOK_SECRET",
       "STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET",
       // Fork: a recuperação do teste grátis, na aba Régua. Não são credenciais.
-      "TESTE_GRATIS_EMAILS", "TESTE_GRATIS_FUNIL",
+      "TESTE_GRATIS_DIAS_EXTRAS", "TESTE_GRATIS_EMAILS", "TESTE_GRATIS_FUNIL",
     ]);
     // As oito credenciais são segredo: cifradas no banco, a tela vê só os 4 últimos.
     for (const chave of [

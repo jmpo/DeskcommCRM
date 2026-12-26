@@ -102,6 +102,9 @@ Em teste grátis, o assistente mostra o atendente respondendo **antes** de pedir
 empresa, treinar, conversar com ele na tela, conectar, funil e equipe. Fora do teste, o telefone segue logo
 depois da empresa.
 
+- **Uma pergunta só.** A pessoa conta o que vende, e a IA escreve as instruções do atendente para ela ler e
+  corrigir, com até três perguntas do ramo, todas opcionais. Usa o modelo e o teto de gasto da empresa em
+  teste. O pedido proíbe inventar preço, horário ou endereço; sem IA, o passo segue com o texto de sempre.
 - **Duas formas de conectar, com o mesmo destaque.** Com código QR serve o WhatsApp comum e leva uns 2
   minutos; no próprio celular, um código no lugar do QR. Com a API oficial da Meta, a pessoa entra com o
   Facebook da empresa e confirma: é a recomendada para o dia a dia. Dá para trocar depois.
@@ -113,8 +116,23 @@ depois da empresa.
 
 ## 6. Recuperar quem parou no meio
 
-Em `/admin/cobranca`, aba **Régua**, o cartão **Quem parou no meio do teste grátis** tem duas ajudas.
-As duas nascem desligadas.
+**Onde cada um parou.** Em `/admin/tenants`, a lista mostra o passo que falta, e a ficha da empresa abre com
+**Onde o cliente parou**: o cadastro (com o que veio do formulário, nos campos que o funil do teste declara) e
+cada passo do início com o que a pessoa preencheu nele.
+
+**"Não me chegou o e-mail".** Abra a empresa em `/admin/tenants` e, em Membros, use:
+
+| Botão | Para quem | O que faz |
+|---|---|---|
+| **Reenviar acesso por e-mail** | Quem nunca criou a senha (selo "Nunca entrou") | Manda de novo o link de criar a senha |
+| **Copiar link de acesso** | Quem nunca criou a senha | Mostra o link para você mandar pelo WhatsApp. Mande só para a própria pessoa: quem abre entra na conta |
+| **Enviar redefinição de senha** | Quem já tem senha | Manda a redefinição ao e-mail da pessoa. O link nunca aparece para você |
+
+Os mesmos botões estão na ficha da pessoa, em `/admin/users`. São no máximo 5 e-mails por hora para cada uma, e
+cada envio fica no registro de auditoria.
+
+Em `/admin/cobranca`, aba **Régua**, o cartão **Quem parou no meio do teste grátis** tem três ajudas.
+As três nascem desligadas.
 
 **E-mails de ajuda.** Um e-mail com o passo que falta, no máximo um por dia, das 9 às 19 h da empresa:
 
@@ -135,7 +153,13 @@ sozinho, de hora em hora. Para isso:
   `atendiendo`) e `acabando` (ou `por_vencer`). A que não existir é pulada;
 - quem assina vai para a etapa de ganho; quem é suspenso ou cancela, para a de perda.
 
-O negócio só anda para a frente: o que você mover à mão continua onde está.
+O negócio só anda para a frente: o que você mover à mão continua onde está. O sistema também preenche os
+campos que o funil declarar: `passo_que_falta` (ou `paso_que_falta`), `teste_ate` (ou `prueba_hasta`) e
+`teste_ampliado_em` (ou `prueba_ampliada_em`), que servem às suas mensagens automáticas.
+
+**Dias a mais para quem não conectou.** Quem chega às últimas 24 horas do teste sem ter conectado o WhatsApp
+ganha os dias que você escrever, uma vez só, e recebe um e-mail avisando (se os e-mails de ajuda estiverem
+ligados). Quem já deixou o cartão fica de fora: a data da cobrança é do provedor.
 
 ## Para não ser surpresa
 

@@ -121,6 +121,28 @@ export function DoneClient({
       </ul>
 
       {/*
+        ANTES do que é só leitura: no celular o botão ficava embaixo de sete cartões, e
+        em 26/12/2026 as duas pessoas que chegaram ao fim do teste grátis não o viram
+        ("Agora o que faço?"). Sem este toque a empresa segue presa no wizard.
+      */}
+      <div className="mx-auto max-w-sm">
+        <Button
+          type="button"
+          size="lg"
+          className="w-full"
+          disabled={pending}
+          onClick={() =>
+            startTransition(async () => {
+              const res = await finishOnboarding();
+              if (res && !res.ok) toast.error(`${t("Falha:")} ${res.error}`);
+            })
+          }
+        >
+          {pending ? t("Finalizando...") : t("Começar a usar")}
+        </Button>
+      </div>
+
+      {/*
         O wizard acabava aqui, com um botão que entregava a pessoa numa caixa de
         conversas vazia. Ela tinha acabado de montar um funcionário e não fazia
         ideia de que existe um lugar onde ele pede ajuda, outro que mostra quem
@@ -150,9 +172,8 @@ export function DoneClient({
         <ul className="grid gap-2 sm:grid-cols-2">
           {pecas.map((p) => (
             <li key={p.href} className="rounded-md border p-3">
-              <a href={p.href} className="text-sm font-medium underline-offset-2 hover:underline">
-                {t(p.comoChamar)}
-              </a>
+              {/* Sem link: até "Começar a usar", qualquer tela do app devolve a pessoa para cá. */}
+              <span className="text-sm font-medium">{t(p.comoChamar)}</span>
               <span className="ml-1 text-xs text-muted-foreground">({t(p.label)})</span>
               <p className="mt-1 text-xs text-muted-foreground">{t(p.porQue)}</p>
 
@@ -178,21 +199,6 @@ export function DoneClient({
           ))}
         </ul>
       </section>
-
-      <div className="flex justify-center">
-        <Button
-          type="button"
-          disabled={pending}
-          onClick={() =>
-            startTransition(async () => {
-              const res = await finishOnboarding();
-              if (res && !res.ok) toast.error(`${t("Falha:")} ${res.error}`);
-            })
-          }
-        >
-          {pending ? t("Finalizando...") : t("Começar a usar")}
-        </Button>
-      </div>
     </div>
   );
 }

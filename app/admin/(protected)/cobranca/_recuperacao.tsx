@@ -14,17 +14,19 @@ import { Switch } from "@/components/ui/switch";
 import { useTelefoneExemplo } from "@/hooks/contacts/useTelefoneExemplo";
 import { useT } from "@/hooks/i18n/useT";
 import { apiClient } from "@/lib/api/client";
+import { DIAS_EXTRAS_MAXIMO } from "@/lib/cobranca/vocabulario";
 import type { FunilOferecido } from "@/lib/cobranca/funis-de-quem-administra";
 
 const NENHUM = "nenhum";
 
 /** Fork: recuperar quem parou no meio do teste grátis. `lib/cobranca/recuperacao-do-teste.ts`. */
-export function RecuperacaoDoTeste({ atual, funis }: { atual: { emails: boolean; funilId: string | null; whatsapp: string | null }; funis: FunilOferecido[] }) {
+export function RecuperacaoDoTeste({ atual, funis }: { atual: { emails: boolean; funilId: string | null; whatsapp: string | null; diasExtras: number }; funis: FunilOferecido[] }) {
   const t = useT();
   const router = useRouter();
   const [emails, setEmails] = useState(atual.emails);
   const [funil, setFunil] = useState(atual.funilId ?? NENHUM);
   const [whatsapp, setWhatsapp] = useState(atual.whatsapp ? `+${atual.whatsapp}` : "");
+  const [dias, setDias] = useState(String(atual.diasExtras));
   const exemplo = useTelefoneExemplo();
   const [ocupado, setOcupado] = useState(false);
   // O funil pode ser de uma empresa que esta pessoa não administra: aparece, para salvar não o apagar.
@@ -33,7 +35,7 @@ export function RecuperacaoDoTeste({ atual, funis }: { atual: { emails: boolean;
   async function salvar() {
     setOcupado(true);
     try {
-      await apiClient.patch("/api/v1/admin/cobranca/recuperacao", { emails, funil_id: funil === NENHUM ? null : funil, whatsapp });
+      await apiClient.patch("/api/v1/admin/cobranca/recuperacao", { emails, funil_id: funil === NENHUM ? null : funil, whatsapp, dias_extras: Number(dias) || 0 });
       toast.success(t("Recuperação salva."));
       router.refresh();
     } catch (e) {
@@ -91,6 +93,22 @@ export function RecuperacaoDoTeste({ atual, funis }: { atual: { emails: boolean;
         />
         <p className="text-xs text-muted-foreground">
           {t("Aparece em todos os passos do início e nos e-mails de ajuda, com a mensagem já escrita: a empresa e o passo em que a pessoa parou. Vazio, não aparece.")}
+        </p>
+      </div>
+      <div className="space-y-1">
+        <Label htmlFor="dias-extras">{t("Dias a mais para quem não conectou")}</Label>
+        <Input
+          id="dias-extras"
+          type="number"
+          inputMode="numeric"
+          min={0}
+          max={DIAS_EXTRAS_MAXIMO}
+          value={dias}
+          onChange={(e) => setDias(e.target.value)}
+          className="w-24"
+        />
+        <p className="text-xs text-muted-foreground">
+          {t("Quem chega ao último dia do teste sem ter conectado o WhatsApp ganha estes dias, uma vez só, e recebe um e-mail avisando. Zero, ninguém ganha.")}
         </p>
       </div>
       <Button disabled={ocupado} onClick={() => void salvar()}>

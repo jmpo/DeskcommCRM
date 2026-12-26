@@ -69,6 +69,19 @@ describe("lista de empresas preserva a relação direta e as contagens", () => {
     expect(result.has_more).toBe(false);
     expect(f.calls).toContainEqual(["limit", 31]);
   });
+  it("⭐ empresa no início sai com o passo que falta, e o estado bruto não sai do servidor", async () => {
+    const f = fixture();
+    const inicio = { status: "active", onboarded_at: null, onboarding_state: { welcome: { accepted_at: "x", timezone: "America/Bogota", display_name: "Mela" } } };
+    f.state.rows = [
+      { ...f.row, ...inicio, cobranca_assinaturas: { estado: "trial" } },
+      { ...f.row, ...inicio, cobranca_assinaturas: null },
+      { ...f.row, ...inicio, onboarded_at: "2026-01-02T00:00:00Z" },
+    ] as never;
+    const { page } = await listarTenants(f.client, { limit: 30 });
+    expect(page.map((r) => r.falta)).toEqual(["Treinar o atendente", "Conectar o WhatsApp", undefined]);
+    for (const r of page) expect(Object.keys(r)).not.toEqual(expect.arrayContaining(["onboarding_state"]));
+    expect(page[0]).not.toHaveProperty("cobranca_assinaturas");
+  });
   it("preserva filtros de onboarding e busca", async () => {
     const f = fixture();
     await listarTenants(f.client, { limit: 30, status: "onboarding", q: "fixture" });

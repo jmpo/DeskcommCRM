@@ -1,6 +1,6 @@
 /**
- * PATCH /api/v1/admin/cobranca/recuperacao — os e-mails de ajuda do teste grátis e o
- * funil que acompanha cada um (fork). A única escritora de `TESTE_GRATIS_*`.
+ * PATCH /api/v1/admin/cobranca/recuperacao — os e-mails de ajuda do teste grátis, o funil
+ * que acompanha cada um e os dias a mais de quem não conectou (fork). A única escritora de `TESTE_GRATIS_*`.
  *
  * O funil tem de ser de uma empresa em que quem salva é administrador: o sistema passa
  * a mover negócios dele, e dali se vê o andamento das empresas em teste.
@@ -17,6 +17,7 @@ import { audit } from "@/lib/audit";
 import { falhaDaEscritaDePlatformAdmin, requirePlatformAdminEscrita, type PlatformAdminContext } from "@/lib/auth/requirePlatformAdmin";
 import { recuperacaoDoTeste } from "@/lib/cobranca/configuracao";
 import { funisDeQuemAdministra } from "@/lib/cobranca/funis-de-quem-administra";
+import { DIAS_EXTRAS_MAXIMO } from "@/lib/cobranca/vocabulario";
 import { requireSupportWrite } from "@/lib/impersonate/support";
 import { gravarPelaTela, voltarAoAmbiente } from "@/lib/instalacao/config";
 import { moduloLigado } from "@/lib/instalacao/modulos";
@@ -25,7 +26,12 @@ import { createAdminClient } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
 
-const corpoSchema = z.strictObject({ emails: z.boolean(), funil_id: z.string().uuid().nullable(), whatsapp: z.string().trim().max(32) });
+const corpoSchema = z.strictObject({
+  emails: z.boolean(),
+  funil_id: z.string().uuid().nullable(),
+  whatsapp: z.string().trim().max(32),
+  dias_extras: z.number().int().min(0).max(DIAS_EXTRAS_MAXIMO),
+});
 
 export async function PATCH(req: NextRequest) {
   const supportDenied = await requireSupportWrite();
@@ -41,7 +47,7 @@ export async function PATCH(req: NextRequest) {
   if (!(await moduloLigado(admin, "cobranca"))) return fail("not_found", "Not found", 404, { requestId });
   const corpo = corpoSchema.safeParse(await req.json().catch(() => null));
   if (!corpo.success) return fail("validation_failed", "Escolha um funil da lista.", 422, { requestId, details: corpo.error.flatten() });
-  const { emails, funil_id: funilId } = corpo.data;
+  const { emails, funil_id: funilId, dias_extras: diasExtras } = corpo.data;
   const whatsapp = numeroDeAjuda(corpo.data.whatsapp);
   if (corpo.data.whatsapp !== "" && whatsapp === null) {
     return fail("validation_failed", "Escreva o WhatsApp de ajuda com o código do país.", 422, { requestId });
@@ -57,6 +63,7 @@ export async function PATCH(req: NextRequest) {
     funilId === null
       ? voltarAoAmbiente("TESTE_GRATIS_FUNIL")
       : gravarPelaTela("TESTE_GRATIS_FUNIL", funilId, { ehSegredo: false, ator: ctx.user.id }),
+    gravarPelaTela("TESTE_GRATIS_DIAS_EXTRAS", String(diasExtras), { ehSegredo: false, ator: ctx.user.id }),
     whatsapp === null
       ? voltarAoAmbiente("AJUDA_WHATSAPP")
       : gravarPelaTela("AJUDA_WHATSAPP", whatsapp, { ehSegredo: false, ator: ctx.user.id }),
@@ -69,7 +76,7 @@ export async function PATCH(req: NextRequest) {
     bypassedRls: true,
     resourceType: "platform_config",
     requestId,
-    metadata: { de, para: { emails, funilId, comWhatsApp: whatsapp !== null } },
+    metadata: { de, para: { emails, funilId, diasExtras, comWhatsApp: whatsapp !== null } },
   });
-  return ok({ emails, funil_id: funilId, whatsapp }, { requestId });
+  return ok({ emails, funil_id: funilId, whatsapp, dias_extras: diasExtras }, { requestId });
 }

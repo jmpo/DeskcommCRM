@@ -40,6 +40,7 @@ export interface ResumoDaRodada {
   devolvidasDaCota: number;
   ajudasDoTeste: number;
   etapasDoTeste: number;
+  testesProrrogados: number;
 }
 
 export const LIMITE_DA_RECONCILIACAO = 50;
@@ -57,7 +58,7 @@ interface Reconciliavel {
 const instante = (v: string | null) => (v === null ? Number.MIN_SAFE_INTEGER : Date.parse(v));
 
 export async function rodadaDaCobranca(admin: SupabaseClient, deps: DependenciasDaCobranca = {}): Promise<ResumoDaRodada> {
-  const resumo: ResumoDaRodada = { relidas: 0, falhas: 0, avisos: 0, suspensas: 0, reativadas: 0, canceladas: 0, avisosDeIa: 0, avisosDeCota: 0, devolvidasDaCota: 0, ajudasDoTeste: 0, etapasDoTeste: 0 };
+  const resumo: ResumoDaRodada = { relidas: 0, falhas: 0, avisos: 0, suspensas: 0, reativadas: 0, canceladas: 0, avisosDeIa: 0, avisosDeCota: 0, devolvidasDaCota: 0, ajudasDoTeste: 0, etapasDoTeste: 0, testesProrrogados: 0 };
   const contar = (acao: AcaoDaRegua["tipo"]) => {
     if (acao === "avisar") resumo.avisos += 1;
     else if (acao === "suspender") resumo.suspensas += 1;
@@ -133,6 +134,7 @@ export async function rodadaDaCobranca(admin: SupabaseClient, deps: Dependencias
   const testes = await recuperarTestes(admin);
   resumo.ajudasDoTeste = testes.ajudas;
   resumo.etapasDoTeste = testes.etapas;
+  resumo.testesProrrogados = testes.prorrogados;
   resumo.falhas += testes.falhas;
   return resumo;
 }

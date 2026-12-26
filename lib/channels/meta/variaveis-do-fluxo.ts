@@ -25,6 +25,10 @@
  * não mandar. Variável que não é texto (imagem do cabeçalho, sufixo de link de
  * botão) também é recusada: contato e negócio não têm de onde tirar uma imagem.
  *
+ * A exceção (fork) é o botão que leva quem abriu um teste a criar a senha,
+ * `<app>/entrar/{{1}}`: o valor é do sistema, não do passo, e por isso não pede
+ * origem no editor. Ver `lib/cobranca/entrada-do-teste.ts`.
+ *
  * Puro e sem I/O: o editor, o motor e o worker importam daqui.
  */
 import { z } from "zod";
@@ -76,6 +80,23 @@ export interface DadosParaVariaveis {
   nomeDoContato: string | null;
   /** `custom_fields` do negócio mais recente do contato. */
   camposDoNegocio: Record<string, unknown>;
+  /** O botão que leva a criar a senha; `token` nulo = esta pessoa não tem o que criar. */
+  entrada?: { prefixo: string; token: string | null };
+}
+
+/**
+ * É o botão `<app>/entrar/{{1}}` desta instalação? O contrato guarda só os últimos
+ * caracteres antes do marcador, então compara-se esse pedaço — e nada pode vir depois.
+ */
+export function ehBotaoDeEntrada(slot: ParamSlot, prefixo: string): boolean {
+  const antes = slot.contextBefore;
+  return (
+    slot.expects === "url_suffix" &&
+    slot.address.kind === "button" &&
+    slot.contextAfter === "" &&
+    antes.endsWith("/entrar/") &&
+    (antes === prefixo || (prefixo.length > antes.length && prefixo.endsWith(antes)))
+  );
 }
 
 /** Variável que um fluxo consegue preencher: texto, no corpo ou no cabeçalho. */
@@ -166,6 +187,11 @@ export function resolverVariaveisDoModelo(
   const problemas: string[] = [];
   for (const slot of contrato.slots) {
     const rotulo = rotuloDaVariavel(slot);
+    if (dados.entrada && ehBotaoDeEntrada(slot, dados.entrada.prefixo)) {
+      if (dados.entrada.token) values[slotKey(slot.address, slot.key)] = dados.entrada.token;
+      else problemas.push("o botão de criar a senha é só para quem abriu um teste e ainda não a criou");
+      continue;
+    }
     if (!variavelPreenchivelPeloFluxo(slot)) {
       problemas.push(`${rotulo} não é texto, e o fluxo só preenche texto`);
       continue;

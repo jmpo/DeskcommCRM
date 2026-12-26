@@ -97,14 +97,14 @@ export function WelcomeForm({
         uma instalação que nunca pergunta em que ramo entrou.
       */}
       <div className="space-y-2">
-        <Label htmlFor="o_que_faz">{t("O que vocês fazem?")}</Label>
+        <Label htmlFor="o_que_faz">{t("O que o seu negócio vende ou que serviço oferece?")}</Label>
         <Input
           id="o_que_faz"
           name="o_que_faz"
           value={oQueFaz}
           onChange={(e) => setOQueFaz(e.target.value)}
           maxLength={280}
-          placeholder={t("Ex.: clínica odontológica, ou venda de roupa fitness pelo WhatsApp")}
+          placeholder={t("Ex.: vendemos roupa fitness para mulheres, com entrega em toda a cidade")}
         />
         <p className="text-xs text-muted-foreground">
           {t(

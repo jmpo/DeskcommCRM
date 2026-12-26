@@ -100,3 +100,6 @@ export const RECURSOS = {
 export type RecursoDoPlano = keyof typeof RECURSOS;
 
 export const RECURSOS_DO_PLANO = Object.keys(RECURSOS) as readonly RecursoDoPlano[];
+
+/** Fork: quantos dias a mais, no máximo, quem não conectou pode ganhar no fim do teste. */
+export const DIAS_EXTRAS_MAXIMO = 30;

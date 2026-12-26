@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { argumentos, bancoFalso, operacao, type BancoFalso, type Cadeia, type Resposta } from "@/tests/helpers/banco-falso-da-cobranca";
+import { argumentos, bancoFalso, operacao, valorDoFiltro, type BancoFalso, type Cadeia, type Resposta } from "@/tests/helpers/banco-falso-da-cobranca";
 
-const h = vi.hoisted(() => ({ config: vi.fn(), funil: vi.fn(), email: vi.fn(), fatos: vi.fn(), getUserById: vi.fn(), ajuda: vi.fn() }));
+const h = vi.hoisted(() => ({ audit: vi.fn(), config: vi.fn(), funil: vi.fn(), email: vi.fn(), fatos: vi.fn(), getUserById: vi.fn(), ajuda: vi.fn() }));
 vi.mock("@/lib/env", () => ({ env: { INTERNAL_SECRET: "s".repeat(40), NEXT_PUBLIC_APP_URL: "https://app.exemplo.com" } }));
+vi.mock("@/lib/audit", () => ({ audit: h.audit }));
 vi.mock("./configuracao", () => ({ recuperacaoDoTeste: h.config }));
 vi.mock("./funil-do-teste", () => ({ acompanharNoFunil: h.funil }));
 vi.mock("@/lib/email/roteador", () => ({ sendEmail: h.email }));
@@ -15,7 +16,7 @@ vi.mock("@/lib/branding/saida", async (original) => ({
 }));
 vi.mock("@/lib/logger", () => ({ logger: { warn: vi.fn(), error: vi.fn(), info: vi.fn() } }));
 
-import { ajudaQueCabe, lerSituacaoDoTeste, recuperarTestes, textoDaAjuda, type SituacaoDoTeste } from "./recuperacao-do-teste";
+import { ajudaQueCabe, cabemMaisDias, lerSituacaoDoTeste, recuperarTestes, textoDaAjuda, type SituacaoDoTeste } from "./recuperacao-do-teste";
 
 /** 15 h em Assunção. */
 const AGORA = new Date("2026-12-24T18:00:00Z");
@@ -23,7 +24,7 @@ const HORA = 3_600_000;
 const em = (horas: number) => new Date(AGORA.getTime() + horas * HORA);
 const s = (p: Partial<SituacaoDoTeste> = {}): SituacaoDoTeste => ({
   organizationId: "org", status: "active", suspendedKind: null, estado: "trial", criadaEm: em(-24), trialAte: em(13 * 24), idioma: "es", fuso: "America/Asuncion",
-  dono: { id: "11111111-1111-4111-8111-111111111111", email: "ana@loja.test" }, entrou: false, conectou: false, atendendo: false, enviadas: {}, ...p,
+  dono: { id: "11111111-1111-4111-8111-111111111111", email: "ana@loja.test" }, entrou: false, conectou: false, atendendo: false, falta: "Criar a senha e entrar", enviadas: {}, ...p,
 });
 
 describe("ajudaQueCabe", () => {
@@ -50,6 +51,18 @@ describe("ajudaQueCabe", () => {
   });
 });
 
+describe("cabemMaisDias", () => {
+  it.each<[string, Partial<SituacaoDoTeste>, boolean]>([
+    ["⭐ último dia sem conectar", { trialAte: em(20) }, true],
+    ["ainda faltam dias", { trialAte: em(25) }, false],
+    ["já acabou", { trialAte: em(-1) }, false],
+    ["⭐ conectou: testou de verdade", { trialAte: em(20), conectou: true }, false],
+    ["⭐ já ganhou uma vez", { trialAte: em(20), enviadas: { mais_dias: em(-24 * 7).toISOString() } }, false],
+    ["pagou", { trialAte: em(20), estado: "ativa" }, false],
+    ["suspensa", { trialAte: em(20), status: "suspended" }, false],
+  ])("%s", (_nome, p, esperado) => expect(cabemMaisDias(s(p), AGORA)).toBe(esperado));
+});
+
 describe("textoDaAjuda", () => {
   it("⭐ quem não entrou recebe o link que cria a senha; quem entrou, a tela", () => {
     const o = { idioma: "es" as const, marca: "Chatea", ate: "6 de enero", linkDeEntrada: "https://x/entrar", base: "https://app.exemplo.com" };
@@ -64,8 +77,10 @@ describe("textoDaAjuda", () => {
 describe("recuperarTestes", () => {
   let org: Record<string, unknown>;
   let salvou: boolean;
+  let prorrogou: boolean;
   let banco: BancoFalso;
   const responder = (c: Cadeia): Resposta => {
+    if (c.tabela === "cobranca_assinaturas" && operacao(c) === "update") return { data: prorrogou ? { organization_id: "org" } : null };
     if (c.tabela === "cobranca_assinaturas") return { data: [{ organization_id: "org" }] };
     if (operacao(c) === "update") return { data: salvou ? { id: "org" } : null };
     return { data: org };
@@ -75,12 +90,13 @@ describe("recuperarTestes", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     salvou = true;
+    prorrogou = true;
     org = {
       id: "org", status: "active", suspended_kind: null, created_at: em(-24).toISOString(), created_by: "11111111-1111-4111-8111-111111111111", locale: "es", timezone: "America/Asuncion",
       settings: { provisioning: { integration: "site" } }, cobranca_assinaturas: { estado: "trial", trial_ate: em(13 * 24).toISOString() },
     };
     banco = bancoFalso(responder);
-    h.config.mockResolvedValue({ emails: true, funilId: null });
+    h.config.mockResolvedValue({ emails: true, funilId: null, diasExtras: 0 });
     h.fatos.mockResolvedValue({ canais: [], agentePublicado: false });
     h.getUserById.mockResolvedValue({ data: { user: { id: "11111111-1111-4111-8111-111111111111", email: "ana@loja.test", last_sign_in_at: null, app_metadata: { senha_pendente: true } } }, error: null });
     h.email.mockResolvedValue({ ok: true });
@@ -89,9 +105,9 @@ describe("recuperarTestes", () => {
   });
   const escritas = () => banco.cadeias.filter((c) => operacao(c) === "update");
 
-  it("⭐ as duas chaves desligadas: nem lê o banco", async () => {
-    h.config.mockResolvedValue({ emails: false, funilId: null });
-    expect(await recuperarTestes(cliente(), AGORA)).toEqual({ ajudas: 0, etapas: 0, falhas: 0 });
+  it("⭐ as três chaves desligadas: nem lê o banco", async () => {
+    h.config.mockResolvedValue({ emails: false, funilId: null, diasExtras: 0 });
+    expect(await recuperarTestes(cliente(), AGORA)).toEqual({ ajudas: 0, etapas: 0, prorrogados: 0, falhas: 0 });
     expect(banco.cadeias).toHaveLength(0);
   });
 
@@ -127,7 +143,7 @@ describe("recuperarTestes", () => {
 
   it("⭐ fatos ilegíveis não viram \"falta conectar\"", async () => {
     h.fatos.mockResolvedValue(null);
-    expect(await recuperarTestes(cliente(), AGORA)).toEqual({ ajudas: 0, etapas: 0, falhas: 0 });
+    expect(await recuperarTestes(cliente(), AGORA)).toEqual({ ajudas: 0, etapas: 0, prorrogados: 0, falhas: 0 });
     expect(h.email).not.toHaveBeenCalled();
   });
 
@@ -139,9 +155,67 @@ describe("recuperarTestes", () => {
   });
 
   it("o funil roda com os e-mails desligados, e a falha dele não apaga a contagem", async () => {
-    h.config.mockResolvedValue({ emails: false, funilId: "funil" });
-    expect(await recuperarTestes(cliente(), AGORA)).toEqual({ ajudas: 0, etapas: 2, falhas: 0 });
+    h.config.mockResolvedValue({ emails: false, funilId: "funil", diasExtras: 0 });
+    expect(await recuperarTestes(cliente(), AGORA)).toEqual({ ajudas: 0, etapas: 2, prorrogados: 0, falhas: 0 });
     h.funil.mockRejectedValue(new Error("banco"));
-    expect(await recuperarTestes(cliente(), AGORA)).toEqual({ ajudas: 0, etapas: 0, falhas: 1 });
+    expect(await recuperarTestes(cliente(), AGORA)).toEqual({ ajudas: 0, etapas: 0, prorrogados: 0, falhas: 1 });
+  });
+
+  it("⭐ quem pulou tudo não \"só falta terminar\": falta conectar", async () => {
+    h.getUserById.mockResolvedValue({ data: { user: { id: "u", email: "a@b.test", last_sign_in_at: em(-2).toISOString(), app_metadata: {} } }, error: null });
+    org.onboarding_state = {
+      welcome: { accepted_at: "x", timezone: "America/Bogota", display_name: "Mela", o_que_faz: "Trabajo" }, whatsapp: { status: "skipped", skipped: true },
+      ai: { agent_id: "", prompt_template: "skipped", skipped: true }, teste: { skipped: true }, funil: { skipped: true }, team: { invites_sent: 0, skipped: true },
+    };
+    expect((await lerSituacaoDoTeste(cliente(), "org"))?.falta).toBe("Conectar o WhatsApp");
+  });
+
+  describe("dias a mais", () => {
+    beforeEach(() => {
+      h.config.mockResolvedValue({ emails: true, funilId: "funil", diasExtras: 7 });
+      org.cobranca_assinaturas = { estado: "trial", trial_ate: "2026-12-25T14:00:00.123456+00:00" };
+    });
+    const doPrazo = () => escritas().filter((c) => c.tabela === "cobranca_assinaturas");
+
+    it("⭐ último dia sem conectar: ganha os dias, o aviso do fim volta a valer, recebe o e-mail e o funil vê a data nova", async () => {
+      expect(await recuperarTestes(cliente(), AGORA)).toEqual({ ajudas: 1, etapas: 2, prorrogados: 1, falhas: 0 });
+      expect(argumentos(doPrazo()[0]!, "update")![0]).toMatchObject({ trial_ate: "2027-01-01T14:00:00.123Z", ultimo_aviso: null, ultimo_aviso_em: null });
+      // O banco guarda microssegundos: igualdade exata com a data lida em JS nunca casaria.
+      expect(valorDoFiltro(doPrazo()[0]!, "gte", "trial_ate")).toBe("2026-12-25T14:00:00.123Z");
+      expect(valorDoFiltro(doPrazo()[0]!, "lt", "trial_ate")).toBe("2026-12-25T14:00:00.124Z");
+      expect(h.email).toHaveBeenCalledTimes(1);
+      expect(h.email.mock.calls[0]![0].subject).toBe("Su prueba gratis ahora va hasta el 1 de enero — Chatea");
+      expect(h.audit).toHaveBeenCalledWith(expect.objectContaining({ action: "cobranca.prazo_concedido", organizationId: "org", actorUserId: null }));
+      const lida = await (h.funil.mock.calls[0]![2] as (id: string) => Promise<SituacaoDoTeste>)("org");
+      expect(lida).toMatchObject({ trialAte: new Date("2027-01-01T14:00:00.123Z"), enviadas: { mais_dias: AGORA.toISOString() } });
+    });
+
+    it("⭐ quem já deixou o cartão fica de fora: a data da cobrança é do provedor", async () => {
+      await recuperarTestes(cliente(), AGORA);
+      for (const c of banco.cadeias.filter((x) => x.tabela === "cobranca_assinaturas" && valorDoFiltro(x, "gt", "trial_ate"))) {
+        expect(valorDoFiltro(c, "eq", "assinaturas_vivas")).toBe(0);
+      }
+      expect(valorDoFiltro(doPrazo()[0]!, "eq", "assinaturas_vivas")).toBe(0);
+    });
+
+    it("⭐ outra rodada mexeu na data primeiro: nem marca, nem escreve, nem conta", async () => {
+      prorrogou = false;
+      expect(await recuperarTestes(cliente(), AGORA)).toMatchObject({ ajudas: 0, prorrogados: 0 });
+      expect(h.email).not.toHaveBeenCalled();
+      expect(h.audit).not.toHaveBeenCalled();
+    });
+
+    it("com os e-mails desligados os dias valem do mesmo jeito", async () => {
+      h.config.mockResolvedValue({ emails: false, funilId: null, diasExtras: 7 });
+      expect(await recuperarTestes(cliente(), AGORA)).toEqual({ ajudas: 0, etapas: 0, prorrogados: 1, falhas: 0 });
+      expect(h.email).not.toHaveBeenCalled();
+    });
+
+    it("quem já criou a senha vai direto ao CRM, não ao link que cria a senha", async () => {
+      h.getUserById.mockResolvedValue({ data: { user: { id: "u", email: "a@b.test", last_sign_in_at: em(-2).toISOString(), app_metadata: {} } }, error: null });
+      await recuperarTestes(cliente(), AGORA);
+      expect(h.email.mock.calls[0]![0].text).toContain("https://app.exemplo.com/app");
+      expect(h.email.mock.calls[0]![0].text).not.toContain("token_hash");
+    });
   });
 });

@@ -2,18 +2,19 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { bancoFalso, valorDoFiltro, type Cadeia, type Resposta } from "@/tests/helpers/banco-falso-da-cobranca";
 
-const mover = vi.hoisted(() => vi.fn());
-vi.mock("@/app/api/v1/leads/_handler", () => ({ moveLeadHandler: mover }));
+const { mover, gravar, config } = vi.hoisted(() => ({ mover: vi.fn(), gravar: vi.fn(), config: vi.fn() }));
+vi.mock("./configuracao", () => ({ recuperacaoDoTeste: config }));
+vi.mock("@/app/api/v1/leads/_handler", () => ({ moveLeadHandler: mover, updateLeadHandler: gravar }));
 vi.mock("@/lib/logger", () => ({ logger: { warn: vi.fn(), error: vi.fn(), info: vi.fn() } }));
 
-import { acompanharNoFunil, etapaDoPasso, passoDoTeste, type EtapaDoFunil } from "./funil-do-teste";
+import { acompanharNoFunil, etapaDoPasso, formularioDoTeste, passoDoTeste, type EtapaDoFunil } from "./funil-do-teste";
 import type { SituacaoDoTeste } from "./recuperacao-do-teste";
 
 const AGORA = new Date("2026-12-24T18:00:00Z");
 const em = (dias: number) => new Date(AGORA.getTime() + dias * 86_400_000);
 const s = (p: Partial<SituacaoDoTeste> = {}): SituacaoDoTeste => ({
   organizationId: "o", status: "active", suspendedKind: null, estado: "trial", criadaEm: em(-2), trialAte: em(12), idioma: "es", fuso: "America/Asuncion",
-  dono: { id: "u", email: "a@b.test" }, entrou: false, conectou: false, atendendo: false, enviadas: {}, ...p,
+  dono: { id: "u", email: "a@b.test" }, entrou: false, conectou: false, atendendo: false, falta: "Criar a senha e entrar", enviadas: {}, ...p,
 });
 const ETAPAS: EtapaDoFunil[] = [
   { id: "registrado", slug: "registrado", position: 1000, is_won: false, is_lost: false },
@@ -56,8 +57,9 @@ describe("etapaDoPasso", () => {
 describe("acompanharNoFunil", () => {
   const CONTA = "33333333-3333-4333-8333-333333333333";
   let negocios: unknown[];
+  let campos: { key: string }[];
   const responder = (c: Cadeia): Resposta => {
-    if (c.tabela === "crm_pipelines") return { data: { organization_id: "vendedora" } };
+    if (c.tabela === "crm_pipelines") return { data: { organization_id: "vendedora", settings: { fields: campos }, organizations: { locale: "es" } } };
     if (c.tabela === "crm_stages") return { data: ETAPAS };
     expect(valorDoFiltro(c, "eq", "organization_id")).toBe("vendedora");
     expect(valorDoFiltro(c, "eq", "pipeline_id")).toBe("funil");
@@ -67,6 +69,7 @@ describe("acompanharNoFunil", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    campos = [];
     negocios = [{ id: "n1", stage_id: "registrado", custom_fields: { cuenta_id: CONTA } }];
   });
 
@@ -92,5 +95,67 @@ describe("acompanharNoFunil", () => {
     negocios.push({ id: "n2", stage_id: "registrado", custom_fields: { conta_id: CONTA } });
     mover.mockRejectedValueOnce(new Error("campos obrigatórios"));
     expect(await rodar(async () => s({ entrou: true }))).toEqual({ movidos: 1, falhas: 1 });
+  });
+
+  it("⭐ grava o passo que falta, no idioma de quem vende, só no campo que o funil declara", async () => {
+    await rodar(async () => s({ falta: "Conectar o WhatsApp" }));
+    expect(gravar).not.toHaveBeenCalled();
+    campos = [{ key: "rubro" }, { key: "paso_que_falta" }];
+    await rodar(async () => s({ falta: "Conectar o WhatsApp" }));
+    expect(gravar).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ organization_id: "vendedora" }), "n1", { custom_fields: { paso_que_falta: "Conectar el WhatsApp" } });
+  });
+
+  it("não regrava o que já está lá, e quem já atende também fica dito", async () => {
+    campos = [{ key: "paso_que_falta" }];
+    negocios = [{ id: "n1", stage_id: "registrado", custom_fields: { cuenta_id: CONTA, paso_que_falta: "Conectar el WhatsApp" } }];
+    await rodar(async () => s({ falta: "Conectar o WhatsApp" }));
+    expect(gravar).not.toHaveBeenCalled();
+    await rodar(async () => s({ falta: null }));
+    expect(gravar.mock.calls[0]![3]).toEqual({ custom_fields: { paso_que_falta: "Ya atiende clientes" } });
+  });
+
+  it("⭐ a data do teste e o dia em que ganhou mais dias, quando o funil os declara", async () => {
+    campos = [{ key: "prueba_hasta" }, { key: "prueba_ampliada_em" }];
+    await rodar(async () => s());
+    expect(gravar.mock.calls[0]![3]).toEqual({ custom_fields: { prueba_hasta: "5 de enero" } });
+    gravar.mockClear();
+    negocios = [{ id: "n1", stage_id: "registrado", custom_fields: { cuenta_id: CONTA, prueba_hasta: "5 de enero" } }];
+    await rodar(async () => s({ trialAte: em(19), enviadas: { mais_dias: AGORA.toISOString() } }));
+    expect(gravar.mock.calls[0]![3]).toEqual({ custom_fields: { prueba_hasta: "12 de enero", prueba_ampliada_em: "2026-12-24" } });
+  });
+
+  it("quem pagou não ganha data de teste nova", async () => {
+    campos = [{ key: "prueba_hasta" }];
+    await rodar(async () => s({ estado: "ativa" }));
+    expect(gravar).not.toHaveBeenCalled();
+  });
+});
+
+describe("formularioDoTeste", () => {
+  const CONTA = "33333333-3333-4333-8333-333333333333";
+  const ler = (negocio: unknown) => {
+    const banco = bancoFalso((c: Cadeia): Resposta =>
+      c.tabela === "crm_pipelines"
+        ? { data: { organization_id: "vendedora", settings: { fields: [{ key: "rubro", label: "Rubro" }, { key: "volumen", label: "Mensajes por día" }, { key: "paso_que_falta", label: "Paso que le falta" }] } } }
+        : { data: negocio ? [negocio] : [] },
+    );
+    return formularioDoTeste(banco.cliente as never, CONTA).then((dados) => ({ dados, banco }));
+  };
+  beforeEach(() => config.mockResolvedValue({ funilId: "funil" }));
+
+  it("⭐ só os campos que o funil declara, com o rótulo dele; os internos ficam de fora", async () => {
+    const { dados, banco } = await ler({ custom_fields: { rubro: "Restaurante", volumen: "", cuenta_id: CONTA, meta_fbp: "fb.1", paso_que_falta: "x" }, contacts: { phone_number: "+595974000111" } });
+    expect(dados).toEqual([{ rotulo: "WhatsApp", valor: "+595974000111", traduzir: false }, { rotulo: "Rubro", valor: "Restaurante", traduzir: false }]);
+    const doNegocio = banco.cadeias.find((c) => c.tabela === "crm_leads")!;
+    expect(valorDoFiltro(doNegocio, "eq", "organization_id")).toBe("vendedora");
+    expect(valorDoFiltro(doNegocio, "eq", "pipeline_id")).toBe("funil");
+  });
+
+  it("empresa que não veio do site, ou instalação sem o funil: nada, e não é erro", async () => {
+    expect((await ler(null)).dados).toEqual([]);
+    config.mockResolvedValue({ funilId: null });
+    const { dados, banco } = await ler(null);
+    expect(dados).toEqual([]);
+    expect(banco.cadeias).toHaveLength(0);
   });
 });
