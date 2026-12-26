@@ -144,6 +144,8 @@ que mais importa é o do fim do teste: 3 dias antes da primeira cobrança, o sis
 idioma da empresa, com o dia, o valor e como cancelar (e deixa o mesmo aviso na Central). Com ele no
 ar, desligue o do Polar em **Settings › Customer Notifications**, no item da conversão do teste, para o
 cliente não receber dois. Os recibos continuam sendo os do Polar: é ele o vendedor.
+Como ele chega, em espanhol e no celular:
+[`evidence/aviso-da-primeira-cobranca/correo-es-celular.png`](../../evidence/aviso-da-primeira-cobranca/correo-es-celular.png).
 
 Quem avisa o pagador é a régua do sistema, e ele pede ao Asaas que não mande os avisos dele.
 Mesmo assim, quem paga pode receber também o aviso padrão do Asaas: na conta de testes, a
