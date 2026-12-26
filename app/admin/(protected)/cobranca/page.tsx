@@ -4,7 +4,9 @@ import { notFound } from "next/navigation";
 import { CopiarLinkDePagamento } from "@/components/admin/cobranca/CopiarLinkDePagamento";
 import { requirePlatformAdmin } from "@/lib/auth/requirePlatformAdmin";
 import { linkDeCompra } from "@/lib/cobranca/compra-direta";
-import { toleranciaDias } from "@/lib/cobranca/configuracao";
+import { recuperacaoDoTeste, toleranciaDias } from "@/lib/cobranca/configuracao";
+import { ajudaDeQuemComeca } from "@/lib/onboarding/ajuda";
+import { funisDeQuemAdministra } from "@/lib/cobranca/funis-de-quem-administra";
 import { relatorioDasIndicacoes } from "@/lib/cobranca/indicacao";
 import { ROTULO_DO_ERRO, ROTULO_DO_ESTADO } from "@/lib/cobranca/rotulos";
 import { leituraAtrasada, lerVisaoGeral, montarChecklist } from "@/lib/cobranca/visao-geral";
@@ -21,6 +23,7 @@ import { ABAS_DA_COBRANCA, type AbaDaCobranca } from "./_abas-lista";
 import { ConexaoDaCobranca } from "./_conexao";
 import { IndicacoesDaCobranca } from "./_indicacoes";
 import { PlanosDaInstalacao, type PlanoDaTela } from "./_planos";
+import { RecuperacaoDoTeste } from "./_recuperacao";
 import { ReguaDaCobranca } from "./_regua";
 import { FaixaDoModoDeTeste, VisaoGeral } from "./_visao-geral";
 
@@ -61,7 +64,7 @@ export default async function CobrancaPage({ searchParams }: { searchParams: Pro
   const { aba } = await searchParams;
   const inicial: AbaDaCobranca = ABAS_DA_COBRANCA.find((a) => a === aba) ?? "visao-geral";
 
-  const [planos, clientes, visao, tolerancia, indicacoes, linkDaCompra] = await Promise.all([
+  const [planos, clientes, visao, tolerancia, indicacoes, linkDaCompra, recuperacao, funis, ajuda] = await Promise.all([
     admin.from("cobranca_planos").select(COLUNAS_DO_PLANO).order("nome"),
     admin
       .from("organizations")
@@ -73,6 +76,9 @@ export default async function CobrancaPage({ searchParams }: { searchParams: Pro
     toleranciaDias(),
     relatorioDasIndicacoes(admin),
     linkDeCompra(admin),
+    recuperacaoDoTeste(),
+    funisDeQuemAdministra(admin, user.id),
+    ajudaDeQuemComeca(),
   ]);
   if (planos.error || clientes.error) {
     throw new Error(`cobrança: leitura falhou (${planos.error?.code ?? clientes.error?.code})`);
@@ -146,7 +152,12 @@ export default async function CobrancaPage({ searchParams }: { searchParams: Pro
         paineis={{
           "visao-geral": <VisaoGeral dados={visao} checklist={montarChecklist(visao)} idioma={idioma} agora={agora} />,
           conexao: <ConexaoDaCobranca provedor={visao.provedor} modo={visao.modo} last4={visao.chaveLast4} urlDoWebhook={visao.urlDoWebhook} />,
-          regua: <ReguaDaCobranca tolerancia={tolerancia} />,
+          regua: (
+            <div className="space-y-4">
+              <ReguaDaCobranca tolerancia={tolerancia} />
+              <RecuperacaoDoTeste atual={{ ...recuperacao, whatsapp: ajuda }} funis={funis} />
+            </div>
+          ),
           planos: <PlanosDaInstalacao planos={lista} linkDeCompra={linkDaCompra} />,
           clientes: clientesDaTela,
           indicacoes: (

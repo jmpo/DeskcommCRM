@@ -18,6 +18,7 @@ import { DoneClient } from "@/app/onboarding/done/_client";
 import type { ItemDoResumo } from "@/lib/onboarding/passos";
 
 vi.mock("@/hooks/i18n/useT", () => ({ useT: () => (texto: string) => texto }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock("@/app/actions/onboarding/finishOnboarding", () => ({
   finishOnboarding: vi.fn(async () => ({ ok: true })),
 }));
@@ -69,6 +70,16 @@ describe("a última página do wizard concorda com o banco", () => {
     expect(texto).toContain(
       "Ele já foi treinado, mas o atendimento ainda não foi publicado — ele segue em rascunho.",
     );
+  });
+
+  it("⭐ conectado em modo de teste: não diz «Tudo pronto!», porque ele ainda não responde a cliente nenhum", () => {
+    render(
+      <DoneClient itens={todosCumpridos()} pecas={[]} noAr aLigar={{ canalId: "c", telefone: "+595974000111", telefoneExemplo: "+595 961 456 789" }} />,
+    );
+    const texto = document.body.textContent ?? "";
+    expect(texto).toContain("Quase lá!");
+    expect(texto).not.toContain("Tudo pronto!");
+    expect(texto).toContain("Falta um toque: ele ainda não responde aos seus clientes");
   });
 
   it("no ar e sem pendências: é a frase de sempre", () => {

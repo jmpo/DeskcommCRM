@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { apiClient } from "@/lib/api/client";
 import { ApiError } from "@/lib/api/types";
+import { copyToClipboard } from "@/lib/clipboard";
 import { useT } from "@/hooks/i18n/useT";
 import { useTelefoneExemplo } from "@/hooks/contacts/useTelefoneExemplo";
 
@@ -27,8 +28,10 @@ export function PairingOptions({
   const exemploDoPais = useTelefoneExemplo();
   const id = useId();
   const [mode, setMode] = useState<"qr" | "code">("qr");
+  const [noCelular, setNoCelular] = useState(false);
   const [phone, setPhone] = useState("");
   const [code, setCode] = useState<string | null>(null);
+  const [copiado, setCopiado] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [cooldown, setCooldown] = useState(0);
@@ -39,6 +42,16 @@ export function PairingOptions({
     },
     [],
   );
+  // Quem abre a tela no próprio celular não tem como escanear a própria tela: ali o
+  // código é o único caminho, e o QR na frente era um beco. Num efeito porque só o
+  // navegador sabe disso, e a hidratação divergiria.
+  useEffect(() => {
+    if (typeof window.matchMedia !== "function") return;
+    if (!window.matchMedia("(pointer: coarse) and (max-width: 767px)").matches) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setNoCelular(true);
+    setMode("code");
+  }, []);
   useEffect(() => {
     if (cooldown <= 0) return;
     const timer = setTimeout(() => setCooldown((value) => value - 1), 1000);
@@ -51,6 +64,7 @@ export function PairingOptions({
     setBusy(true);
     setError(null);
     setCode(null);
+    setCopiado(false);
     try {
       const result = await apiClient.post<{ data: { code: string } }>(
         `/api/v1/channel-sessions/${sessionId}/pairing-code`,
@@ -73,7 +87,7 @@ export function PairingOptions({
     }
   }
   return (
-    <div className="w-full space-y-4">
+    <div className="mt-3 w-full space-y-4">
       <div className="flex justify-center gap-2" role="group" aria-label={t("Forma de conectar")}>
         <Button
           type="button"
@@ -108,6 +122,11 @@ export function PairingOptions({
             void requestCode();
           }}
         >
+          {noCelular && (
+            <p className="text-sm text-muted-foreground">
+              {t("Você está no celular, então o caminho é o código: não dá para escanear a própria tela.")}
+            </p>
+          )}
           <label htmlFor={id} className="block text-sm font-medium">
             {t("Telefone com código do país e DDD")}
           </label>
@@ -133,7 +152,7 @@ export function PairingOptions({
             {busy
               ? t("Gerando código…")
               : cooldown > 0
-                ? `${t("Aguarde")} ${cooldown}s`
+                ? t("Aguarde {n} s").replace("{n}", String(cooldown))
                 : code
                   ? t("Gerar outro código")
                   : t("Gerar código")}
@@ -151,16 +170,30 @@ export function PairingOptions({
               >
                 {code}
               </p>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  void copyToClipboard(code).then(setCopiado);
+                }}
+              >
+                {copiado ? t("Copiado.") : t("Copiar código")}
+              </Button>
               <p className="text-xs text-muted-foreground">
                 {t("Aguardando a confirmação no celular. Se o código expirar, gere outro.")}
               </p>
             </div>
           )}
-          <p className="text-sm text-muted-foreground">
-            {t(
-              "No celular: WhatsApp → Aparelhos conectados → Conectar um aparelho → Conectar com número de telefone. Digite o código mostrado aqui.",
-            )}
-          </p>
+          <ol className="list-decimal space-y-1 pl-5 text-sm text-muted-foreground">
+            <li>{t("Escreva aqui o número deste WhatsApp e toque em «Gerar código».")}</li>
+            <li>
+              {t(
+                "No celular, abra o WhatsApp › Aparelhos conectados › Conectar um aparelho. No Android fica nos três pontinhos; no iPhone, em Configurações.",
+              )}
+            </li>
+            <li>{t("Toque em «Conectar com número de telefone» e digite o código.")}</li>
+          </ol>
           <p className="text-xs text-muted-foreground">
             {t("Se essa opção não aparecer no celular, use o QR Code.")}
           </p>

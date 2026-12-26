@@ -12,6 +12,7 @@
  *     do banco deduplica); de 100% em diante quem fala é o bloqueio do motor.
  *  4. fork (9996): avisos da cota de clientes do plano (80, 100 e 110%) e a volta
  *     à IA das conversas que ela parou (`cota.ts`).
+ *  5. fork: ajuda a quem parou no meio do teste grátis (`recuperacao-do-teste.ts`).
  * Cada empresa é isolada: a falha de uma vira contagem e log, e a rodada segue.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -24,6 +25,7 @@ import { ehOperante } from "@/lib/organizacao/operante";
 
 import { avisarCotas, devolverParadasPelaCota } from "./cota";
 import { noTesteSemAssinatura, tetoDeIaEmVigor } from "./planos";
+import { recuperarTestes } from "./recuperacao-do-teste";
 import { aplicarRegua, sincronizar, type DependenciasDaCobranca } from "./sincronizar";
 
 export interface ResumoDaRodada {
@@ -36,6 +38,8 @@ export interface ResumoDaRodada {
   avisosDeIa: number;
   avisosDeCota: number;
   devolvidasDaCota: number;
+  ajudasDoTeste: number;
+  etapasDoTeste: number;
 }
 
 export const LIMITE_DA_RECONCILIACAO = 50;
@@ -53,7 +57,7 @@ interface Reconciliavel {
 const instante = (v: string | null) => (v === null ? Number.MIN_SAFE_INTEGER : Date.parse(v));
 
 export async function rodadaDaCobranca(admin: SupabaseClient, deps: DependenciasDaCobranca = {}): Promise<ResumoDaRodada> {
-  const resumo: ResumoDaRodada = { relidas: 0, falhas: 0, avisos: 0, suspensas: 0, reativadas: 0, canceladas: 0, avisosDeIa: 0, avisosDeCota: 0, devolvidasDaCota: 0 };
+  const resumo: ResumoDaRodada = { relidas: 0, falhas: 0, avisos: 0, suspensas: 0, reativadas: 0, canceladas: 0, avisosDeIa: 0, avisosDeCota: 0, devolvidasDaCota: 0, ajudasDoTeste: 0, etapasDoTeste: 0 };
   const contar = (acao: AcaoDaRegua["tipo"]) => {
     if (acao === "avisar") resumo.avisos += 1;
     else if (acao === "suspender") resumo.suspensas += 1;
@@ -125,6 +129,11 @@ export async function rodadaDaCobranca(admin: SupabaseClient, deps: Dependencias
   resumo.avisosDeIa = await avisarTetoDeIa(admin);
   resumo.avisosDeCota = await avisarCotas(admin);
   resumo.devolvidasDaCota = await devolverParadasPelaCota(admin);
+  // Depois da régua: quem acabou de ser suspenso ou reativado já aparece na etapa certa.
+  const testes = await recuperarTestes(admin);
+  resumo.ajudasDoTeste = testes.ajudas;
+  resumo.etapasDoTeste = testes.etapas;
+  resumo.falhas += testes.falhas;
   return resumo;
 }
 

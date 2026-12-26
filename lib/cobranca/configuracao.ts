@@ -17,7 +17,7 @@ export const TOLERANCIA_PADRAO_DIAS = 7;
 export const TOLERANCIA_MINIMA_DIAS = 5;
 export const TOLERANCIA_MAXIMA_DIAS = 30;
 
-function doBanco(v: ValorDaInstalacao): string | null {
+export function doBanco(v: ValorDaInstalacao): string | null {
   return v.fonte === "banco" ? v.valor : null;
 }
 
@@ -26,6 +26,12 @@ export async function toleranciaDias(): Promise<number> {
   const dias = bruto === null ? Number.NaN : Number(bruto);
   if (!Number.isInteger(dias)) return TOLERANCIA_PADRAO_DIAS;
   return Math.min(TOLERANCIA_MAXIMA_DIAS, Math.max(TOLERANCIA_MINIMA_DIAS, dias));
+}
+
+/** Fork: os e-mails de ajuda a quem parou no meio do teste, e o funil que acompanha cada um. Ambos nascem desligados. */
+export async function recuperacaoDoTeste(): Promise<{ emails: boolean; funilId: string | null }> {
+  const [emails, funil] = await Promise.all([valorDaInstalacao("TESTE_GRATIS_EMAILS"), valorDaInstalacao("TESTE_GRATIS_FUNIL")]);
+  return { emails: doBanco(emails) === "ligado", funilId: doBanco(funil) };
 }
 
 /** O provedor das assinaturas NOVAS (D-8). As antigas seguem no provedor da linha. */

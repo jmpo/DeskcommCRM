@@ -1,0 +1,147 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { argumentos, bancoFalso, operacao, type BancoFalso, type Cadeia, type Resposta } from "@/tests/helpers/banco-falso-da-cobranca";
+
+const h = vi.hoisted(() => ({ config: vi.fn(), funil: vi.fn(), email: vi.fn(), fatos: vi.fn(), getUserById: vi.fn(), ajuda: vi.fn() }));
+vi.mock("@/lib/env", () => ({ env: { INTERNAL_SECRET: "s".repeat(40), NEXT_PUBLIC_APP_URL: "https://app.exemplo.com" } }));
+vi.mock("./configuracao", () => ({ recuperacaoDoTeste: h.config }));
+vi.mock("./funil-do-teste", () => ({ acompanharNoFunil: h.funil }));
+vi.mock("@/lib/email/roteador", () => ({ sendEmail: h.email }));
+vi.mock("@/lib/onboarding/guia-de-inicio", () => ({ lerFatosDaGuia: h.fatos }));
+vi.mock("@/lib/onboarding/ajuda", () => ({ ajudaDeQuemComeca: h.ajuda }));
+vi.mock("@/lib/branding/saida", async (original) => ({
+  ...(await original<object>()),
+  marcaDaSaida: async () => ({ nome: "Chatea", logoUrl: null, accent: "#16a34a", accentFg: "#ffffff" }),
+}));
+vi.mock("@/lib/logger", () => ({ logger: { warn: vi.fn(), error: vi.fn(), info: vi.fn() } }));
+
+import { ajudaQueCabe, lerSituacaoDoTeste, recuperarTestes, textoDaAjuda, type SituacaoDoTeste } from "./recuperacao-do-teste";
+
+/** 15 h em Assunção. */
+const AGORA = new Date("2026-12-24T18:00:00Z");
+const HORA = 3_600_000;
+const em = (horas: number) => new Date(AGORA.getTime() + horas * HORA);
+const s = (p: Partial<SituacaoDoTeste> = {}): SituacaoDoTeste => ({
+  organizationId: "org", status: "active", suspendedKind: null, estado: "trial", criadaEm: em(-24), trialAte: em(13 * 24), idioma: "es", fuso: "America/Asuncion",
+  dono: { id: "11111111-1111-4111-8111-111111111111", email: "ana@loja.test" }, entrou: false, conectou: false, atendendo: false, enviadas: {}, ...p,
+});
+
+describe("ajudaQueCabe", () => {
+  it.each<[string, Partial<SituacaoDoTeste>, string | null]>([
+    ["não entrou, um dia depois", {}, "entrar"],
+    ["acabou de se cadastrar", { criadaEm: em(-3) }, null],
+    ["já recebeu o primeiro ontem, ainda no 2º dia", { criadaEm: em(-48), enviadas: { entrar: em(-24).toISOString() } }, null],
+    ["não entrou, 3 dias depois", { criadaEm: em(-73), enviadas: { entrar: em(-49).toISOString() } }, "entrar_de_novo"],
+    ["já recebeu os dois", { criadaEm: em(-200), enviadas: { entrar: em(-170).toISOString(), entrar_de_novo: em(-120).toISOString() } }, null],
+    ["entrou e não conectou", { entrou: true }, "conectar"],
+    ["entrou hoje, mas já recebeu e-mail hoje", { entrou: true, criadaEm: em(-48), enviadas: { entrar: em(-5).toISOString() } }, null],
+    ["conectou e não publicou", { entrou: true, conectou: true, enviadas: { conectar: em(-30).toISOString() } }, "publicar"],
+    ["⭐ atendendo: nada, nunca", { entrou: true, conectou: true, atendendo: true }, null],
+    ["⭐ últimos 3 dias são da régua", { trialAte: em(71) }, null],
+    ["pagou", { estado: "ativa" }, null],
+    ["suspensa", { status: "suspended", suspendedKind: "administrativa" }, null],
+    ["sem e-mail", { dono: { id: "u", email: null } }, null],
+  ])("%s", (_nome, p, esperado) => expect(ajudaQueCabe(s(p), AGORA)).toBe(esperado));
+
+  it("⭐ a janela é a hora da EMPRESA, não a do servidor", () => {
+    expect(ajudaQueCabe(s({ fuso: "Europe/Madrid" }), AGORA)).toBeNull(); // 19 h
+    expect(ajudaQueCabe(s({ fuso: "America/Mexico_City" }), AGORA)).toBe("entrar"); // 12 h
+    expect(ajudaQueCabe(s({ fuso: "America/Asuncion" }), new Date("2026-12-24T11:59:00Z"))).toBeNull(); // 8:59
+  });
+});
+
+describe("textoDaAjuda", () => {
+  it("⭐ quem não entrou recebe o link que cria a senha; quem entrou, a tela", () => {
+    const o = { idioma: "es" as const, marca: "Chatea", ate: "6 de enero", linkDeEntrada: "https://x/entrar", base: "https://app.exemplo.com" };
+    expect(textoDaAjuda("entrar", o).botao.href).toBe("https://x/entrar");
+    expect(textoDaAjuda("entrar", o).corpo).toContain("va hasta el 6 de enero");
+    expect(textoDaAjuda("entrar_de_novo", o).titulo).toBe("Su prueba gratis va hasta el 6 de enero");
+    expect(textoDaAjuda("conectar", o).botao.href).toBe("https://app.exemplo.com/app");
+    expect(textoDaAjuda("publicar", o).botao.href).toBe("https://app.exemplo.com/app/primeiros-passos");
+  });
+});
+
+describe("recuperarTestes", () => {
+  let org: Record<string, unknown>;
+  let salvou: boolean;
+  let banco: BancoFalso;
+  const responder = (c: Cadeia): Resposta => {
+    if (c.tabela === "cobranca_assinaturas") return { data: [{ organization_id: "org" }] };
+    if (operacao(c) === "update") return { data: salvou ? { id: "org" } : null };
+    return { data: org };
+  };
+  const cliente = () => ({ ...banco.cliente, auth: { admin: { getUserById: h.getUserById } } }) as never;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    salvou = true;
+    org = {
+      id: "org", status: "active", suspended_kind: null, created_at: em(-24).toISOString(), created_by: "11111111-1111-4111-8111-111111111111", locale: "es", timezone: "America/Asuncion",
+      settings: { provisioning: { integration: "site" } }, cobranca_assinaturas: { estado: "trial", trial_ate: em(13 * 24).toISOString() },
+    };
+    banco = bancoFalso(responder);
+    h.config.mockResolvedValue({ emails: true, funilId: null });
+    h.fatos.mockResolvedValue({ canais: [], agentePublicado: false });
+    h.getUserById.mockResolvedValue({ data: { user: { id: "11111111-1111-4111-8111-111111111111", email: "ana@loja.test", last_sign_in_at: null, app_metadata: { senha_pendente: true } } }, error: null });
+    h.email.mockResolvedValue({ ok: true });
+    h.ajuda.mockResolvedValue(null);
+    h.funil.mockResolvedValue({ movidos: 2, falhas: 0 });
+  });
+  const escritas = () => banco.cadeias.filter((c) => operacao(c) === "update");
+
+  it("⭐ as duas chaves desligadas: nem lê o banco", async () => {
+    h.config.mockResolvedValue({ emails: false, funilId: null });
+    expect(await recuperarTestes(cliente(), AGORA)).toEqual({ ajudas: 0, etapas: 0, falhas: 0 });
+    expect(banco.cadeias).toHaveLength(0);
+  });
+
+  it("marca antes de mandar, sem perder o resto das configurações", async () => {
+    h.email.mockImplementation(async () => {
+      expect(escritas()).toHaveLength(1);
+      return { ok: true };
+    });
+    expect((await recuperarTestes(cliente(), AGORA)).ajudas).toBe(1);
+    expect(argumentos(escritas()[0]!, "update")![0]).toEqual({ settings: { provisioning: { integration: "site" }, ajuda_do_teste: { entrar: AGORA.toISOString() } } });
+    expect(h.email.mock.calls[0]![0]).toMatchObject({ to: "ana@loja.test", fromName: "Chatea" });
+    expect(h.email.mock.calls[0]![0].text).toContain("/auth/confirm?type=primeiro_acesso&token_hash=");
+  });
+
+  it("o WhatsApp de ajuda vai no rodapé só quando existe", async () => {
+    await recuperarTestes(cliente(), AGORA);
+    expect(h.email.mock.calls[0]![0].text).not.toContain("wa.me");
+    h.ajuda.mockResolvedValue("595974000111");
+    await recuperarTestes(cliente(), AGORA);
+    expect(h.email.mock.calls[1]![0].text).toContain("Escríbanos por WhatsApp: https://wa.me/595974000111");
+  });
+
+  it("⭐ outra rodada marcou primeiro: não manda em dobro", async () => {
+    salvou = false;
+    expect((await recuperarTestes(cliente(), AGORA)).ajudas).toBe(0);
+    expect(h.email).not.toHaveBeenCalled();
+  });
+
+  it("⭐ abriu o link e não criou a senha: ainda não entrou", async () => {
+    h.getUserById.mockResolvedValue({ data: { user: { id: "u", email: "a@b.test", last_sign_in_at: em(-2).toISOString(), app_metadata: { senha_pendente: true } } }, error: null });
+    expect((await lerSituacaoDoTeste(cliente(), "org"))?.entrou).toBe(false);
+  });
+
+  it("⭐ fatos ilegíveis não viram \"falta conectar\"", async () => {
+    h.fatos.mockResolvedValue(null);
+    expect(await recuperarTestes(cliente(), AGORA)).toEqual({ ajudas: 0, etapas: 0, falhas: 0 });
+    expect(h.email).not.toHaveBeenCalled();
+  });
+
+  it("número em modo de teste ou agente em rascunho não é atender", async () => {
+    h.fatos.mockResolvedValue({ canais: [{ utilizavel: true, aberto: false }], agentePublicado: true });
+    expect(await lerSituacaoDoTeste(cliente(), "org")).toMatchObject({ conectou: true, atendendo: false });
+    h.fatos.mockResolvedValue({ canais: [{ utilizavel: true, aberto: true }], agentePublicado: true });
+    expect(await lerSituacaoDoTeste(cliente(), "org")).toMatchObject({ atendendo: true });
+  });
+
+  it("o funil roda com os e-mails desligados, e a falha dele não apaga a contagem", async () => {
+    h.config.mockResolvedValue({ emails: false, funilId: "funil" });
+    expect(await recuperarTestes(cliente(), AGORA)).toEqual({ ajudas: 0, etapas: 2, falhas: 0 });
+    h.funil.mockRejectedValue(new Error("banco"));
+    expect(await recuperarTestes(cliente(), AGORA)).toEqual({ ajudas: 0, etapas: 0, falhas: 1 });
+  });
+});

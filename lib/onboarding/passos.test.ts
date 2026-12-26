@@ -50,6 +50,22 @@ describe("passos visíveis", () => {
   });
 });
 
+describe("teste grátis: ver antes de conectar", () => {
+  const EM_TESTE: ContextoDoPasso = { lojaLigada: false, verAntesDeConectar: true };
+  const BEM_VINDO: OnboardingState = { welcome: { accepted_at: "x", timezone: "America/Asuncion", display_name: "N" } };
+
+  it("⭐ treina e vê responder antes do telefone; nenhum passo some nem se repete", () => {
+    const ordem = passosVisiveis(EM_TESTE).map((p) => p.segmento);
+    expect(ordem).toEqual(["welcome", "setup-ai", "testar", "connect-whatsapp", "funil", "invite-team"]);
+    expect([...ordem].sort()).toEqual(passosVisiveis(SEM_LOJA).map((p) => p.segmento).sort());
+  });
+
+  it("quem tinha parado no telefone volta para o passo que mostra algo funcionando", () => {
+    expect(proximoPasso(BEM_VINDO, SEM_LOJA)?.segmento).toBe("connect-whatsapp");
+    expect(proximoPasso(BEM_VINDO, EM_TESTE)?.segmento).toBe("setup-ai");
+  });
+});
+
 describe("próximo passo", () => {
   it("começa no primeiro", () => {
     expect(proximoPasso(VAZIO, SEM_LOJA)?.segmento).toBe("welcome");

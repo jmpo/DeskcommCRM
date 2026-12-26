@@ -29,7 +29,7 @@
  *    provedor da instalação e do dublê HTTP de `numero-oficial-um-clique`: sem
  *    `ZERNIO_PLATFORM_API_KEY` no servidor, o caso dela se declara pulado.
  */
-import { createCipheriv, randomBytes, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
 
@@ -45,6 +45,7 @@ import {
   uniqueEmail,
   waitForEmail,
 } from "./helpers/auth";
+import { cifrarComoOProduto } from "./helpers/credencial-de-ia";
 import { expect, test, type Page } from "./helpers/test";
 
 const svc = createClient(
@@ -64,27 +65,6 @@ const email = uniqueEmail("onb-py");
 
 let orgId = "";
 let canalId = "";
-
-/**
- * A credencial cifrada como `lib/crypto/aes_gcm.ts` cifra (sem importar o
- * módulo, que puxa `lib/env` para o processo do Playwright). Mexer na VERSÃO
- * para o ensaio funcionar estragaria a prova: o gatilho
- * `trg_agent_provisioning_origin` zera a procedência a cada UPDATE.
- */
-function cifrarComoOProduto(texto: string): Record<string, string> {
-  const chave = Buffer.from(process.env.AI_CRED_AES_KEY ?? "", "base64");
-  if (chave.length !== 32)
-    throw new Error("AI_CRED_AES_KEY ausente ou inválida no ambiente do e2e");
-  const iv = randomBytes(12);
-  const cifra = createCipheriv("aes-256-gcm", chave, iv);
-  const texto_ = Buffer.concat([cifra.update(texto, "utf8"), cifra.final()]);
-  const hex = (b: Buffer) => `\\x${b.toString("hex")}`;
-  return {
-    api_key_encrypted: hex(texto_),
-    api_key_iv: hex(iv),
-    api_key_tag: hex(cifra.getAuthTag()),
-  };
-}
 
 async function foto(page: Page, nome: string): Promise<void> {
   fs.mkdirSync(EVIDENCIA, { recursive: true });

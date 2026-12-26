@@ -12,7 +12,9 @@ import { ICONE_DESENHADO, iconeDaAba } from "@/lib/branding/icone";
 import { marcaDaSaida } from "@/lib/branding/saida";
 import { baseDoStorage } from "@/lib/branding/logo";
 import { passosVisiveis } from "@/lib/onboarding/passos";
-import { env } from "@/lib/env";
+import { contextoDoWizard } from "@/lib/onboarding/contexto";
+import { ajudaDeQuemComeca } from "@/lib/onboarding/ajuda";
+import { AjudaPeloWhatsApp } from "./_components/AjudaPeloWhatsApp";
 import { IdiomaProvider } from "@/lib/i18n/IdiomaProvider";
 import { SeletorDeIdioma } from "@/components/shell/SeletorDeIdioma";
 import { trocarIdiomaNoOnboarding } from "@/app/actions/onboarding/trocarIdiomaNoOnboarding";
@@ -35,12 +37,13 @@ export default async function OnboardingLayout({ children }: { children: React.R
 
   // Os passos que ESTA instalação oferece, com o que já foi resolvido. O
   // indicador não decide mais nada sozinho — ele desenha o que recebe.
-  const passos = passosVisiveis({ lojaLigada: env.NUVEMSHOP_ENABLED }).map((p) => ({
+  const passos = passosVisiveis(await contextoDoWizard(activeOrg.orgId)).map((p) => ({
     segmento: p.segmento,
     rotulo: p.rotulo,
     cumprido: p.cumprido(state),
   }));
 
+  const ajuda = await ajudaDeQuemComeca();
   const isDev = process.env.NODE_ENV !== "production";
   // Ícone pequeno de REFORÇO, nunca o logotipo completo: o nome já é escrito
   // como legenda ao lado (`marca.name`), então usar o logo inteiro aqui duplica
@@ -108,6 +111,7 @@ export default async function OnboardingLayout({ children }: { children: React.R
           </div>
           <div className="mx-auto w-full max-w-3xl px-4 pb-2">
             <Stepper passos={passos} />
+            {ajuda && <AjudaPeloWhatsApp numero={ajuda} empresa={activeOrg.name} passos={passos} />}
           </div>
         </header>
         <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-8">{children}</main>

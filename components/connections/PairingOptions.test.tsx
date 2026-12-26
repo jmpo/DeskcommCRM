@@ -1,4 +1,4 @@
-import { beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, cleanup } from "@testing-library/react";
 import { PairingOptions } from "./PairingOptions";
 const h = vi.hoisted(() => ({ post: vi.fn() }));
@@ -25,7 +25,7 @@ it("keeps QR available and only generates a code after an explicit request", asy
     expect.anything(),
   );
   expect(screen.queryByText("Conectado!")).toBeNull();
-  expect((screen.getByRole("button", { name: "Aguarde 30s" }) as HTMLButtonElement).disabled).toBe(
+  expect((screen.getByRole("button", { name: "Aguarde 30 s" }) as HTMLButtonElement).disabled).toBe(
     true,
   );
   fireEvent.click(screen.getByRole("button", { name: "QR Code" }));
@@ -44,4 +44,15 @@ it("shows a failure and allows returning to QR without generating another code",
   fireEvent.click(screen.getByRole("button", { name: "QR Code" }));
   expect(screen.getByText("QR existente")).toBeTruthy();
   expect(h.post).toHaveBeenCalledTimes(1);
+});
+
+afterEach(() => vi.unstubAllGlobals());
+it("⭐ no celular abre no código: ninguém escaneia a própria tela", async () => {
+  vi.stubGlobal("matchMedia", (q: string) => ({ matches: q.includes("coarse") }));
+  render(<PairingOptions sessionId="channel" qr={<div>QR existente</div>} />);
+  expect(await screen.findByLabelText("Telefone com código do país e DDD")).toBeTruthy();
+  expect(screen.queryByText("QR existente")).toBeNull();
+  // E o QR continua a um toque, para quem abriu num segundo celular.
+  fireEvent.click(screen.getByRole("button", { name: "QR Code" }));
+  expect(screen.getByText("QR existente")).toBeTruthy();
 });

@@ -1,0 +1,276 @@
+/**
+ * RECUPERAR QUEM PAROU NO MEIO DO TESTE GRÁTIS (fork) — roda no cron horário da
+ * cobrança. São duas tarefas independentes, cada uma com sua chave em
+ * /admin/cobranca › Régua, e as duas nascem desligadas:
+ *
+ *  1. E-MAILS DE AJUDA: um por obstáculo, com o botão do passo que falta. Param
+ *     sozinhos quando o atendente está no ar e nos 3 últimos dias, em que quem fala
+ *     é a régua (`trial_acabando`);
+ *  2. O FUNIL DE QUEM VENDE (`funil-do-teste.ts`): o negócio de cada pessoa anda
+ *     sozinho conforme ela avança.
+ *
+ * As duas leem a MESMA situação, tirada de fatos do banco (entrou, tem número,
+ * publicou o agente) e nunca do passo em que o assistente de início ficou: a pessoa
+ * pode ter pulado o assistente e estar atendendo.
+ */
+import type { SupabaseClient } from "@supabase/supabase-js";
+
+import { linkDoPrimeiroAcesso, senhaPendente } from "@/lib/auth/primeiro-acesso";
+import { marcaDaSaida } from "@/lib/branding/saida";
+import { sendEmail } from "@/lib/email/roteador";
+import { buildEmailDaCobranca } from "@/lib/email/templates/cobranca";
+import { preencher } from "@/lib/email/templates/texto";
+import { env } from "@/lib/env";
+import { traduzir } from "@/lib/i18n/dicionario";
+import { normalizarIdioma, type Idioma } from "@/lib/i18n/idiomas";
+import { logger } from "@/lib/logger";
+import { ajudaDeQuemComeca } from "@/lib/onboarding/ajuda";
+import { lerFatosDaGuia } from "@/lib/onboarding/guia-de-inicio";
+import { ehOperante } from "@/lib/organizacao/operante";
+import type { createAdminClient } from "@/lib/supabase/admin";
+
+import { recuperacaoDoTeste } from "./configuracao";
+import { acompanharNoFunil } from "./funil-do-teste";
+import { formatadorDeData } from "./fuso";
+import type { EstadoDaAssinatura } from "./vocabulario";
+
+const HORA_MS = 3_600_000;
+const DIA_MS = 24 * HORA_MS;
+/** Não chega a 24 h: a rodada é horária, e o segundo dia começa na mesma hora do primeiro. */
+const ESPERA_ENTRE_EMAILS_MS = 20 * HORA_MS;
+const SEGUNDO_CONVITE_MS = 3 * DIA_MS;
+/** Nos últimos dias a régua já manda o aviso do fim do teste. */
+const SILENCIO_ANTES_DO_FIM_MS = 3 * DIA_MS;
+const PRIMEIRA_HORA = 9;
+const ULTIMA_HORA = 19;
+// ponytail: teto por rodada; com mais de 500 testes ao mesmo tempo, paginar como `rodada.ts`.
+const TESTES_POR_RODADA = 500;
+
+export type AjudaDoTeste = "entrar" | "entrar_de_novo" | "conectar" | "publicar";
+
+export interface SituacaoDoTeste {
+  readonly organizationId: string;
+  readonly status: string;
+  readonly suspendedKind: string | null;
+  readonly estado: EstadoDaAssinatura;
+  readonly criadaEm: Date;
+  readonly trialAte: Date | null;
+  readonly idioma: Idioma;
+  readonly fuso: string | null;
+  readonly dono: { id: string; email: string | null } | null;
+  readonly entrou: boolean;
+  readonly conectou: boolean;
+  readonly atendendo: boolean;
+  /** Quando cada ajuda saiu — `organizations.settings.ajuda_do_teste`. */
+  readonly enviadas: Partial<Record<AjudaDoTeste, string>>;
+}
+
+function horaLocal(agora: Date, fuso: string | null): number {
+  return Number(formatadorDeData("pt-BR", fuso, { hour: "2-digit", hourCycle: "h23" }).format(agora).replace(/\D/g, ""));
+}
+
+/** O e-mail que cabe agora, ou `null`. Pura: quem envia e grava é `mandarAjuda`. */
+export function ajudaQueCabe(s: SituacaoDoTeste, agora: Date): AjudaDoTeste | null {
+  const t = agora.getTime();
+  if (s.estado !== "trial" || !ehOperante(s.status) || !s.dono?.email || s.atendendo) return null;
+  if (s.trialAte === null || s.trialAte.getTime() - t <= SILENCIO_ANTES_DO_FIM_MS) return null;
+  const hora = horaLocal(agora, s.fuso);
+  if (hora < PRIMEIRA_HORA || hora >= ULTIMA_HORA) return null;
+  const idade = t - s.criadaEm.getTime();
+  const ultima = Math.max(0, ...Object.values(s.enviadas).map((v) => Date.parse(v) || 0));
+  if (Math.min(idade, t - ultima) < ESPERA_ENTRE_EMAILS_MS) return null;
+
+  if (!s.entrou) {
+    if (!s.enviadas.entrar) return "entrar";
+    return !s.enviadas.entrar_de_novo && idade >= SEGUNDO_CONVITE_MS ? "entrar_de_novo" : null;
+  }
+  const falta: AjudaDoTeste = s.conectou ? "publicar" : "conectar";
+  return s.enviadas[falta] ? null : falta;
+}
+
+export function textoDaAjuda(
+  ajuda: AjudaDoTeste,
+  o: { idioma: Idioma; marca: string; ate: string; linkDeEntrada: string; base: string },
+): { titulo: string; corpo: string; botao: { rotulo: string; href: string } } {
+  const t = (s: string) => preencher(traduzir(s, o.idioma), { marca: o.marca, data: o.ate });
+  switch (ajuda) {
+    case "entrar":
+      return {
+        titulo: t("Falta só criar sua senha"),
+        corpo: t(
+          "Sua conta no {marca} está pronta e o teste grátis vai até {data}. Crie sua senha, conecte seu WhatsApp e converse com o seu atendente antes de colocá-lo para falar com os clientes.",
+        ),
+        botao: { rotulo: t("Criar minha senha"), href: o.linkDeEntrada },
+      };
+    case "entrar_de_novo":
+      return {
+        titulo: t("Seu teste grátis vai até {data}"),
+        corpo: t(
+          "Você abriu uma conta no {marca} e ainda não entrou. Não precisa de cartão. Crie sua senha e siga o passo a passo; se preferir, comece pelo celular e termine no computador.",
+        ),
+        botao: { rotulo: t("Entrar na minha conta"), href: o.linkDeEntrada },
+      };
+    case "conectar":
+      return {
+        titulo: t("Falta pouco para o seu atendente responder"),
+        corpo: t(
+          "Sua conta guardou o passo em que você parou. Primeiro você conversa com o atendente na tela, sem conectar nada. Depois conecta o WhatsApp com um código no celular, em uns 2 minutos, e ele só responde aos seus clientes quando você liberar.",
+        ),
+        botao: { rotulo: t("Continuar de onde parei"), href: `${o.base}/app` },
+      };
+    case "publicar":
+      return {
+        titulo: t("Seu WhatsApp está conectado. Falta ligar o atendente"),
+        corpo: t(
+          "Por enquanto as mensagens chegam, mas a IA não responde a ninguém. Converse com o atendente na aba Teste, publique e libere a IA para os seus clientes.",
+        ),
+        botao: { rotulo: t("Ver o que falta"), href: `${o.base}/app/primeiros-passos` },
+      };
+  }
+}
+
+type LinhaDaOrg = {
+  id: string;
+  status: string;
+  suspended_kind: string | null;
+  created_at: string;
+  created_by: string | null;
+  locale: string | null;
+  timezone: string | null;
+  settings: Record<string, unknown> | null;
+  cobranca_assinaturas: { estado: EstadoDaAssinatura; trial_ate: string | null } | { estado: EstadoDaAssinatura; trial_ate: string | null }[] | null;
+};
+
+/** A situação de UMA empresa; `null` quando ela não tem assinatura (isenta) ou algo não deu para ler. */
+export async function lerSituacaoDoTeste(admin: SupabaseClient, orgId: string): Promise<SituacaoDoTeste | null> {
+  const { data, error } = await admin
+    .from("organizations")
+    .select("id, status, suspended_kind, created_at, created_by, locale, timezone, settings, cobranca_assinaturas(estado, trial_ate)")
+    .eq("id", orgId)
+    .maybeSingle();
+  if (error) throw new Error(`teste grátis: empresa ilegível (${error.code ?? "sem_codigo"})`);
+  const org = data as LinhaDaOrg | null;
+  const assinatura = Array.isArray(org?.cobranca_assinaturas) ? org.cobranca_assinaturas[0] : org?.cobranca_assinaturas;
+  if (!org || !assinatura) return null;
+  const [fatos, dono] = await Promise.all([
+    lerFatosDaGuia(admin, orgId),
+    org.created_by ? admin.auth.admin.getUserById(org.created_by) : null,
+  ]);
+  // "Não consegui ler" não é "não fez": afirmar que falta conectar a quem já atende é pior que calar.
+  if (!fatos || dono?.error) return null;
+  const pessoa = dono?.data.user ?? null;
+  const conectados = fatos.canais.filter((c) => c.utilizavel);
+  return {
+    organizationId: orgId,
+    status: org.status,
+    suspendedKind: org.suspended_kind,
+    estado: assinatura.estado,
+    criadaEm: new Date(org.created_at),
+    trialAte: assinatura.trial_ate ? new Date(assinatura.trial_ate) : null,
+    idioma: normalizarIdioma(org.locale),
+    fuso: org.timezone,
+    dono: pessoa ? { id: pessoa.id, email: pessoa.email ?? null } : null,
+    // Abrir o link e fechar antes de criar a senha conta como login no provedor de auth, e não é entrar.
+    entrou: Boolean(pessoa?.last_sign_in_at) && !senhaPendente(pessoa),
+    conectou: conectados.length > 0,
+    atendendo: fatos.agentePublicado && conectados.some((c) => c.aberto),
+    enviadas: (org.settings?.ajuda_do_teste as SituacaoDoTeste["enviadas"] | undefined) ?? {},
+  };
+}
+
+/**
+ * Marca ANTES de enviar, com trava otimista: duas rodadas ao mesmo tempo mandam um
+ * só. Se o e-mail não sair, a marca fica — e-mail em dobro é pior que e-mail a menos,
+ * e o WhatsApp da pessoa segue o caminho dele.
+ */
+async function marcarEnvio(admin: ReturnType<typeof createAdminClient>, orgId: string, ajuda: AjudaDoTeste, agora: Date): Promise<boolean> {
+  const { data, error } = await admin.from("organizations").select("settings").eq("id", orgId).maybeSingle();
+  if (error || !data) return false;
+  const atual = (data.settings ?? {}) as Record<string, unknown>;
+  const enviadas = (atual.ajuda_do_teste ?? {}) as SituacaoDoTeste["enviadas"];
+  if (enviadas[ajuda]) return false;
+  const { data: salva, error: escrita } = await admin
+    .from("organizations")
+    .update({ settings: { ...atual, ajuda_do_teste: { ...enviadas, [ajuda]: agora.toISOString() } } })
+    .eq("id", orgId)
+    .eq("settings", JSON.stringify(atual))
+    .select("id")
+    .maybeSingle();
+  return !escrita && Boolean(salva);
+}
+
+async function mandarAjuda(admin: SupabaseClient, s: SituacaoDoTeste, ajuda: AjudaDoTeste, agora: Date): Promise<boolean> {
+  const { dono, trialAte } = s;
+  if (!dono?.email || !trialAte || !(await marcarEnvio(admin, s.organizationId, ajuda, agora))) return false;
+  const marca = await marcaDaSaida(s.organizationId, { semMemo: true });
+  const texto = textoDaAjuda(ajuda, {
+    idioma: s.idioma,
+    marca: marca.nome,
+    ate: formatadorDeData(s.idioma, s.fuso, { day: "numeric", month: "long" }).format(trialAte),
+    linkDeEntrada: linkDoPrimeiroAcesso(dono.id, agora.getTime()),
+    base: env.NEXT_PUBLIC_APP_URL.replace(/\/+$/, ""),
+  });
+  const ajudaNoWhatsApp = await ajudaDeQuemComeca();
+  const convite = ajudaNoWhatsApp
+    ? `${traduzir("Prefere ajuda? Escreva para a gente no WhatsApp: {link}", s.idioma).replace("{link}", `https://wa.me/${ajudaNoWhatsApp}`)} · `
+    : "";
+  const rodape = convite + traduzir("Você recebe esta ajuda porque abriu um teste grátis. Ela para quando o seu atendente começa a responder.", s.idioma);
+  const { subject, html, text } = buildEmailDaCobranca({ ...texto, marca, idioma: s.idioma, rodape });
+  const r = await sendEmail({
+    to: dono.email,
+    subject,
+    html,
+    text,
+    fromName: marca.nome,
+    tags: [{ name: "kind", value: "ajuda_do_teste" }, { name: "org", value: s.organizationId }],
+  });
+  if (!r.ok) logger.warn("cobranca.ajuda_do_teste_nao_saiu", { organization_id: s.organizationId, ajuda, erro: r.error ?? "desconhecido" });
+  return r.ok;
+}
+
+export async function recuperarTestes(admin: SupabaseClient, agora = new Date()): Promise<{ ajudas: number; etapas: number; falhas: number }> {
+  const resumo = { ajudas: 0, etapas: 0, falhas: 0 };
+  const { emails, funilId } = await recuperacaoDoTeste();
+  if (!emails && funilId === null) return resumo;
+
+  const lidas = new Map<string, Promise<SituacaoDoTeste | null>>();
+  const ler = (orgId: string) => {
+    const ja = lidas.get(orgId) ?? lerSituacaoDoTeste(admin, orgId);
+    lidas.set(orgId, ja);
+    return ja;
+  };
+  const falhou = (orgId: string | null, e: unknown) => {
+    resumo.falhas += 1;
+    logger.error("cobranca.recuperacao_falhou", { organization_id: orgId, erro: e instanceof Error ? e.message : "desconhecido" });
+  };
+
+  if (emails) {
+    const { data, error } = await admin
+      .from("cobranca_assinaturas")
+      .select("organization_id")
+      .eq("estado", "trial")
+      .gte("trial_ate", new Date(agora.getTime() + SILENCIO_ANTES_DO_FIM_MS).toISOString())
+      .order("trial_ate", { ascending: false })
+      .limit(TESTES_POR_RODADA);
+    if (error) falhou(null, new Error(`testes ilegíveis (${error.code ?? "sem_codigo"})`));
+    for (const { organization_id: orgId } of (data ?? []) as { organization_id: string }[]) {
+      try {
+        const s = await ler(orgId);
+        const ajuda = s && ajudaQueCabe(s, agora);
+        if (ajuda && (await mandarAjuda(admin, s, ajuda, agora))) resumo.ajudas += 1;
+      } catch (e) {
+        falhou(orgId, e);
+      }
+    }
+  }
+  if (funilId !== null) {
+    try {
+      const r = await acompanharNoFunil(admin, funilId, ler, agora);
+      resumo.etapas += r.movidos;
+      resumo.falhas += r.falhas;
+    } catch (e) {
+      falhou(null, e);
+    }
+  }
+  return resumo;
+}

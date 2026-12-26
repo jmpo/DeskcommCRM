@@ -49,9 +49,11 @@ describe("uma chave da instalação mora numa tela só", () => {
     // mesma tela — provedor novo entra no contrato que já existe, sem tela nova.
     // O Polar (POLAR_ACCESS_TOKEN e POLAR_WEBHOOK_SECRET) entrou do mesmo jeito.
     expect(daCobranca).toEqual([
-      "ASAAS_API_KEY", "ASAAS_WEBHOOK_TOKEN", "COBRANCA_PROVEDOR", "COBRANCA_TOLERANCIA_DIAS",
+      "AJUDA_WHATSAPP", "ASAAS_API_KEY", "ASAAS_WEBHOOK_TOKEN", "COBRANCA_PROVEDOR", "COBRANCA_TOLERANCIA_DIAS",
       "EFI_CLIENT", "EFI_WEBHOOK_TOKEN", "POLAR_ACCESS_TOKEN", "POLAR_WEBHOOK_SECRET",
       "STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET",
+      // Fork: a recuperação do teste grátis, na aba Régua. Não são credenciais.
+      "TESTE_GRATIS_EMAILS", "TESTE_GRATIS_FUNIL",
     ]);
     // As oito credenciais são segredo: cifradas no banco, a tela vê só os 4 últimos.
     for (const chave of [

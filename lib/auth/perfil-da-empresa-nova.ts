@@ -60,7 +60,7 @@ export interface PerfilDaEmpresaNova {
  * O país de cada fuso oferecido em Configurações (`FUSOS_OFERECIDOS`) fora do
  * Brasil. Fuso fora daqui (UTC, os do Brasil) não indica país nenhum.
  */
-const PAIS_DO_FUSO: Record<string, string> = {
+export const PAIS_DO_FUSO: Record<string, string> = {
   "America/Asuncion": "PY",
   "America/Argentina/Buenos_Aires": "AR",
   "America/Montevideo": "UY",

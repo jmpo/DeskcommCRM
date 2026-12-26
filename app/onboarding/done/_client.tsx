@@ -6,6 +6,7 @@ import { useT } from "@/hooks/i18n/useT";
 
 import Link from "next/link";
 
+import { LigarAtendente } from "@/components/onboarding/LigarAtendente";
 import { Button } from "@/components/ui/button";
 import { finishOnboarding } from "@/app/actions/onboarding/finishOnboarding";
 import type { ItemDoResumo } from "@/lib/onboarding/passos";
@@ -16,6 +17,7 @@ export function DoneClient({
   pecas,
   noAr,
   semNumero = false,
+  aLigar = null,
   linkDoTelefone = "/onboarding/connect-whatsapp",
 }: {
   itens: ItemDoResumo[];
@@ -28,6 +30,8 @@ export function DoneClient({
   noAr: boolean;
   /** Nenhum número conectado: o fim do wizard oferece voltar ao telefone. */
   semNumero?: boolean;
+  /** O número conectado que ainda está em modo de teste: dá para ligar daqui mesmo. */
+  aLigar?: { canalId: string; telefone: string | null; telefoneExemplo: string } | null;
   /** Para onde o botão "Conectar WhatsApp" leva (o passo do telefone). */
   linkDoTelefone?: string;
 }) {
@@ -52,14 +56,16 @@ export function DoneClient({
    * o que coloca o atendente no ar, e pular um passo que não depende da IA
    * (telefone, equipe) não tira ninguém do ar.
    */
-  const titulo = noAr ? t("Tudo pronto!") : t("Quase lá!");
+  const titulo = noAr && !aLigar ? t("Tudo pronto!") : t("Quase lá!");
   const resumo = !noAr
     ? semIa
       ? t("O passo da IA ficou para depois: ele ainda não foi treinado nem colocado no ar.")
       : semNumero
         ? t("Ele já foi treinado. Falta o número: conecte o WhatsApp e ele começa a atender.")
         : t("Ele já foi treinado, mas o atendimento ainda não foi publicado — ele segue em rascunho.")
-    : pendentes.length === 0
+    : aLigar
+      ? t("Seu atendente está treinado e o seu número está conectado. Falta escolher com quem ele começa.")
+      : pendentes.length === 0
       ? t("Seu funcionário está montado. Daqui em diante é só acompanhar.")
       : t("Seu funcionário já está de pé. O que ficou para depois continua te esperando.");
 
@@ -81,6 +87,12 @@ export function DoneClient({
           <Button asChild className="w-full sm:w-auto">
             <Link href={linkDoTelefone}>{t("Conectar WhatsApp")}</Link>
           </Button>
+        </div>
+      )}
+
+      {aLigar && (
+        <div className="mx-auto max-w-lg">
+          <LigarAtendente {...aLigar} />
         </div>
       )}
 

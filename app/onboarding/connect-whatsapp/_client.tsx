@@ -48,6 +48,11 @@ interface Props {
    * passo como feito e o wizard seguia sem telefone nenhum.
    */
   temNumero?: boolean;
+  /**
+   * Teste grátis: duas portas com o mesmo peso, QR e API oficial da Meta. O QR vem
+   * primeiro porque serve o WhatsApp comum e não pede o Facebook da empresa.
+   */
+  emTeste?: boolean;
   /** Volta da Meta no meio do wizard (`?forma=parceiro`): reabre no caminho certo. */
   formaInicial?: Forma | null;
 }
@@ -276,6 +281,7 @@ export function ConnectWhatsappClient({
   umClique = false,
   visaoDaInstalacao = true,
   temNumero = false,
+  emTeste = false,
   formaInicial = null,
 }: Props) {
   const t = useT();
@@ -426,10 +432,15 @@ export function ConnectWhatsappClient({
         key="qr"
         valor="qr"
         atual={forma}
-        titulo={t("Uso o WhatsApp no celular")}
-        corpo={t(
-          "Conecte com QR Code ou digite um código de pareamento no WhatsApp do celular.",
-        )}
+        destaque={emTeste}
+        titulo={emTeste ? t("Com código QR") : t("Uso o WhatsApp no celular")}
+        corpo={
+          emTeste
+            ? t(
+                "Escaneie com o WhatsApp do celular e pronto, em uns 2 minutos. Serve o comum ou o Business. Se você está no próprio celular, conecta com um código em vez do QR.",
+              )
+            : t("Conecte com QR Code ou digite um código de pareamento no WhatsApp do celular.")
+        }
         onEscolher={setForma}
       />
     );
@@ -449,10 +460,16 @@ export function ConnectWhatsappClient({
         valor="parceiro"
         atual={forma}
         destaque
-        titulo={t("WhatsApp Business oficial (recomendado)")}
-        corpo={t(
-          "O número oficial da sua empresa, conectado com o Facebook da empresa em uns 10 minutos. Sem chaves nem configuração técnica — e dá para continuar usando o app no celular.",
-        )}
+        titulo={emTeste ? t("Com a API oficial da Meta") : t("WhatsApp Business oficial (recomendado)")}
+        corpo={
+          emTeste
+            ? t(
+                "Entre com o Facebook da empresa, escolha o número e confirme: sem chaves nem configuração técnica. É a recomendada para o dia a dia. Tenha à mão o app WhatsApp Business.",
+              )
+            : t(
+                "O número oficial da sua empresa, conectado com o Facebook da empresa em uns 10 minutos. Sem chaves nem configuração técnica — e dá para continuar usando o app no celular.",
+              )
+        }
         onEscolher={setForma}
       />
     ) : (
@@ -467,13 +484,18 @@ export function ConnectWhatsappClient({
     );
     // Com um clique, o oficial pelo parceiro vem PRIMEIRO; sem ele, a ordem de
     // sempre (o código no celular é o caminho de quem nunca ouviu falar de API).
-    const opcoes = umClique ? [parceiro, qr, oficial] : [qr, oficial, parceiro];
+    // No teste, o QR vem na frente e as duas com destaque (ver `emTeste`).
+    const opcoes = umClique ? (emTeste ? [qr, parceiro, oficial] : [parceiro, qr, oficial]) : [qr, oficial, parceiro];
     return (
       <div className="space-y-4 rounded-lg border bg-background p-6">
         <fieldset className="space-y-3">
-          <legend className="text-sm font-medium">{t("Como você já usa esse número?")}</legend>
+          <legend className="text-sm font-medium">
+            {emTeste ? t("Como você quer conectar?") : t("Como você já usa esse número?")}
+          </legend>
           <p className="text-xs text-muted-foreground">
-            {umClique
+            {emTeste
+              ? t("As duas funcionam hoje mesmo. Escolha uma; dá para trocar depois.")
+              : umClique
               ? t(
                   "Se não tem certeza, escolha a primeira: é a oficial, e funciona com o app WhatsApp Business que você já usa.",
                 )

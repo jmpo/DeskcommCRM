@@ -53,6 +53,7 @@ Content-Type: application/json
 | `integration` | O nome do seu formulário, sempre o mesmo. Letras minúsculas, números e hífen |
 | `external_id` | O que identifica a pessoa. Com o número de WhatsApp aqui, cada número ganha **um** teste |
 | `access_email` | `true` é o que faz a pessoa receber o link de criar a senha. Sem ele, a rota é a de integração entre sistemas e devolve uma chave de API |
+| `access_link` | Opcional. `true` devolve em `access_link` o link de criar a senha, para o seu site mostrar um botão. Só na criação da conta, nunca numa repetição |
 | `locale`, `timezone`, `country` | Opcionais. Com que idioma, fuso e moeda a empresa nasce |
 | `client_ip` | Opcional, e recomendado: o IP de quem preencheu. Limita a 5 pedidos por hora |
 
@@ -66,8 +67,14 @@ Content-Type: application/json
 
 Guarde os dados da pessoa **mesmo quando a conta não nasce**: é com eles que você a procura.
 
-**A conta não abre sozinha.** O e-mail foi só digitado, e pode ser de outra pessoa; por isso a entrada é
-sempre pelo link que chega na caixa dela.
+**O botão de entrar na hora.** Muita gente preenche o formulário e não abre o e-mail. Com `access_link`,
+a página de obrigado mostra **Criar minha senha** e a pessoa segue ali mesmo. O preço: o e-mail foi só
+digitado, e quem o errou entra numa conta ligada a um endereço que não é seu. O dono do endereço a
+retoma por **Esqueci minha senha**, que troca a senha e encerra todas as sessões. Se isso não serve ao
+seu caso, não peça `access_link`: a entrada fica só pelo link que chega na caixa da pessoa.
+
+O link do primeiro acesso, no botão e no e-mail, vale 30 dias e deixa de funcionar quando a senha é
+criada.
 
 ## 3. O teto de IA no teste
 
@@ -89,9 +96,50 @@ dias e US$ 0,03 por conversa, são US$ 12,60.
 | Cerca de 48 h depois do último aviso | A empresa é suspensa: a IA cala, o acesso é bloqueado e a tela oferece só pagar. Os dados ficam guardados |
 | Pagou | Volta na hora |
 
+## 5. O primeiro uso, sem travar no telefone
+
+Em teste grátis, o assistente mostra o atendente respondendo **antes** de pedir o WhatsApp. A ordem é:
+empresa, treinar, conversar com ele na tela, conectar, funil e equipe. Fora do teste, o telefone segue logo
+depois da empresa.
+
+- **Duas formas de conectar, com o mesmo destaque.** Com código QR serve o WhatsApp comum e leva uns 2
+  minutos; no próprio celular, um código no lugar do QR. Com a API oficial da Meta, a pessoa entra com o
+  Facebook da empresa e confirma: é a recomendada para o dia a dia. Dá para trocar depois.
+- **Conectar não liga a IA.** Todo número nasce em modo de teste. No fim do assistente, e em Primeiros
+  passos, a pessoa autoriza um celular para testar ou coloca o atendente para responder a todos.
+- **WhatsApp de ajuda.** Em `/admin/cobranca`, aba **Régua**, escreva o seu número com o código do país. Ele
+  aparece em todos os passos e nos e-mails de ajuda, com a mensagem já escrita: a empresa e o passo em que a
+  pessoa parou. Vazio, não aparece.
+
+## 6. Recuperar quem parou no meio
+
+Em `/admin/cobranca`, aba **Régua**, o cartão **Quem parou no meio do teste grátis** tem duas ajudas.
+As duas nascem desligadas.
+
+**E-mails de ajuda.** Um e-mail com o passo que falta, no máximo um por dia, das 9 às 19 h da empresa:
+
+| A pessoa | Quando | O botão leva a |
+|---|---|---|
+| Não entrou | 1 dia depois do cadastro, e de novo no 3º dia | Criar a senha |
+| Entrou e não conectou o WhatsApp | No dia seguinte | O passo em que ela parou |
+| Conectou e o atendente não responde | No dia seguinte | Primeiros passos |
+
+Param quando o atendente está no ar e nos 3 últimos dias, em que o aviso é o da régua.
+
+**O funil que acompanha cada teste.** Escolha um funil da **sua** empresa e o negócio de cada pessoa anda
+sozinho, de hora em hora. Para isso:
+
+- o formulário cria o negócio nesse funil com o campo `conta_id` (ou `cuenta_id`): é o `organization_id`
+  que a rota acima devolveu;
+- as etapas são achadas pelo identificador: `entrou` (ou `entro`), `whatsapp_conectado`, `atendendo` (ou
+  `atendiendo`) e `acabando` (ou `por_vencer`). A que não existir é pulada;
+- quem assina vai para a etapa de ganho; quem é suspenso ou cancela, para a de perda.
+
+O negócio só anda para a frente: o que você mover à mão continua onde está.
+
 ## Para não ser surpresa
 
-- **Teste sem cartão atrai mais gente e converte menos.** Acompanhe quem chega a conectar o WhatsApp:
-  é ali que a maioria para, e uma mensagem sua no primeiro dia faz diferença.
+- **Teste sem cartão atrai mais gente e converte menos.** Acompanhe no funil quem chega a conectar o
+  WhatsApp: é ali que a maioria para, e uma mensagem sua no primeiro dia faz diferença.
 - **Uma pessoa com dois números e dois e-mails ganha dois testes.** O teto de IA é o que limita o
   prejuízo.

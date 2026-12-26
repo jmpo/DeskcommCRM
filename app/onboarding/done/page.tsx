@@ -3,9 +3,11 @@ import { redirect } from "next/navigation";
 import { loadOnboardingState } from "@/app/actions/onboarding/_shared";
 import { resumoDoOnboarding } from "@/lib/onboarding/passos";
 import { createClient } from "@/lib/supabase/server";
-import { env } from "@/lib/env";
+import { contextoDoWizard } from "@/lib/onboarding/contexto";
 import { oQueMaisExiste } from "@/lib/onboarding/o-que-mais-existe";
 import { DoneClient } from "./_client";
+import { lerEstadoDoCanal } from "@/lib/channels/estado";
+import { telefoneDeExemplo } from "@/lib/onboarding/telefone-de-exemplo";
 import { listSelectableChannels } from "@/lib/channels/selectable";
 import { umCliqueDisponivel } from "@/lib/channels/conexao-um-clique";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -23,7 +25,7 @@ export default async function DonePage() {
   // Antes era uma terceira lista, fixa, e por isso ela listava "Loja Nuvemshop
   // (pulado)" em instalações que nunca ofereceram esse passo — o wizard
   // acusando a pessoa de não fazer o que ninguém lhe pediu.
-  const itens = resumoDoOnboarding(state, { lojaLigada: env.NUVEMSHOP_ENABLED });
+  const itens = resumoDoOnboarding(state, await contextoDoWizard(activeOrg.orgId));
 
   const supabase = await createClient();
   // SE O ATENDENTE ESTÁ NO AR vem do banco, não das pendências: publicar é o
@@ -42,9 +44,10 @@ export default async function DonePage() {
   // Sem número, o resumo dizia "(você pulou)" e mais nada: nenhum botão levava
   // de volta ao telefone (QA de 26/10/2026). A leitura que falha não oferece o
   // botão — uma saída falsa é pior que nenhuma.
-  const semNumero = await listSelectableChannels(createAdminClient(), activeOrg.orgId)
-    .then((canais) => canais.length === 0)
-    .catch(() => false);
+  const canais = await listSelectableChannels(createAdminClient(), activeOrg.orgId).catch(() => null);
+  const semNumero = canais?.length === 0;
+  // Conectado e publicado, mas em modo de teste: falta o toque que liga a IA.
+  const aLigar = noAr ? canais?.find((c) => lerEstadoDoCanal(c.status).utilizavel && c.acessoDaAi.mode === "pre_go_live") : undefined;
   const umClique = semNumero ? await umCliqueDisponivel().catch(() => false) : false;
 
   return (
@@ -53,6 +56,7 @@ export default async function DonePage() {
       pecas={oQueMaisExiste()}
       noAr={noAr}
       semNumero={semNumero}
+      aLigar={aLigar ? { canalId: aLigar.id, telefone: aLigar.phone_number, telefoneExemplo: telefoneDeExemplo(activeOrg) } : null}
       // Ainda DENTRO do wizard: `/app/connections` redirecionaria de volta para
       // `/onboarding`. O passo do telefone reabre — no oficial por um clique,
       // quando a instalação o tem.

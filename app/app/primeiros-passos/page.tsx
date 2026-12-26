@@ -2,11 +2,15 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
+import { LigarAtendente } from "@/components/onboarding/LigarAtendente";
 import { OcultarGuiaDeInicio } from "@/components/shell/FaixaDaGuiaDeInicio";
 import { Button } from "@/components/ui/button";
 import { requireAuth, resolveActiveOrg } from "@/lib/auth/server";
 import { roleAtLeast } from "@/lib/auth/types";
 import { traduzir } from "@/lib/i18n/dicionario";
+import { ajudaDeQuemComeca } from "@/lib/onboarding/ajuda";
+import { linkDeAjuda } from "@/lib/onboarding/link-de-ajuda";
+import { telefoneDeExemplo } from "@/lib/onboarding/telefone-de-exemplo";
 import {
   faixaDaGuiaCabe,
   lerFatosDaGuia,
@@ -44,6 +48,9 @@ export default async function PrimeirosPassosPage() {
   const { feitos, total, completa } = progressoDaGuia(passos);
   const proximo = passos.find((p) => !p.opcional && !p.feito)?.id;
 
+  const aLigar = fatos.canais.find((c) => c.utilizavel && !c.aberto && c.id);
+  const ajuda = completa ? null : await ajudaDeQuemComeca();
+
   const linha = (p: PassoDaGuia, i: number) => (
     <li
       key={p.id}
@@ -66,7 +73,13 @@ export default async function PrimeirosPassosPage() {
         </p>
         {!p.feito && <p className="mt-1 text-sm text-muted-foreground">{t(p.porQue)}</p>}
       </div>
-      {!p.feito && (
+      {p.id === "abrir" && !p.feito && fatos.agentePublicado && aLigar?.id ? (
+        <LigarAtendente
+          canalId={aLigar.id}
+          telefone={aLigar.telefone ?? null}
+          telefoneExemplo={telefoneDeExemplo(org)}
+        />
+      ) : !p.feito && (
         <Button
           asChild
           size="sm"
@@ -118,6 +131,21 @@ export default async function PrimeirosPassosPage() {
           {passos.filter((p) => p.opcional).map((p, i) => linha(p, total + i))}
         </ol>
       </section>
+      {ajuda && (
+        <p className="text-sm">
+          <a
+            href={linkDeAjuda(
+              ajuda,
+              t("Olá! Estou configurando a minha conta ({empresa}). Pode me ajudar?").replace("{empresa}", () => org.name),
+            )}
+            target="_blank"
+            rel="noreferrer"
+            className="font-medium underline underline-offset-4"
+          >
+            {t("Travou em algum passo? Fale com a gente no WhatsApp")}
+          </a>
+        </p>
+      )}
       {!completa && empresa.data && faixaDaGuiaCabe(empresa.data, new Date()) && (
         <OcultarGuiaDeInicio porExtenso />
       )}

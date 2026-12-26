@@ -5048,14 +5048,17 @@ Spec: `tests/e2e/guia-de-primeiros-passos.spec.ts`.
 
 Pedir o cartão antes de a pessoa ver o sistema afasta quem ainda não confia. O formulário do site cria
 a conta em teste por `POST /api/v1/tenants/provision` (guia: `docs/saas/teste-pelo-site.md`), a pessoa
-recebe por e-mail o link para criar a senha, e o convite a assinar só aparece no fim, na tela dela.
+cria a senha pelo botão da página de obrigado (ou pelo e-mail), e o convite a assinar só aparece no fim,
+na tela dela. Quem para no meio recebe por e-mail o passo que falta, e o negócio dela anda no funil do dono.
 Spec: `tests/e2e/teste-gratis-sem-cartao.spec.ts`.
 
 | Caso | Spec | Estado |
 |---|---|---|
 | O plano mostra e guarda um teto de IA próprio do teste, menor que o do plano pago | `tests/e2e/teste-gratis-sem-cartao.spec.ts` | CI |
 | O pedido do site cria a conta em espanhol, na moeda e no fuso do país, sem devolver chave de API; repetir o mesmo pedido não cria outra | idem | CI |
-| A pessoa cria a senha pelo link e cai no assistente de início | idem | CI |
+| A pessoa cria a senha pelo link que a rota devolve ao site e cai no assistente de início, sem digitar tudo de novo no login; o mesmo link não abre mais a conta depois | idem | CI |
+| O dono liga os e-mails de ajuda e escolhe o funil na aba Régua; o negócio só anda depois que a pessoa entra | idem | CI |
+| Qual e-mail cabe, a hora da empresa, um por dia, sem envio em dobro | `lib/cobranca/recuperacao-do-teste.test.ts` | CI |
 | Com 5 dias só a faixa; com 2 dias o aviso no centro da tela; "Más tarde" fecha e não volta na mesma sessão | idem | CI |
 | Teste vencido: o aviso muda e "Activar mi plan" leva a Plano e faturamento, onde ele não aparece por cima | idem | CI |
 | Quem já assinou durante o teste não vê o aviso | idem | CI |
@@ -5063,6 +5066,31 @@ Spec: `tests/e2e/teste-gratis-sem-cartao.spec.ts`.
 
 **Evidência** (PNG em `evidence/teste-gratis-sem-cartao/`):
 - `evidence/teste-gratis-sem-cartao/plano-com-teto-do-teste.png`
+- `evidence/teste-gratis-sem-cartao/regua-recuperar-quem-parou.png`
 - `evidence/teste-gratis-sem-cartao/assistente-de-inicio.png`
 - `evidence/teste-gratis-sem-cartao/aviso-faltan-2-dias.png`
 - `evidence/teste-gratis-sem-cartao/aviso-prueba-terminada.png`
+
+## J84 — O primeiro uso no teste grátis, no celular `[P0]` (2026-12-24)
+
+Medido em produção: a pessoa preencheu a empresa e parou na tela do telefone, a segunda, sem ter visto nada
+funcionar. Em teste grátis ela treina o atendente e o vê responder antes de conectar; no próprio celular a
+conexão abre no código, e não num QR que ela não tem como escanear; e o último toque, que tira o número do
+modo de teste, está no fim do assistente. Fora do teste grátis a ordem é a de sempre.
+Spec: `tests/e2e/teste-gratis-sem-cartao.spec.ts` (bloco 2b, 390×844).
+
+| Caso | Spec | Estado |
+|---|---|---|
+| Empresa → treinar → ver responder → conectar, no celular | `tests/e2e/teste-gratis-sem-cartao.spec.ts` | CI |
+| QR e API oficial da Meta com o mesmo destaque; no próprio celular o QR vira código, e continua a um toque | idem + `components/connections/PairingOptions.test.tsx` | CI |
+| O link de ajuda leva ao WhatsApp do dono, com a empresa e o passo escritos | idem + `lib/onboarding/link-de-ajuda.test.ts` | CI |
+| Autorizar um celular mantém a lista que já existia; ligar para todos só depois de confirmar | idem + `components/onboarding/LigarAtendente.test.tsx` | CI |
+| Quem já tinha parado no telefone volta para o passo de treinar | `lib/onboarding/passos.test.ts` | CI |
+
+**Não medido no CI:** parear um celular de verdade. O código da tela e o número conectado são dublês.
+
+**Evidência** (PNG em `evidence/teste-gratis-sem-cartao/`):
+- `evidence/teste-gratis-sem-cartao/cel-1-ver-responder-antes-de-conectar.png`
+- `evidence/teste-gratis-sem-cartao/cel-2-como-conectar.png`
+- `evidence/teste-gratis-sem-cartao/cel-3-codigo-en-el-celular.png`
+- `evidence/teste-gratis-sem-cartao/cel-4-falta-un-toque.png`

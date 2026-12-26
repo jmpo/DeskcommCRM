@@ -237,10 +237,7 @@ test("[P0] Polar: conectar o sandbox, plano só em dólar, assinar com teste gr�
     await pC.locator("#password").fill(senha);
     await pC.locator("#password_confirm").fill(senha);
     await pC.locator('button[type="submit"]').click();
-    await pC.waitForURL(/\/login\?reset=success/);
-    await pC.locator('input[type="email"]').fill(emailNovo);
-    await pC.locator('input[type="password"]').fill(senha);
-    await pC.getByRole("button", { name: "Entrar", exact: true }).click();
+    // Quem acabou de pagar cria a primeira senha e entra direto, sem digitar tudo de novo no login.
     await pC.waitForURL(/\/onboarding\//, { timeout: 60_000 });
     await expect(pC.getByRole("heading").first()).toBeVisible();
     await pC.screenshot({ path: `${EVIDENCIA}/compra-assistente-de-inicio.png`, fullPage: true });

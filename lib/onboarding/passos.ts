@@ -37,7 +37,17 @@ export interface PassoDoOnboarding {
 export interface ContextoDoPasso {
   /** A integração de loja está ligada nesta instalação? */
   lojaLigada: boolean;
+  /**
+   * Teste grátis: a pessoa vê o atendente responder ANTES de conectar o telefone.
+   * Medido em 24/12/2026: quem chegou pelo site preencheu "Seu negócio" e parou na
+   * tela seguinte, a do telefone — o passo mais difícil, pedido a quem ainda não
+   * tinha visto nada funcionar. Quem instala o servidor segue na ordem de sempre:
+   * sem chave de IA não há o que ver antes.
+   */
+  verAntesDeConectar?: boolean;
 }
+
+const ANTES_DO_TELEFONE = new Set(["setup-ai", "testar"]);
 
 /** Um passo marcado no estado — com ou sem `skipped`. */
 function marcado(valor: unknown): boolean {
@@ -111,7 +121,14 @@ export const PASSOS: readonly PassoDoOnboarding[] = [
 
 /** Os passos que existem NESTA instalação, na ordem. */
 export function passosVisiveis(ctx: ContextoDoPasso): PassoDoOnboarding[] {
-  return PASSOS.filter((p) => p.existe(ctx));
+  const passos = PASSOS.filter((p) => p.existe(ctx));
+  if (!ctx.verAntesDeConectar) return passos;
+  const telefone = passos.findIndex((p) => p.segmento === "connect-whatsapp");
+  return [
+    ...passos.slice(0, telefone),
+    ...passos.filter((p) => ANTES_DO_TELEFONE.has(p.segmento)),
+    ...passos.slice(telefone).filter((p) => !ANTES_DO_TELEFONE.has(p.segmento)),
+  ];
 }
 
 /**
