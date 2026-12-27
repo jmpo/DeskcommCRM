@@ -50,7 +50,7 @@ export function ConexoesShell({
   wacallsConfigured,
   podeCriarAgenteDeVoz,
   graphParceiro = null,
-  abaInicial,
+  oficialUmClique = false,
   bot = null,
   chat = null,
 }: {
@@ -65,13 +65,12 @@ export function ConexoesShell({
    */
   graphParceiro?: { label: string } | null;
   /**
-   * A aba que abre sem `?aba=` na URL. O padrão é "Números por QR"; a página
-   * pede "parceiro" quando a instalação conecta o número oficial com um clique
-   * e a empresa ainda não tem número nenhum — é o caminho recomendado, e quem
-   * pulou o telefone no onboarding chegava aqui na aba do QR sem saber que o
-   * outro existia (QA de 26/10/2026).
+   * A instalação conecta o número oficial com um clique: a aba do QR, quando
+   * vazia, aponta para ele. Antes a página ABRIA no oficial (QA de 26/10/2026),
+   * e o preço foi pior que o problema: `?aba=numeros` caía na aba inicial, e
+   * quem não tinha número nenhum não chegava ao QR por caminho algum.
    */
-  abaInicial?: "numeros" | "parceiro";
+  oficialUmClique?: boolean;
   /**
    * O robô de mensagens (#3486) é MÓDULO OPCIONAL da instalação (`canal_bot`,
    * doc 216): desligado = `null`, e a aba nem é montada, nem por `?aba=`.
@@ -104,12 +103,12 @@ export function ConexoesShell({
                 ? "bot"
                 : abaParam === "chat" && chat
                   ? "chat"
-                  : (abaInicial ?? "numeros");
+                  : "numeros";
   const sub = params.get("sub") === "templates" ? "templates" : "conexao";
 
   const irPara = (proximaAba: string, proximaSub?: string): void => {
     const q = new URLSearchParams();
-    if (proximaAba !== (abaInicial ?? "numeros")) q.set("aba", proximaAba);
+    if (proximaAba !== "numeros") q.set("aba", proximaAba);
     if (proximaSub && proximaSub !== "conexao") q.set("sub", proximaSub);
     const qs = q.toString();
     // `scroll: false`: trocar de aba não é navegar para outra página; jogar o
@@ -163,6 +162,7 @@ export function ConexoesShell({
             QR" tem que mostrar o QR, não a lista. */}
         <ConnectionsClient wahaConfigured={wahaConfigured} qrInicial={qrDaUrl(params.get("qr"))}
           aoFecharQrInicial={() => irPara(aba, sub)}
+          aoVerOficial={oficialUmClique ? () => irPara("parceiro") : undefined}
         />
       </TabsContent>
 

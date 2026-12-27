@@ -12,7 +12,6 @@ import { chatNoSiteLigado } from "@/lib/channels/webchat/modulo";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { umCliqueDisponivel } from "@/lib/channels/conexao-um-clique";
-import { listSelectableChannels } from "@/lib/channels/selectable";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Conexões" };
@@ -37,15 +36,8 @@ export default async function ConnectionsPage() {
   // Sem o recorte por organização, a aba aparecia numa empresa que a própria API recusa (404).
   const chatLigado = await chatNoSiteLigado(createAdminClient(), activeOrg.orgId);
 
-  // Sem número e com o oficial por um clique disponível, a tela abre nele: é o
-  // caminho recomendado, e a aba do QR escondia que ele existia. Leitura que
-  // falha mantém o padrão de sempre.
-  const [umClique, temNumero] = await Promise.all([
-    umCliqueDisponivel().catch(() => false),
-    listSelectableChannels(createAdminClient(), activeOrg.orgId)
-      .then((canais) => canais.length > 0)
-      .catch(() => true),
-  ]);
+  // O oficial por um clique é sugerido DENTRO da aba do QR. Leitura que falha não sugere nada.
+  const oficialUmClique = await umCliqueDisponivel().catch(() => false);
 
   return (
     <div className="flex h-full flex-col gap-6 p-6">
@@ -65,7 +57,7 @@ export default async function ConnectionsPage() {
           ROLE_RANK[activeOrg.role] >= ROLE_RANK.admin && !supportWriteError(user.support, activeOrg.orgId)
         }
         graphParceiro={canalGraphParceiroLigado() ? { label: GRAPH_PARTNER_LABEL } : null}
-        abaInicial={umClique && !temNumero ? "parceiro" : "numeros"}
+        oficialUmClique={oficialUmClique}
         bot={roboLigado ? { label: ROTULO_DO_ROBO } : null}
         chat={chatLigado ? { label: traduzir("Chat no site", idioma) } : null}
       />

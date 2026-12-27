@@ -11,6 +11,8 @@ export const TEXTOS_PRIMEIRO_USO = {
     es: "Escanee con el WhatsApp de su celular y listo, en unos 2 minutos. Sirve el común o el Business. Si está en el mismo celular, conecta con un código en lugar del QR.",
     en: "Scan with the WhatsApp on your phone and you're done, in about 2 minutes. Works with regular or Business. If you're on that same phone, you connect with a code instead of the QR.",
   },
+  "Conectar com código QR": { es: "Conectar con código QR", en: "Connect with a QR code" },
+  "Conectar o número oficial": { es: "Conectar el número oficial", en: "Connect the official number" },
   "Com a API oficial da Meta": { es: "Con la API oficial de Meta", en: "With Meta's official API" },
   "Entre com o Facebook da empresa, escolha o número e confirme: sem chaves nem configuração técnica. É a recomendada para o dia a dia. Tenha à mão o app WhatsApp Business.": {
     es: "Entre con el Facebook de la empresa, elija el número y confirme: sin claves ni configuración técnica. Es la recomendada para el día a día. Tenga a mano la app WhatsApp Business.",

@@ -9,7 +9,6 @@ import { DoneClient } from "./_client";
 import { lerEstadoDoCanal } from "@/lib/channels/estado";
 import { telefoneDeExemplo } from "@/lib/onboarding/telefone-de-exemplo";
 import { listSelectableChannels } from "@/lib/channels/selectable";
-import { umCliqueDisponivel } from "@/lib/channels/conexao-um-clique";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
@@ -48,7 +47,6 @@ export default async function DonePage() {
   const semNumero = canais?.length === 0;
   // Conectado e publicado, mas em modo de teste: falta o toque que liga a IA.
   const aLigar = noAr ? canais?.find((c) => lerEstadoDoCanal(c.status).utilizavel && c.acessoDaAi.mode === "pre_go_live") : undefined;
-  const umClique = semNumero ? await umCliqueDisponivel().catch(() => false) : false;
 
   return (
     <DoneClient
@@ -57,10 +55,6 @@ export default async function DonePage() {
       noAr={noAr}
       semNumero={semNumero}
       aLigar={aLigar ? { canalId: aLigar.id, telefone: aLigar.phone_number, telefoneExemplo: telefoneDeExemplo(activeOrg) } : null}
-      // Ainda DENTRO do wizard: `/app/connections` redirecionaria de volta para
-      // `/onboarding`. O passo do telefone reabre — no oficial por um clique,
-      // quando a instalação o tem.
-      linkDoTelefone={`/onboarding/connect-whatsapp${umClique ? "?forma=parceiro" : ""}`}
     />
   );
 }
