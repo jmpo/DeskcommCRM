@@ -103,7 +103,7 @@ fonte só (`lib/onboarding/passos.ts`) — eram três listas que discordavam. Ga
 > - `evidence/onboarding-entendible/10-pc-listo.png` — o mesmo no PC
 > - `evidence/onboarding-entendible/11-pc-inbox-sin-numero.png` — faixa da Inbox sem número (PC)
 > - `evidence/onboarding-entendible/12-cel-inbox-sin-numero.png` — faixa da Inbox sem número (celular)
-> - `evidence/onboarding-entendible/12b-cel-conexiones-abre-en-el-qr.png` e `12c-pc-conexiones-dos-formas.png` — sem número, Conexões abre no QR e mostra as duas formas (até 26/12 abria no oficial e a aba do QR não respondia)
+> - `evidence/onboarding-entendible/12b-cel-conexiones-abre-en-el-qr.png` e `evidence/onboarding-entendible/12c-pc-conexiones-dos-formas.png` — sem número, Conexões abre no QR e mostra as duas formas (até 26/12 abria no oficial e a aba do QR não respondia)
 > - `evidence/onboarding-entendible/13-codigo-vencido-ofrece-otro.png` — o código vencido diz que venceu e gera outro
 > - `evidence/onboarding-entendible/13-cel-agente-listo.png` — número chegou: "Rocío está listo… Activar ahora"
 > - `evidence/onboarding-entendible/14-cel-agente-activado.png` — agente no ar, a faixa some
