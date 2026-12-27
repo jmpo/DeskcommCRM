@@ -19,17 +19,22 @@ export function PairingOptions({
   sessionId,
   qr,
   telefoneExemplo,
+  telefoneInicial = "",
+  aoDigitarTelefone,
 }: {
   sessionId: string;
   qr: ReactNode;
   telefoneExemplo?: string;
+  /** O telefone já digitado na tentativa anterior: o código vence e a pessoa não o reescreve. */
+  telefoneInicial?: string;
+  aoDigitarTelefone?: (telefone: string) => void;
 }) {
   const t = useT();
   const exemploDoPais = useTelefoneExemplo();
   const id = useId();
-  const [mode, setMode] = useState<"qr" | "code">("qr");
+  const [mode, setMode] = useState<"qr" | "code">(telefoneInicial ? "code" : "qr");
   const [noCelular, setNoCelular] = useState(false);
-  const [phone, setPhone] = useState("");
+  const [phone, setPhone] = useState(telefoneInicial);
   const [code, setCode] = useState<string | null>(null);
   const [copiado, setCopiado] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -141,6 +146,7 @@ export function PairingOptions({
             disabled={busy}
             onChange={(event) => {
               setPhone(event.target.value);
+              aoDigitarTelefone?.(event.target.value);
               setCode(null);
               setError(null);
             }}
@@ -180,6 +186,9 @@ export function PairingOptions({
               >
                 {copiado ? t("Copiado.") : t("Copiar código")}
               </Button>
+              <p className="text-sm">
+                {t("Vale poucos minutos: copie e vá direto para o WhatsApp.")}
+              </p>
               <p className="text-xs text-muted-foreground">
                 {t("Aguardando a confirmação no celular. Se o código expirar, gere outro.")}
               </p>
@@ -199,6 +208,29 @@ export function PairingOptions({
           </p>
         </form>
       )}
+    </div>
+  );
+}
+
+/**
+ * O código venceu na tela de quem ainda não conectou. É o caso comum (o WhatsApp dá
+ * menos de 3 minutos), não uma falha: diz isso e oferece outro. O onboarding e
+ * Conexões mostram o mesmo, porque a pessoa pode estar em qualquer um dos dois.
+ */
+export function CodigoVencido({ gerando, aoGerar }: { gerando: boolean; aoGerar: () => void }) {
+  const t = useT();
+  return (
+    <div className="space-y-2" data-testid="codigo-vencido">
+      <p className="text-sm">
+        {t("O código expirou antes de alguém escanear. É normal — ele vale só alguns minutos.")}
+      </p>
+      <p className="text-xs text-muted-foreground">
+        {t("Deixe o WhatsApp já aberto em")} <strong>{t("Aparelhos conectados")}</strong>{" "}
+        {t("antes de gerar o próximo, que aí dá tempo de sobra.")}
+      </p>
+      <Button type="button" size="sm" className="max-md:min-h-11" disabled={gerando} onClick={aoGerar}>
+        {gerando ? t("Gerando…") : t("Gerar outro código")}
+      </Button>
     </div>
   );
 }
