@@ -561,6 +561,17 @@ describe("troca de plano e cancelamento", () => {
   });
 });
 
+describe("fork: impostoPorFora", () => {
+  const comPais = (billing_address: unknown) =>
+    montar({ [`GET /customers/${CLIENTE}`]: { corpo: { id: CLIENTE, billing_address } } }).adaptador.impostoPorFora!(CLIENTE);
+
+  it("Estados Unidos, Canadá e Índia somam o imposto; os demais já o trazem no preço", async () => {
+    expect(await Promise.all(["US", "CA", "IN"].map((country) => comPais({ country })))).toEqual([true, true, true]);
+    expect(await Promise.all(["MX", "AR", "ES", "PY"].map((country) => comPais({ country })))).toEqual([false, false, false, false]);
+    expect(await comPais(null)).toBe(false);
+  });
+});
+
 describe("aviso: cadastro do endpoint", () => {
   const URL_DO_AVISO = "https://crm.example.com/api/v1/webhooks/cobranca/polar";
 

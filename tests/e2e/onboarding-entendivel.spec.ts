@@ -337,7 +337,7 @@ test.describe("um cliente do Paraguai se cadastra e monta o atendente", () => {
     await expect(falta).toBeVisible();
     await expect(falta.getByRole("link", { name: "Conectar WhatsApp" })).toHaveAttribute(
       "href",
-      /\/onboarding\/connect-whatsapp/,
+      "/onboarding/connect-whatsapp",
     );
     await foto(page, "09-cel-listo");
     await page.setViewportSize(PC);
@@ -357,16 +357,26 @@ test.describe("um cliente do Paraguai se cadastra e monta o atendente", () => {
     await page.setViewportSize(CEL);
     await foto(page, "12-cel-inbox-sin-numero");
 
-    // Sem número e com o oficial por um clique, Conexões abre NELE (antes abria
-    // na aba do QR e escondia o caminho recomendado).
+    // Sem número, Conexões abre no QR e mostra as duas portas do onboarding. De
+    // 26/10 a 26/12/2026 abria no oficial, e a aba do QR não respondia ao toque:
+    // `?aba=numeros` caía de volta nele.
+    await faixa.getByRole("link", { name: "Conectar WhatsApp" }).click();
+    await page.waitForURL(/\/app\/connections/, { timeout: 30_000 });
+    const abaDoQr = page.getByRole("tab", { name: "Números por QR" });
+    await expect(abaDoQr).toHaveAttribute("aria-selected", "true", { timeout: 30_000 });
+    await expect(page.getByRole("button", { name: "Conectar con código QR" })).toBeVisible();
+    await foto(page, "12b-cel-conexiones-abre-en-el-qr");
     if (process.env.ZERNIO_PLATFORM_API_KEY) {
-      await faixa.getByRole("link", { name: "Conectar WhatsApp" }).click();
-      await page.waitForURL(/\/app\/connections/, { timeout: 30_000 });
-      await expect(page.getByText("WhatsApp Business oficial (recomendado)")).toBeVisible({
-        timeout: 30_000,
-      });
-      await foto(page, "12b-cel-conexiones-abre-en-oficial");
+      await page.getByRole("button", { name: "Conectar el número oficial" }).click();
+      await expect(page.getByText("WhatsApp Business oficial (recomendado)")).toBeVisible({ timeout: 30_000 });
+    } else {
+      await page.getByRole("tab", { name: "Proveedor asociado" }).click();
     }
+    // ⭐ E dá para VOLTAR ao QR: era aqui que a tela prendia.
+    await abaDoQr.click();
+    await expect(abaDoQr).toHaveAttribute("aria-selected", "true");
+    await page.setViewportSize(PC);
+    await foto(page, "12c-pc-conexiones-dos-formas");
   });
 
   test("o número chegou depois: a faixa oferece ativar, e o agente entra no ar", async ({

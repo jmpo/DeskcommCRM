@@ -28,7 +28,7 @@ import type { ChannelProvider } from "@/lib/channels/capabilities";
 import { usePacingKnobs } from "@/hooks/channels/usePacingKnobs";
 import { AntiBanSheet } from "./AntiBanSheet";
 import { GruposSheet } from "./GruposSheet";
-import { PairingOptions } from "./PairingOptions";
+import { CodigoVencido, PairingOptions } from "./PairingOptions";
 import { ChannelAcervo } from "./ChannelAcervo";
 import { ProxyDoNumero } from "./ProxyDoNumero";
 import { ProxyPadraoDaEmpresa } from "./ProxyPadraoDaEmpresa";
@@ -265,6 +265,7 @@ export function ConnectionsClient({
   wahaConfigured,
   qrInicial,
   aoFecharQrInicial,
+  aoVerOficial,
 }: {
   wahaConfigured: boolean;
   /**
@@ -279,6 +280,8 @@ export function ConnectionsClient({
   qrInicial?: string;
   /** Tira o `?qr=` da URL quando o diálogo fecha, para o próximo clique na faixa abrir de novo. */
   aoFecharQrInicial?: () => void;
+  /** Leva à conexão do número oficial por um clique. Ausente = a instalação não a oferece. */
+  aoVerOficial?: () => void;
 }) {
   const tagDoIdioma = useTagDeIdioma();
   const t = useT();
@@ -449,6 +452,21 @@ export function ConnectionsClient({
       invalidate();
     },
     [invalidate],
+  );
+
+  // Outro código para quem deixou o anterior vencer. O intento vencido de quem nunca
+  // pareou já foi ARQUIVADO (#3416) e reconectar um arquivado é recusado (409): ali
+  // o caminho é começar uma conexão nova, no mesmo diálogo.
+  const gerarOutroCodigo = useCallback(
+    async (sessionId: string) => {
+      try {
+        await forcePair(sessionId);
+      } catch (err) {
+        if (!(err instanceof ApiError) || err.code !== "channel_archived") throw err;
+        await handleConnectNew();
+      }
+    },
+    [forcePair, handleConnectNew],
   );
 
   // Gera um QR NOVO para um número que NUNCA foi pareado. O caminho suave
@@ -725,6 +743,35 @@ export function ConnectionsClient({
           <p className="text-sm text-muted-foreground">
             {t("Conecte seu primeiro número de WhatsApp para começar a atender.")}
           </p>
+          {/* As mesmas duas portas do passo do telefone no onboarding, com os mesmos
+              textos: quem pulou lá reencontra aqui a escolha que já viu. */}
+          <div className={aoVerOficial ? "mt-2 grid w-full max-w-3xl gap-3 text-left sm:grid-cols-2" : "mt-2 w-full max-w-md text-left"}>
+            <div className="flex flex-col items-start gap-2 rounded-md border p-4">
+              <p className="font-medium">{t("Com código QR")}</p>
+              <p className="grow text-sm text-muted-foreground">
+                {t(
+                  "Escaneie com o WhatsApp do celular e pronto, em uns 2 minutos. Serve o comum ou o Business. Se você está no próprio celular, conecta com um código em vez do QR.",
+                )}
+              </p>
+              <Button size="sm" className="max-md:min-h-11" disabled={creating || !wahaConfigured} onClick={handleConnectNew}>
+                {creating && <CircleNotch size={14} className="animate-spin" aria-hidden />}
+                {t("Conectar com código QR")}
+              </Button>
+            </div>
+            {aoVerOficial && (
+              <div className="flex flex-col items-start gap-2 rounded-md border p-4">
+                <p className="font-medium">{t("Com a API oficial da Meta")}</p>
+                <p className="grow text-sm text-muted-foreground">
+                  {t(
+                    "Entre com o Facebook da empresa, escolha o número e confirme: sem chaves nem configuração técnica. É a recomendada para o dia a dia. Tenha à mão o app WhatsApp Business.",
+                  )}
+                </p>
+                <Button size="sm" variant="outline" className="max-md:min-h-11" onClick={aoVerOficial}>
+                  {t("Conectar o número oficial")}
+                </Button>
+              </div>
+            )}
+          </div>
         </Card>
       ) : (
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
@@ -954,7 +1001,7 @@ export function ConnectionsClient({
           wahaConfigured={wahaConfigured}
           onClose={fecharQr}
           onConnected={handleConnected}
-          onForcePair={forcePair}
+          onForcePair={gerarOutroCodigo}
         />
       )}
 
@@ -1157,6 +1204,8 @@ function QrDialog({
   const [status, setStatus] = useState<string>("STARTING");
   const [tick, setTick] = useState(0);
   const [pairing, setPairing] = useState(false);
+  const [mostrouCodigo, setMostrouCodigo] = useState(false);
+  const [telefone, setTelefone] = useState("");
   const done = useRef(false);
 
   useEffect(() => {
@@ -1170,6 +1219,7 @@ function QrDialog({
         if (cancelled) return;
         const s = res.data.status;
         setStatus(s);
+        if (s === "SCAN_QR_CODE") setMostrouCodigo(true);
         if (s === "WORKING" && !done.current) {
           done.current = true;
           onConnected();
@@ -1208,6 +1258,18 @@ function QrDialog({
     return () => clearInterval(iv);
   }, [status]);
 
+  async function gerarDeNovo() {
+    setPairing(true);
+    try {
+      await onForcePair(sessionId);
+      setStatus("STARTING");
+    } catch (err) {
+      mostrarErroDeConexao(err, "Não foi possível gerar um novo QR.", t);
+    } finally {
+      setPairing(false);
+    }
+  }
+
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="sm:max-w-md">
@@ -1221,7 +1283,7 @@ function QrDialog({
         </DialogHeader>
         <div className="flex min-h-[16rem] flex-col items-center justify-center gap-3 py-2">
           {status === "SCAN_QR_CODE" ? (
-            <PairingOptions key={sessionId} sessionId={sessionId} qr={
+            <PairingOptions key={sessionId} sessionId={sessionId} telefoneInicial={telefone} aoDigitarTelefone={setTelefone} qr={
             // Sem `key={tick}`: trocar só o src reaproveita o mesmo <img>, e o
             // browser segura o frame anterior até decodificar o novo. Remontar o
             // elemento a cada refresh é o que causaria o flash branco.
@@ -1237,6 +1299,9 @@ function QrDialog({
               <CheckCircle size={28} weight="fill" aria-hidden />
               {t("Conectado!")}
             </div>
+          ) : mostrouCodigo && (status === "FAILED" || status === "STOPPED") ? (
+            // O código apareceu AQUI e a sessão caiu: venceu, ninguém desvinculou nada.
+            <CodigoVencido gerando={pairing} aoGerar={() => void gerarDeNovo()} />
           ) : status === "FAILED" || status === "STOPPED" ? (
             // Chegar aqui quase sempre significa credencial revogada: o número
             // foi desvinculado pelo celular e o engine não tem como voltar
@@ -1252,17 +1317,7 @@ function QrDialog({
               <Button
                 size="sm"
                 disabled={pairing}
-                onClick={async () => {
-                  setPairing(true);
-                  try {
-                    await onForcePair(sessionId);
-                    setStatus("STARTING");
-                  } catch (err) {
-                    mostrarErroDeConexao(err, "Não foi possível gerar um novo QR.", t);
-                  } finally {
-                    setPairing(false);
-                  }
-                }}
+                onClick={() => void gerarDeNovo()}
               >
                 {pairing ? (
                   <CircleNotch size={14} className="animate-spin" aria-hidden />

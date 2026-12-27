@@ -18,7 +18,6 @@ export function DoneClient({
   noAr,
   semNumero = false,
   aLigar = null,
-  linkDoTelefone = "/onboarding/connect-whatsapp",
 }: {
   itens: ItemDoResumo[];
   pecas: PecaDoSistema[];
@@ -32,8 +31,6 @@ export function DoneClient({
   semNumero?: boolean;
   /** O número conectado que ainda está em modo de teste: dá para ligar daqui mesmo. */
   aLigar?: { canalId: string; telefone: string | null; telefoneExemplo: string } | null;
-  /** Para onde o botão "Conectar WhatsApp" leva (o passo do telefone). */
-  linkDoTelefone?: string;
 }) {
   const t = useT();
   const [pending, startTransition] = useTransition();
@@ -85,7 +82,7 @@ export function DoneClient({
             {t("Sem número, nenhuma conversa chega até ele. Leva poucos minutos.")}
           </p>
           <Button asChild className="w-full sm:w-auto">
-            <Link href={linkDoTelefone}>{t("Conectar WhatsApp")}</Link>
+            <Link href="/onboarding/connect-whatsapp">{t("Conectar WhatsApp")}</Link>
           </Button>
         </div>
       )}

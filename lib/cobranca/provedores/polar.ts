@@ -160,7 +160,15 @@ const clienteDoPolar = z.object({
   id: z.string().min(1),
   external_id: z.string().nullish(),
   deleted_at: z.string().nullish(),
+  billing_address: z.object({ country: z.string().nullish() }).nullish(),
 });
+
+/**
+ * Os produtos nascem com o imposto «por país» do Polar (`tax_behavior: location`):
+ * nestes três ele é somado ao preço; nos demais já vem dentro. Fonte (26/12/2026):
+ * docs/features/tax-inclusive-pricing.mdx, no repositório `polarsource/polar`.
+ */
+const PAISES_COM_IMPOSTO_POR_FORA = new Set(["US", "CA", "IN"]);
 
 const precoDoPolar = z.object({
   amount_type: z.string(),
@@ -795,6 +803,11 @@ export function criarAdaptadorPolar(dep: DependenciasDoPolar): AdaptadorDeCobran
     }
   }
 
+  async function impostoPorFora(clienteRef: string): Promise<boolean> {
+    const c = ler(clienteDoPolar, await chamar("GET", `/customers/${encodeURIComponent(clienteRef)}`));
+    return PAISES_COM_IMPOSTO_POR_FORA.has(c.billing_address?.country ?? "");
+  }
+
   async function apagarEndpoint(id: string): Promise<void> {
     try {
       await chamar("DELETE", `/webhooks/endpoints/${encodeURIComponent(id)}`);
@@ -865,6 +878,7 @@ export function criarAdaptadorPolar(dep: DependenciasDoPolar): AdaptadorDeCobran
     prepararWebhook,
     removerWebhooks,
     clienteExiste,
+    impostoPorFora,
     urlDeGerenciar,
   };
 }
