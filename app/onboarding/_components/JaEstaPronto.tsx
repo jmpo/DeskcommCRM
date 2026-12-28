@@ -122,7 +122,7 @@ export function BoasVindasDaConta({
       </h3>
       <p className="mt-2 text-sm text-muted-foreground">
         {t(
-          "Em poucos passos: o nome do seu negócio, o WhatsApp por onde ele atende, como ele fala e onde organiza os clientes. Dá para pular e voltar depois.",
+          "Em poucos passos: o que o seu negócio vende, como o atendente fala, o WhatsApp por onde ele atende e onde organiza os clientes. Dá para pular e voltar depois.",
         )}
       </p>
     </section>

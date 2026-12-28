@@ -127,9 +127,9 @@ export const TEXTOS_ONBOARDING_ENTENDIVEL: Linha = {
   // As boas-vindas de quem criou a conta (não de quem instalou o servidor).
   "Você tem {dias} dias grátis, até {data}.": { es: "Tienes {dias} días gratis, hasta el {data}." },
   "Sua conta está criada.": { es: "Tu cuenta está creada." },
-  "Em poucos passos: o nome do seu negócio, o WhatsApp por onde ele atende, como ele fala e onde organiza os clientes. Dá para pular e voltar depois.":
+  "Em poucos passos: o que o seu negócio vende, como o atendente fala, o WhatsApp por onde ele atende e onde organiza os clientes. Dá para pular e voltar depois.":
     {
-      es: "En pocos pasos: el nombre de tu negocio, el WhatsApp por donde atiende, cómo habla y dónde organiza a los clientes. Puedes saltar pasos y volver después.",
+      es: "En pocos pasos: qué vende tu negocio, cómo habla el asistente, el WhatsApp por donde atiende y dónde organiza a los clientes. Puedes saltar pasos y volver después.",
     },
 
   // Os países da América hispânica no "Onde você atende".
