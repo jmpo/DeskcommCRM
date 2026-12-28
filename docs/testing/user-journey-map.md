@@ -5109,3 +5109,16 @@ Spec: `tests/e2e/teste-gratis-sem-cartao.spec.ts` (bloco 2b, 390×844).
 - `evidence/teste-gratis-sem-cartao/link-velho-ja-criou-a-senha.png`
 - `evidence/teste-gratis-sem-cartao/painel-lista-com-o-passo.png`
 - `evidence/teste-gratis-sem-cartao/painel-onde-o-cliente-parou.png`
+
+### Modelos de IA incluídos no plano (fork, 28/12/2026)
+
+O dono marca em Administração › Cobrança › Planos os modelos que a chave da instalação paga; na página de
+uma empresa, soma modelos só dela. O cliente vê "Requiere clave propia" nos outros e a publicação é recusada
+com o motivo. Percorrido num navegador com banco local e chaves de IA falsas no servidor: o CI não tem chave
+de IA, então lá a lista nasce vazia e a jornada fica sem spec. A regra e as portas são provadas em
+`lib/cobranca/modelos-do-plano.test.ts` e `tests/unit/modelo-fora-do-plano-e-recusado-nas-portas.test.ts`.
+
+- `evidence/modelos-do-plano/1-todos-los-planes.png`
+- `evidence/modelos-do-plano/3-selector-del-cliente.png`
+- `evidence/modelos-do-plano/4-publicar-sonnet.png`
+- `evidence/modelos-do-plano/5-solo-esta-empresa.png`

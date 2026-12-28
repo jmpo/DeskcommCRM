@@ -35,6 +35,7 @@ import { codigoDoEscopo, mensagemDoEscopo, validarEscopoDaVersao } from "@/lib/a
 import { publishAgentVersion } from "@/lib/ai/agents/publish";
 import { PUBLISH_ERROR_CODES, versionCreateSchema, versionPatchSchema } from "@/lib/ai/agents/validation";
 import { escolherVersoesDaTela } from "@/lib/ai/agents/versoes-da-tela";
+import { MODELO_FORA_DO_PLANO } from "@/lib/cobranca/vocabulario";
 import { toolIdAceito } from "@/lib/mcp/servidor-externo/ids";
 // Do catálogo estático, e não de `@/lib/mcp/tools`: as ferramentas do MCP que
 // editam agentes importam ESTE módulo, e o índice delas importaria a si mesmo.
@@ -264,6 +265,14 @@ function registrarPublicacao(
     });
 }
 
+/** A frase vai para quem edita pelo MCP; a tela traduz pelo código. */
+function recusaDaPublicacao(codigo: string): { ok: false; error: string; message?: string } {
+  if (codigo === MODELO_FORA_DO_PLANO) {
+    return { ok: false, error: codigo, message: "This model is not included in the company's plan. Keep an included model, or add the company's own AI key in IA > Credentials first." };
+  }
+  return { ok: false, error: PUBLISH_ERROR_CODES.has(codigo) ? codigo : "internal_error" };
+}
+
 function ferramentasInvalidas(toolIds: string[] | null | undefined): string[] {
   const validos = new Set<string>(VALID_TOOL_IDS as readonly string[]);
   return (toolIds ?? []).filter((t) => !toolIdAceito(t, validos));
@@ -296,7 +305,7 @@ export async function publicarVersao(
     quemPublicou: { actorUserId: ator.userId, actorApiTokenId: ator.apiTokenId, requestId: ator.requestId },
   });
   if (!r.ok) {
-    return { ok: false, error: PUBLISH_ERROR_CODES.has(r.code as string) ? r.code : "internal_error" };
+    return recusaDaPublicacao(r.code);
   }
 
   registrarPublicacao(admin, orgId, r);
@@ -400,7 +409,7 @@ export async function reverterParaVersao(
       .eq("id", criadaId)
       .eq("organization_id", orgId)
       .eq("status", "draft");
-    return { ok: false, error: PUBLISH_ERROR_CODES.has(r.code as string) ? r.code : "internal_error" };
+    return recusaDaPublicacao(r.code);
   }
 
   registrarPublicacao(admin, orgId, r);

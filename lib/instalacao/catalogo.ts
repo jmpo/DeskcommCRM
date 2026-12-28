@@ -227,6 +227,16 @@ export const CATALOGO_DA_INSTALACAO: readonly ChaveDaInstalacao[] = [
     telaDona: "cobranca",
   },
   {
+    chave: "COBRANCA_MODELOS_DE_IA",
+    rotulo: "Modelos de IA incluídos nos planos",
+    explicacao:
+      "Os modelos que os clientes podem usar com a chave desta instalação. Vazio, qualquer um; com chave própria, o cliente usa o que quiser.",
+    grupo: "integracao",
+    natureza: "texto",
+    controle: "edita",
+    telaDona: "cobranca",
+  },
+  {
     chave: "AJUDA_WHATSAPP",
     rotulo: "WhatsApp de ajuda para quem está começando",
     explicacao:

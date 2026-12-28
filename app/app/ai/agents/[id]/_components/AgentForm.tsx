@@ -75,6 +75,7 @@ import { ComandosDoCelular } from "./ComandosDoCelular";
 import { FraseDoAviso } from "./FraseDoAviso";
 import { ServidorExternoNoAtendimento } from "./ServidorExternoNoAtendimento";
 import { ServidoresMcpDoAgente } from "./ServidoresMcpDoAgente";
+import { FRASE_DO_MODELO_FORA_DO_PLANO, MODELO_FORA_DO_PLANO } from "@/lib/cobranca/vocabulario";
 import { saveAgentDraftAction, publishAgentAction, createMcpAgentAction } from "../_actions";
 
 import {
@@ -1128,7 +1129,7 @@ export function AgentForm(props: Props) {
     try {
       const res = await publishAgentAction(props.agent.id, alvo.id);
       if (!res.ok) {
-        toast.error(`${t("Falha ao publicar:")} ${res.error}`);
+        toast.error(res.error === MODELO_FORA_DO_PLANO ? t(FRASE_DO_MODELO_FORA_DO_PLANO) : `${t("Falha ao publicar:")} ${res.error}`);
         return;
       }
       toast.success(`v${alvo.version_number} ${t("publicada e ativa.")}`);
