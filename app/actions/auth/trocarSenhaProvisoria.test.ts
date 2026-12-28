@@ -133,7 +133,7 @@ describe("trocarSenhaProvisoria — o gate do primeiro acesso", () => {
   });
 
   it("senha fraca é recusada pela régua da recuperação, antes de falar com o GoTrue", async () => {
-    const res = await trocarSenhaProvisoria({ password: "senhafraca", password_confirm: "senhafraca" });
+    const res = await trocarSenhaProvisoria({ password: "123456", password_confirm: "123456" });
     expect(res).toMatchObject({ ok: false, error: "validation_error" });
     expect(h.updateUser).not.toHaveBeenCalled();
   });

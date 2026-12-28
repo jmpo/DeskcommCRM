@@ -35,19 +35,14 @@ describe("ResetPasswordForm", () => {
     ).toHaveAttribute("aria-pressed", "true");
   });
 
-  it("mostra a força da senha e os requisitos conforme a pessoa digita", () => {
+  it("mostra o mínimo da senha e o marca conforme a pessoa digita", () => {
     render(<ResetPasswordForm />);
 
     const password = screen.getByLabelText("Nova senha");
-    const meter = screen.getByRole("meter", { name: "Força da senha" });
+    expect(screen.getByTestId("password-minimum")).toHaveAttribute("data-cumprido", "false");
 
-    expect(meter).toHaveAttribute("aria-valuenow", "0");
-    expect(screen.getByTestId("password-strength-label")).toHaveTextContent("Muito fraca");
+    fireEvent.change(password, { target: { value: "chipas" } });
 
-    fireEvent.change(password, { target: { value: "Senha123!" } });
-
-    expect(meter).toHaveAttribute("aria-valuenow", "4");
-    expect(meter).toHaveAttribute("aria-valuetext", "Forte");
-    expect(screen.getByTestId("password-strength-label")).toHaveTextContent("Forte");
+    expect(screen.getByTestId("password-minimum")).toHaveAttribute("data-cumprido", "true");
   });
 });

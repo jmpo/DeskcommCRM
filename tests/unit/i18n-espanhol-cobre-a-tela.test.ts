@@ -1593,13 +1593,6 @@ const CHAVE_DE_RUNTIME_CONGELADA: { arquivo: string; expressao: string; motivo: 
       "identificador é variável local",
   },
   {
-    arquivo: "components/auth/PasswordStrength.tsx",
-    expressao: "label",
-    motivo:
-      "array literal de rótulos indexado por score DENTRO do componente (linha 16): conjunto fechado; a " +
-      "chamada aparece nas linhas 25 e 35",
-  },
-  {
     arquivo: "components/contacts/TimelineView.tsx",
     expressao: "reasonTrim",
     motivo:

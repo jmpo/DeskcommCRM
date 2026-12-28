@@ -35,7 +35,7 @@ describe("visibilidade de senha no acesso", () => {
   });
 
   it.each(["cadastro", "convite"])(
-    "mostra cada senha separadamente no %s e informa a força",
+    "mostra cada senha separadamente no %s e informa o mínimo",
     (modo) => {
       render(
         <SignupForm
@@ -49,11 +49,8 @@ describe("visibilidade de senha no acesso", () => {
       expect(password).toHaveAttribute("type", "password");
       expect(confirmation).toHaveAttribute("type", "password");
 
-      fireEvent.change(password, { target: { value: "Senha123!" } });
-      expect(screen.getByRole("meter", { name: "Força da senha" })).toHaveAttribute(
-        "aria-valuenow",
-        "4",
-      );
+      fireEvent.change(password, { target: { value: "Senha1234567!" } });
+      expect(screen.getByTestId("password-minimum")).toHaveAttribute("data-cumprido", "true");
       fireEvent.click(screen.getByRole("button", { name: "Mostrar senha" }));
       expect(password).toHaveAttribute("type", "text");
       expect(confirmation).toHaveAttribute("type", "password");

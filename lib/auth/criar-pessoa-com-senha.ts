@@ -59,8 +59,7 @@ const ALFABETO = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789";
  * Senha provisória gerada pelo SERVIDOR — quem administra não a escolhe.
  *
  * Três grupos de 4 separados por `-` (≈ 69 bits do `randomInt` do Node, que é
- * CSPRNG). O hífen é o símbolo que a régua de senha (`senhaForteSchema`) exige;
- * o laço só repete no caso raro de o sorteio não trazer número ou letra, e a
+ * CSPRNG): a senha gerada segue forte mesmo com a régua pedindo só o tamanho. A
  * saída passa sempre pela mesma régua da recuperação de senha.
  */
 export function gerarSenhaProvisoria(): string {

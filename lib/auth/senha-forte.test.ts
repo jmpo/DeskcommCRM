@@ -1,11 +1,10 @@
 /**
- * Issue #4743 (item 3) — a senha que a PESSOA escolhe passa a exigir 12
- * caracteres e a recusar escolhas previsíveis.
+ * A senha que a PESSOA escolhe: o mínimo é o do Supabase (6), sem exigir letra,
+ * número ou símbolo, e as escolhas que todo mundo faz continuam recusadas.
  *
- * Os TRÊS caminhos em que a pessoa escolhe a própria senha, com a mesma régua:
- * cadastro, aceite de convite e redefinição/troca. O LOGIN fica de fora de
- * propósito: quem já tem conta com 8 caracteres continua entrando, e a regra
- * nova age na próxima escolha de senha.
+ * Os TRÊS caminhos em que a pessoa escolhe a própria senha têm a mesma régua
+ * (cadastro, convite, redefinição) e o LOGIN aceita tudo o que eles aceitam:
+ * uma senha que se cria e com a qual não se entra tranca a pessoa do lado de fora.
  *
  * A lista de senhas comuns é local e determinística — nenhum teste aqui toca a
  * rede (a consulta ao Have I Been Pwned é outra fatia).
@@ -25,10 +24,10 @@ import {
 } from "./schemas";
 import { ehSenhaComum, SENHAS_COMUNS } from "./senhas-comuns";
 
-/** 11 caracteres: abaixo do mínimo novo, com letra, número e símbolo. */
-const SENHA_11 = "V7k#pQ2$mZ9";
-/** 12 caracteres aleatórios: passa no tamanho e na composição. */
-const SENHA_BOA = "V7k#pQ2$mZ9x";
+/** Um a menos que o mínimo. */
+const SENHA_CURTA = "chipa";
+/** No mínimo exato, só letras: sem número nem símbolo. */
+const SENHA_BOA = "chipas";
 /** 73 bytes: 4 caracteres + 69 "b" (um byte cada). */
 const SENHA_73_BYTES = `Aa1!${"b".repeat(69)}`;
 
@@ -66,27 +65,28 @@ function errosDaSenha(schema: (typeof CAMINHOS)[number][1], senha: string): stri
   return parsed.success ? [] : (parsed.error.flatten().fieldErrors.password ?? []);
 }
 
-describe("senha forte — mínimo de 12 e senhas comuns (#4743)", () => {
-  it("(a) 11 caracteres são recusados com a mensagem de tamanho nos três caminhos", () => {
-    expect(SENHA_11).toHaveLength(11);
+describe("senha escolhida — o mínimo do Supabase e as senhas comuns", () => {
+  it("(a) um caractere a menos que o mínimo é recusado com a mensagem de tamanho nos três caminhos", () => {
+    expect(MINIMO_DA_SENHA).toBe(6);
+    expect(SENHA_CURTA).toHaveLength(MINIMO_DA_SENHA - 1);
 
     for (const [nome, schema] of CAMINHOS) {
       const parsed = schema.safeParse(
         schema === signupSchema
-          ? cadastro(SENHA_11)
+          ? cadastro(SENHA_CURTA)
           : schema === signupComConviteSchema
-            ? convite(SENHA_11)
-            : redefinicao(SENHA_11),
+            ? convite(SENHA_CURTA)
+            : redefinicao(SENHA_CURTA),
       );
-      expect(parsed.success, `${nome} deveria recusar 11 caracteres`).toBe(false);
+      expect(parsed.success, `${nome} deveria recusar 5 caracteres`).toBe(false);
       expect(parsed.error?.flatten().fieldErrors.password, nome).toContain(
         MENSAGEM_DA_SENHA_CURTA,
       );
     }
   });
 
-  it("(b) 12+ caracteres porém comuns são recusados com a mensagem de senha comum", () => {
-    const comuns = ["123456789012", "senha1234567", "qwertyuiop12"];
+  it("(b) as que atingem o mínimo porém comuns são recusadas com a mensagem de senha comum", () => {
+    const comuns = ["123456", "qwerty", "123456789012", "senha1234567"];
 
     for (const senha of comuns) {
       expect(senha.length).toBeGreaterThanOrEqual(MINIMO_DA_SENHA);
@@ -105,8 +105,8 @@ describe("senha forte — mínimo de 12 e senhas comuns (#4743)", () => {
     expect(ehSenhaComum(SENHA_BOA)).toBe(false);
   });
 
-  it("(c) uma senha aleatória de 12 caracteres é aceita nos três caminhos", () => {
-    expect(SENHA_BOA).toHaveLength(12);
+  it("(c) seis letras, sem número nem símbolo, são aceitas nos três caminhos", () => {
+    expect(SENHA_BOA).toHaveLength(MINIMO_DA_SENHA);
 
     for (const [nome, schema] of CAMINHOS) {
       const parsed = schema.safeParse(
@@ -120,14 +120,13 @@ describe("senha forte — mínimo de 12 e senhas comuns (#4743)", () => {
     }
   });
 
-  it("(d) o login continua aceitando 8 caracteres (compatibilidade de quem já tem conta)", () => {
-    expect(loginSchema.safeParse({ email: "pessoa@example.com", password: "12345678" }).success).toBe(
-      true,
-    );
-    // E continua exigindo os 8: o login não foi afrouxado.
-    expect(loginSchema.safeParse({ email: "pessoa@example.com", password: "1234567" }).success).toBe(
-      false,
-    );
+  it("(d) o login aceita toda senha que a escolha aceita", () => {
+    const entrar = (password: string) =>
+      loginSchema.safeParse({ email: "pessoa@example.com", password }).success;
+
+    expect(resetPasswordSchema.safeParse(redefinicao(SENHA_BOA)).success).toBe(true);
+    expect(entrar(SENHA_BOA)).toBe(true);
+    expect(entrar(SENHA_CURTA)).toBe(false);
   });
 
   it("(e) 73 bytes continuam recusados com SENHA_LONGA_DEMAIS nos três caminhos", () => {
@@ -139,19 +138,20 @@ describe("senha forte — mínimo de 12 e senhas comuns (#4743)", () => {
     }
   });
 
-  it("recusa caractere repetido e sequência óbvia com a mensagem de senha comum", () => {
-    const repetida = "zzzzzzzzzzzz";
-    const sequencia = "abcdefghijkl1!";
-
-    for (const senha of [repetida, sequencia]) {
-      const parsed = signupSchema.safeParse(cadastro(senha));
-      expect(parsed.success, `deveria recusar "${senha}"`).toBe(false);
-      expect(parsed.error?.flatten().fieldErrors.password).toContain(MENSAGEM_DA_SENHA_COMUM);
+  it("recusa caractere repetido e a senha que é só uma sequência", () => {
+    for (const senha of ["zzzzzzz", "cdefgh", "wertyu", "765432"]) {
+      expect(ehSenhaComum(senha), `${senha} provaria a lista, não a sequência`).toBe(false);
+      for (const [nome, schema] of CAMINHOS) {
+        expect(errosDaSenha(schema, senha), `${nome} deveria recusar "${senha}"`).toContain(
+          MENSAGEM_DA_SENHA_COMUM,
+        );
+      }
     }
+  });
 
-    // Com composição válida, a sequência ainda é recusada pelo refinamento.
-    const forte = senhaForteSchema.safeParse(sequencia);
-    expect(forte.success).toBe(false);
-    expect(forte.error?.issues.map((issue) => issue.message)).toContain(MENSAGEM_DA_SENHA_COMUM);
+  it("aceita a sequência no meio de outra coisa", () => {
+    for (const senha of ["panaderia12345678", "maria123456", "abcdefghijkl1!"]) {
+      expect(senhaForteSchema.safeParse(senha).success, senha).toBe(true);
+    }
   });
 });
