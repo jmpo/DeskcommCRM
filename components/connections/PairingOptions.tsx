@@ -44,11 +44,10 @@ export function PairingOptions({
   const previa = usePrevia();
   const exemploDoPais = useTelefoneExemplo();
   const id = useId();
-  const [emUso] = useState(() => (lembrarCodigo ? lerCodigo(sessionId) : null));
-  const [mode, setMode] = useState<"qr" | "code">(modo ?? (telefoneInicial || emUso ? "code" : "qr"));
+  const [mode, setMode] = useState<"qr" | "code">(modo ?? (telefoneInicial ? "code" : "qr"));
   const [noCelular, setNoCelular] = useState(false);
-  const [phone, setPhone] = useState(telefoneInicial || emUso?.telefone || telefoneDoCadastro);
-  const [code, setCode] = useState<string | null>(emUso?.code ?? null);
+  const [phone, setPhone] = useState(telefoneInicial || telefoneDoCadastro);
+  const [code, setCode] = useState<string | null>(null);
   const [copiado, setCopiado] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -70,6 +69,15 @@ export function PairingOptions({
     setNoCelular(true);
     setMode("code");
   }, [modo]);
+  // Voltou do WhatsApp: o código que ela saiu para digitar continua na tela.
+  useEffect(() => {
+    const emUso = lembrarCodigo ? lerCodigo(sessionId) : null;
+    if (!emUso) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setMode("code");
+    setPhone(emUso.telefone);
+    setCode(emUso.code);
+  }, [lembrarCodigo, sessionId]);
   useEffect(() => {
     if (cooldown <= 0) return;
     const timer = setTimeout(() => setCooldown((value) => value - 1), 1000);
