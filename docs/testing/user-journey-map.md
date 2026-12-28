@@ -5087,6 +5087,7 @@ Spec: `tests/e2e/teste-gratis-sem-cartao.spec.ts` (bloco 2b, 390×844).
 | O link de ajuda leva ao WhatsApp do dono, com a empresa e o passo escritos | idem + `lib/onboarding/link-de-ajuda.test.ts` | CI |
 | Autorizar um celular mantém a lista que já existia; ligar para todos só depois de confirmar | idem + `components/onboarding/LigarAtendente.test.tsx` | CI |
 | Quem já tinha parado no telefone volta para o passo de treinar | `lib/onboarding/passos.test.ts` | CI |
+| O que o formulário do site já perguntou não se pergunta de novo: nome, ramo e país prontos no primeiro passo, com "Mudar", e o número escrito no do telefone | `tests/e2e/teste-gratis-sem-cartao.spec.ts` + `tests/unit/onboarding-welcome-context-ui.test.tsx` + `tests/unit/onboarding-ramo-do-cadastro.test.ts` | CI |
 | "Começar a usar" fica acima das explicações, sai do assistente e abre Primeiros passos | `tests/e2e/teste-gratis-sem-cartao.spec.ts` + `tests/unit/fim-do-onboarding-nao-afirma-o-que-nao-entregou.test.tsx` | CI |
 | Uma pergunta só: a IA escreve as instruções, a pessoa lê e corrige, e as perguntas do ramo são opcionais; o texto corrigido e as respostas chegam ao atendente e à memória da empresa | `tests/e2e/teste-gratis-sem-cartao.spec.ts` + `tests/unit/onboarding-treino-escrito.test.tsx` + `app/actions/onboarding/prepararTreino.test.ts` | CI |
 | O dono vê, na lista e na ficha da empresa, o passo que falta e o que a pessoa preencheu em cada um | `tests/e2e/teste-gratis-sem-cartao.spec.ts` + `app/api/v1/admin/tenants/[id]/inicio/route.test.ts` | CI |
@@ -5096,6 +5097,7 @@ Spec: `tests/e2e/teste-gratis-sem-cartao.spec.ts` (bloco 2b, 390×844).
 **Não medido no CI:** parear um celular de verdade. O código da tela e o número conectado são dublês.
 
 **Evidência** (PNG em `evidence/teste-gratis-sem-cartao/`):
+- `evidence/teste-gratis-sem-cartao/cel-0-su-negocio-con-los-datos-del-registro.png` — o nome, o ramo e o país vieram do formulário do site; a tela faz uma pergunta só
 - `evidence/teste-gratis-sem-cartao/cel-0-entrenar.png`
 - `evidence/teste-gratis-sem-cartao/cel-1-ver-responder-antes-de-conectar.png`
 - `evidence/teste-gratis-sem-cartao/cel-2-como-conectar.png`
