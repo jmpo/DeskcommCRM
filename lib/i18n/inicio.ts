@@ -108,7 +108,7 @@ export const TEXTOS_INICIO = {
   "Entrando com o seu Facebook": { es: "Entrando con su Facebook", en: "Signing in with your Facebook" },
   "Abre a janela do Facebook, você escolhe o seu negócio e confirma o seu número. Tenha à mão o app WhatsApp Business.": {
     es: "Se abre la ventana de Facebook, usted elige su negocio y confirma su número. Tenga a mano la app WhatsApp Business.",
-    en: "The Facebook window opens, you pick your business and confirm your number. Have the WhatsApp Business app at hand.",
+    en: "Facebook opens, you pick your business and confirm your number. Have the WhatsApp Business app at hand.",
   },
   "Continuar com o Facebook": { es: "Seguir con Facebook", en: "Continue with Facebook" },
   "É um número novo, que ainda não uso no WhatsApp": { es: "Es un número nuevo, que todavía no uso en WhatsApp", en: "It's a new number I don't use on WhatsApp yet" },

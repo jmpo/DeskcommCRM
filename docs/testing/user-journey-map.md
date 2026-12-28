@@ -5068,7 +5068,6 @@ Spec: `tests/e2e/teste-gratis-sem-cartao.spec.ts`.
 **Evidência** (PNG em `evidence/teste-gratis-sem-cartao/`):
 - `evidence/teste-gratis-sem-cartao/plano-com-teto-do-teste.png`
 - `evidence/teste-gratis-sem-cartao/regua-recuperar-quem-parou.png`
-- `evidence/teste-gratis-sem-cartao/assistente-de-inicio.png`
 - `evidence/teste-gratis-sem-cartao/aviso-faltan-2-dias.png`
 - `evidence/teste-gratis-sem-cartao/aviso-prueba-terminada.png`
 
@@ -5100,14 +5099,20 @@ Spec: `tests/e2e/teste-gratis-sem-cartao.spec.ts` (bloco 2b, 390×844).
 **Não medido no CI:** parear um celular de verdade. O código da tela e o número conectado são dublês.
 
 **Evidência** (PNG em `evidence/teste-gratis-sem-cartao/`):
-- `evidence/teste-gratis-sem-cartao/cel-0-su-negocio-con-los-datos-del-registro.png` — o nome, o ramo e o país vieram do formulário do site; a tela faz uma pergunta só
-- `evidence/teste-gratis-sem-cartao/cel-0-entrenar.png`
-- `evidence/teste-gratis-sem-cartao/cel-1-ver-responder-antes-de-conectar.png`
-- `evidence/teste-gratis-sem-cartao/cel-2-como-conectar.png`
-- `evidence/teste-gratis-sem-cartao/cel-3-codigo-en-el-celular.png`
-- `evidence/teste-gratis-sem-cartao/cel-4-falta-un-toque.png`
-- `evidence/teste-gratis-sem-cartao/cel-5-empezar-a-usar.png`
-- `evidence/teste-gratis-sem-cartao/cel-6-primeros-pasos.png`
+- `evidence/teste-gratis-sem-cartao/cel-0-entrar-sin-contrasena.png` — o link abre com um botão só, sem senha
+- `evidence/teste-gratis-sem-cartao/cel-1-que-vende.png` — o nome e o país vieram do formulário do site; a tela faz uma pergunta só
+- `evidence/teste-gratis-sem-cartao/cel-2-toque-enviar.png`
+- `evidence/teste-gratis-sem-cartao/cel-2-su-asistente-contesta.png`
+- `evidence/teste-gratis-sem-cartao/cel-3-primeros-pasos.png`
+- `evidence/teste-gratis-sem-cartao/cel-4-como-conectar.png`
+- `evidence/teste-gratis-sem-cartao/cel-5-codigo-en-el-celular.png`
+- `evidence/teste-gratis-sem-cartao/cel-6-precios-y-horarios.png`
+- `evidence/teste-gratis-sem-cartao/cel-7-active-las-respuestas.png`
+- `evidence/teste-gratis-sem-cartao/cel-8-cree-su-contrasena.png`
+- `evidence/teste-gratis-sem-cartao/cel-9-todo-listo.png`
+- `evidence/teste-gratis-sem-cartao/pc-0-siga-donde-se-quedo.png` — a volta pelo mesmo link, em outro aparelho
+- `evidence/teste-gratis-sem-cartao/pc-1-primeros-pasos.png`
+- `evidence/teste-gratis-sem-cartao/pc-2-tema-oscuro.png`
 - `evidence/teste-gratis-sem-cartao/painel-copiar-link-de-acesso.png`
 - `evidence/teste-gratis-sem-cartao/link-velho-ja-criou-a-senha.png`
 - `evidence/teste-gratis-sem-cartao/painel-lista-com-o-passo.png`
