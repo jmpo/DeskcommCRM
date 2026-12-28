@@ -395,9 +395,21 @@ test("[P0] o formulário do site cria a conta em teste, sem cartão, e o sistema
     await expect(depois.getByRole("status")).toBeVisible();
     await depois.screenshot({ path: `${EVIDENCIA}/link-velho-ja-criou-a-senha.png` });
 
+    // Quem volta sem o link lê na própria tela de entrar por onde criar a primeira senha.
+    await depois.getByRole("link", { name: "Créela aquí" }).click();
+    await expect(depois.getByRole("heading", { name: "Cree su contraseña" })).toBeVisible();
+    await depois.screenshot({ path: `${EVIDENCIA}/pedir-el-enlace-de-la-primera-contrasena.png` });
+
     // Quem largou tudo antes da senha também a cria por «Olvidé mi contraseña»: é a primeira, então entra direto.
     const semSenha = await db.auth.admin.updateUserById(nova.data.created_by as string, { password: `x${randomUUID()}`, app_metadata: { senha_pendente: true } });
     if (semSenha.error) throw semSenha.error;
+    // O botão do e-mail de fim do teste: sem senha e sem sessão, para na tela de pagar.
+    await depois.context().clearCookies();
+    await depois.goto(`${link}&para=plano`);
+    await depois.getByRole("button", { name: "Entrar" }).click();
+    await depois.waitForURL(/\/app\/settings\/billing$/, { timeout: 60_000 });
+    await expect(depois.getByRole("button", { name: /Suscribir/ }).first()).toBeVisible();
+    await depois.context().clearCookies();
     const recuperar = await db.auth.admin.generateLink({ type: "recovery", email });
     if (recuperar.error) throw recuperar.error;
     await depois.goto(`/auth/confirm?type=recovery&token_hash=${recuperar.data.properties.hashed_token}`);

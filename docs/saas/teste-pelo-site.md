@@ -76,6 +76,10 @@ digitado, e quem o errou entra numa conta ligada a um endereço que não é seu.
 retoma por **Esqueci minha senha**, que troca a senha e encerra todas as sessões. Se isso não serve ao
 seu caso, não peça `access_link`: a entrada fica só pelo link que chega na caixa da pessoa.
 
+Quem fechou tudo antes de criar a senha tem dois caminhos de volta: o mesmo link, ou a tela de entrar, que
+mostra por onde criar a primeira («Entrou com um link e ainda não tem senha? Crie aqui»). Os e-mails de
+cobrança também a deixam entrar, direto em **Plano e cobrança**.
+
 O link do primeiro acesso, no botão e no e-mail, entra sem pedir senha, quantas vezes a pessoa precisar.
 Vale 30 dias e deixa de funcionar quando ela cria a senha. Até lá, **quem tem o link entra na conta**: o
 e-mail pede que não seja encaminhado, e você só deve mandá-lo à própria pessoa.

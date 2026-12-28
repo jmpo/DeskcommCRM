@@ -6,7 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import { idiomaDoVisitante } from "@/lib/i18n/idiomaAnonimo";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { tituloDaTelaPublica } from "@/lib/i18n/titulo-da-tela-publica";
-import { quemTemOPrimeiroAcesso, TIPO_DO_PRIMEIRO_ACESSO } from "@/lib/auth/primeiro-acesso";
+import { destinoPedido, quemTemOPrimeiroAcesso, TIPO_DO_PRIMEIRO_ACESSO } from "@/lib/auth/primeiro-acesso";
 import { contaDoPrimeiroAcesso } from "@/lib/onboarding/contexto";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -28,15 +28,16 @@ export const generateMetadata = () => tituloDaTelaPublica((t) => t("Confirmar ac
 export default async function ContinuarPage({
   searchParams,
 }: {
-  searchParams: Promise<{ token_hash?: string; type?: string }>;
+  searchParams: Promise<{ token_hash?: string; type?: string; para?: string }>;
 }) {
-  const { token_hash: tokenHash, type } = await searchParams;
+  const { token_hash: tokenHash, type, para } = await searchParams;
   if (tokenHash && type === TIPO_DO_PRIMEIRO_ACESSO) {
     const quem = await quemTemOPrimeiroAcesso(createAdminClient(), tokenHash);
     if (quem.tipo === "invalido") redirect("/login?error=link_invalido");
-    if (quem.tipo === "ja_tem_senha") redirect("/login?acesso=ja_criado");
+    // Com destino pedido, quem já tem senha vai a ele: a sessão aberta entra, e sem ela o proxy pede o login.
+    if (quem.tipo === "ja_tem_senha") redirect(destinoPedido(para) ?? "/login?acesso=ja_criado");
     const conta = await contaDoPrimeiroAcesso(quem.userId);
-    if (conta.curto) return <EntradaDoPrimeiroAcesso token={tokenHash} quem={quem} voltando={conta.voltando} />;
+    if (conta.curto) return <EntradaDoPrimeiroAcesso token={tokenHash} quem={quem} voltando={conta.voltando} para={para} />;
   }
 
   const supabase = await createClient();

@@ -5095,7 +5095,8 @@ Spec: `tests/e2e/teste-gratis-sem-cartao.spec.ts` (bloco 2b, 390×844).
 | O dono vê, na lista e na ficha da empresa, o passo que falta e o que a pessoa preencheu em cada um | `tests/e2e/teste-gratis-sem-cartao.spec.ts` + `app/api/v1/admin/tenants/[id]/inicio/route.test.ts` | CI |
 | O dono percorre o início inteiro em Administração › Início do cliente, sem abrir uma conta; nada do que toca é gravado, e o navegador recusa qualquer pedido que saia dali | `tests/e2e/teste-gratis-sem-cartao.spec.ts` + `tests/unit/previa-do-inicio.test.tsx` | CI |
 | Último dia sem conectar: ganha os dias a mais uma vez só; na segunda rodada nada muda | idem + `lib/cobranca/recuperacao-do-teste.test.ts` | CI |
-| Quem largou tudo antes de criar a senha a cria por «Olvidé mi contraseña» e cai dentro do sistema | `tests/e2e/teste-gratis-sem-cartao.spec.ts` | CI |
+| Quem largou tudo antes de criar a senha lê na tela de entrar por onde criá-la, a cria pelo link do e-mail e cai dentro do sistema | `tests/e2e/teste-gratis-sem-cartao.spec.ts` + `tests/unit/login-ajuda-quem-nao-tem-senha.test.tsx` | CI |
+| O botão do e-mail de fim do teste leva quem não tem senha à tela de pagar, sem pedir login | `tests/e2e/teste-gratis-sem-cartao.spec.ts` + `lib/cobranca/emails.test.ts` | CI |
 | "Não me chegou o e-mail": o dono copia o link na ficha da empresa e a pessoa entra com ele; com senha criada, só resta a redefinição por e-mail | `tests/e2e/teste-gratis-sem-cartao.spec.ts` + `app/api/v1/admin/tenants/[id]/members/[userId]/access-link/route.test.ts` | CI |
 
 **Não medido no CI:** parear um celular de verdade. O código da tela e o número conectado são dublês.
@@ -5116,7 +5117,8 @@ Spec: `tests/e2e/teste-gratis-sem-cartao.spec.ts` (bloco 2b, 390×844).
 - `evidence/teste-gratis-sem-cartao/pc-1-primeros-pasos.png`
 - `evidence/teste-gratis-sem-cartao/pc-2-tema-oscuro.png`
 - `evidence/teste-gratis-sem-cartao/painel-copiar-link-de-acesso.png`
-- `evidence/teste-gratis-sem-cartao/link-velho-ja-criou-a-senha.png`
+- `evidence/teste-gratis-sem-cartao/link-velho-ja-criou-a-senha.png` — e, embaixo, por onde criar a primeira senha
+- `evidence/teste-gratis-sem-cartao/pedir-el-enlace-de-la-primera-contrasena.png`
 - `evidence/teste-gratis-sem-cartao/painel-lista-com-o-passo.png`
 - `evidence/teste-gratis-sem-cartao/painel-onde-o-cliente-parou.png`
 - `evidence/teste-gratis-sem-cartao/painel-ver-o-inicio-no-celular.png`

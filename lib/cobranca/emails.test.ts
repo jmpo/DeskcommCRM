@@ -8,7 +8,7 @@ vi.mock("@/lib/branding/saida", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/branding/saida")>()),
   marcaDaSaida: async () => ({ nome: "Revenda", logoUrl: null, accent: "#336699", accentFg: "#ffffff", origens: { nome: "padrao", cor: "padrao" } }),
 }));
-vi.mock("@/lib/env", () => ({ env: { NEXT_PUBLIC_APP_URL: "https://crm.exemplo.com/" } }));
+vi.mock("@/lib/env", () => ({ env: { NEXT_PUBLIC_APP_URL: "https://crm.exemplo.com/", INTERNAL_SECRET: "s".repeat(40) } }));
 vi.mock("@/lib/logger", () => ({ logger: { warn: h.aviso, error: vi.fn(), info: vi.fn() } }));
 
 import { avisarTrocaDeChave, emailDoAdminDaEmpresa, enviarAvisoAosAdmins } from "./emails";
@@ -19,14 +19,14 @@ const TEXTO = { titulo: "Não identificamos o pagamento de 05/10", corpo: "Pague
 /** Forma do auth-js numa falha de rede/5xx: devolve, não lança. */
 const FALHA_DO_AUTH = { data: { user: null }, error: { name: "AuthRetryableFetchError", status: 503, code: undefined } };
 
-function montar(responder: (c: Cadeia) => Resposta, { authFalhaPara = [] as string[] } = {}) {
+function montar(responder: (c: Cadeia) => Resposta, { authFalhaPara = [] as string[], semSenha = [] as string[] } = {}) {
   const banco = bancoFalso(responder);
   const admin = {
     ...banco.cliente,
     auth: {
       admin: {
         getUserById: async (id: string) =>
-          authFalhaPara.includes(id) ? FALHA_DO_AUTH : { data: { user: { email: `${id}@exemplo.com` } }, error: null },
+          authFalhaPara.includes(id) ? FALHA_DO_AUTH : { data: { user: { email: `${id}@exemplo.com`, app_metadata: { senha_pendente: semSenha.includes(id) } } }, error: null },
       },
     },
   };
@@ -74,6 +74,20 @@ describe("enviarAvisoAosAdmins", () => {
     expect(email.html).toContain("Entrar no CRM");
     expect(email.html).not.toContain("invoice.stripe.com");
     expect(email.text).toContain("Entrar no CRM: https://crm.exemplo.com/app");
+  });
+
+  it("⭐ quem ainda não criou a senha recebe um botão que a deixa entrar, e vai ao mesmo lugar", async () => {
+    const ANA = "11111111-1111-4111-8111-111111111111";
+    const { admin } = montar(() => ({ data: [{ user_id: ANA }, { user_id: "bia" }] }), { semSenha: [ANA] });
+    const botao = (n: number) => /Abrir plano e cobrança: (\S+)/.exec(h.enviar.mock.calls[n]?.[0].text)?.[1];
+    await enviarAvisoAosAdmins(admin, { id: ORG, idioma: "pt-BR" }, TEXTO, null);
+    expect(botao(0)).toMatch(new RegExp(`^https://crm\\.exemplo\\.com/auth/confirm\\?type=primeiro_acesso&token_hash=${ANA}\\.\\d{10}\\.[0-9a-f]{64}&para=plano$`));
+    expect(botao(1), "o link é de uma pessoa: não vai no e-mail da outra").toBe("https://crm.exemplo.com/app/settings/billing");
+
+    // O link de pagamento do provedor já não pede entrada: segue igual para todos.
+    h.enviar.mockClear();
+    await enviarAvisoAosAdmins(admin, { id: ORG, idioma: "pt-BR" }, TEXTO, "https://invoice.stripe.com/i/x");
+    for (const [email] of h.enviar.mock.calls) expect(email.text).toContain("Pagar agora: https://invoice.stripe.com/i/x");
   });
 
   it("⭐ SMTP recusou: não lança, registra sem o endereço", async () => {

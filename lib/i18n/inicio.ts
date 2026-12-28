@@ -13,6 +13,14 @@ export const TEXTOS_INICIO = {
   "Conte o que você vende e veja o seu assistente responder. São dois passos.": { es: "Cuéntenos qué vende y mire a su asistente responder. Son dos pasos.", en: "Tell us what you sell and watch your assistant answer. It takes two steps." },
   "Sem senha por enquanto: você a cria depois, lá dentro.": { es: "Sin contraseña por ahora: la crea después, desde adentro.", en: "No password for now: you create it later, inside." },
 
+  // Quem entrou pelo link e volta sem ele: a tela de entrar e a do e-mail
+  "Entrou com um link e ainda não tem senha?": { es: "¿Entró con un enlace y todavía no tiene contraseña?", en: "Got in with a link and don't have a password yet?" },
+  "Crie aqui": { es: "Créela aquí", en: "Create it here" },
+  "Escreva o e-mail com que você se cadastrou e enviamos um link para criá-la.": { es: "Escriba el correo con el que se registró y le enviamos un enlace para crearla.", en: "Type the email you signed up with and we'll send you a link to create it." },
+  "Enviar o link": { es: "Enviar el enlace", en: "Send the link" },
+  "Se existir uma conta com esse e-mail, enviamos um link para criar a senha.": { es: "Si existe una cuenta con ese correo, le enviamos un enlace para crear la contraseña.", en: "If there is an account with that email, we've sent a link to create the password." },
+  "Já tem senha?": { es: "¿Ya tiene contraseña?", en: "Already have a password?" },
+
   // Passo 1
   "O que a [{nome}] vende?": { es: "¿Qué vende [{nome}]?", en: "What does [{nome}] sell?" },
   "O que o [seu negócio] vende?": { es: "¿Qué vende [su negocio]?", en: "What does [your business] sell?" },

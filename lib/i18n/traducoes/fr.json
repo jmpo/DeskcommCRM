@@ -846,7 +846,6 @@
   "A senha deve ter no máximo 72 caracteres (acentos e emojis contam mais de um)": "Le mot de passe doit comporter 72 caractères au maximum (les accents et les émojis comptent pour plus d'un)",
   "A senha guardada é apagada e o agente deixa de enxergar esse banco. O banco de origem não é tocado — só a conexão daqui.": "Le mot de passe enregistré est effacé et l'agent ne voit plus cette base. La base d'origine n'est pas touchée : seule la connexion d'ici l'est.",
   "A senha nova precisa ser diferente da que você usou para entrar.": "Le nouveau mot de passe doit être différent de celui que vous avez utilisé pour vous connecter.",
-  "A senha não pode conter o nome da marca ou o seu e-mail": "Le mot de passe ne peut pas contenir le nom de la marque ou votre e-mail",
   "A senha é cifrada antes de gravar e nunca é mostrada de volta. A conexão é somente leitura e só aceita TLS por padrão.": "Le mot de passe est chiffré avant l'enregistrement et n'est jamais réaffiché. La connexion est en lecture seule et n'accepte que TLS par défaut.",
   "A sessão expira em 1 hora. Confirma?": "La session expire dans 1 heure. Confirmer ?",
   "A sincronização bateu no teto de uma passada. Clique em Continuar de onde parou para seguir do próximo contato — o que já entrou não duplica.": "La synchronisation a atteint le plafond d'un passage. Cliquez sur Reprendre là où ça s'est arrêté pour continuer au contact suivant : ce qui est déjà entré n'est pas dupliqué.",

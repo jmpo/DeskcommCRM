@@ -26,6 +26,22 @@ export const TIPO_DO_PRIMEIRO_ACESSO = "primeiro_acesso";
  * ainda não fez os dois passos do início é levado a eles pelo layout de `/app`.
  */
 export const DEPOIS_DO_PRIMEIRO_ACESSO = "/app/primeiros-passos";
+/**
+ * Onde mais este link pode deixar a pessoa: o botão de um e-mail de cobrança leva ao plano.
+ * Lista fechada, porque o parâmetro vem da URL: um caminho livre aqui seria redirecionamento aberto.
+ */
+const DESTINOS = { plano: "/app/settings/billing" } as const;
+export type DestinoDoPrimeiroAcesso = keyof typeof DESTINOS;
+
+/** O destino pedido em `para`; `null` quando não há pedido ou ele não está na lista. */
+export function destinoPedido(para: string | null | undefined): string | null {
+  return para && Object.hasOwn(DESTINOS, para) ? DESTINOS[para as DestinoDoPrimeiroAcesso] : null;
+}
+
+/** O nome do destino que abre este caminho, para quem já tem o caminho e quer o link. */
+export function destinoQueAbre(caminho: string): DestinoDoPrimeiroAcesso | undefined {
+  return (Object.keys(DESTINOS) as DestinoDoPrimeiroAcesso[]).find((d) => DESTINOS[d] === caminho);
+}
 const VALIDADE_MS = 30 * 24 * 60 * 60 * 1_000;
 const FORMATO = /^([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\.(\d{10})\.([0-9a-f]{64})$/;
 
@@ -42,8 +58,8 @@ export function tokenDoPrimeiroAcesso(userId: string, agora = Date.now()): strin
   return `${corpo}.${assinar(corpo)}`;
 }
 
-export function linkDoPrimeiroAcesso(userId: string, agora = Date.now()): string {
-  return `${base()}/auth/confirm?type=${TIPO_DO_PRIMEIRO_ACESSO}&token_hash=${tokenDoPrimeiroAcesso(userId, agora)}`;
+export function linkDoPrimeiroAcesso(userId: string, agora = Date.now(), para?: DestinoDoPrimeiroAcesso): string {
+  return `${base()}/auth/confirm?type=${TIPO_DO_PRIMEIRO_ACESSO}&token_hash=${tokenDoPrimeiroAcesso(userId, agora)}${para ? `&para=${para}` : ""}`;
 }
 
 /**

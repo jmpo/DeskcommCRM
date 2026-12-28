@@ -7,6 +7,7 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { destinoQueAbre, linkDoPrimeiroAcesso, senhaPendente } from "@/lib/auth/primeiro-acesso";
 import { marcaDaSaida } from "@/lib/branding/saida";
 import type { TextoDoAviso } from "@/lib/cobranca/avisos";
 import { sendEmail } from "@/lib/email/roteador";
@@ -24,16 +25,24 @@ const base = () => (env.NEXT_PUBLIC_APP_URL ?? "").replace(/\/+$/, "");
  * DECIDE um dado (o e-mail gravado no provedor) tem de lançar, senão a falha
  * vira "esse admin não existe" e o próximo da fila ocupa o lugar dele.
  */
-async function emailsDe(admin: SupabaseClient, ids: readonly string[], estrito = false): Promise<string[]> {
+async function pessoasDe(admin: SupabaseClient, ids: readonly string[], estrito = false): Promise<Destinatario[]> {
   const lidos = await Promise.all(
     ids.map(async (id) => {
       const { data, error } = await admin.auth.admin.getUserById(id);
       if (error && estrito) throw new Error(`e-mail de admin ilegível (${error.code ?? error.status ?? "sem_codigo"})`);
-      return data.user?.email ?? null;
+      return data.user?.email?.includes("@") ? { id, email: data.user.email, semSenha: senhaPendente(data.user) } : null;
     }),
   );
-  return [...new Set(lidos.filter((e): e is string => typeof e === "string" && e.includes("@")))];
+  const porEmail = new Map<string, Destinatario>();
+  for (const p of lidos) if (p && !porEmail.has(p.email)) porEmail.set(p.email, p);
+  return [...porEmail.values()];
 }
+
+/** `semSenha`: a conta nasceu pelo site e a pessoa ainda não escolheu uma. */
+type Destinatario = { id: string; email: string; semSenha: boolean };
+
+const emailsDe = async (admin: SupabaseClient, ids: readonly string[], estrito = false) =>
+  (await pessoasDe(admin, ids, estrito)).map((p) => p.email);
 
 /**
  * Admins ativos da empresa, o mais antigo primeiro. LANÇA se a leitura dos
@@ -46,11 +55,15 @@ async function emailsDe(admin: SupabaseClient, ids: readonly string[], estrito =
 export async function emailsDosAdmins(
   admin: SupabaseClient,
   orgId: string,
-  {
-    semProvisorio = false,
-    exceto = [],
-    estrito = false,
-  }: { semProvisorio?: boolean; exceto?: readonly string[]; estrito?: boolean } = {},
+  opcoes: { semProvisorio?: boolean; exceto?: readonly string[]; estrito?: boolean } = {},
+): Promise<string[]> {
+  return emailsDe(admin, await idsDosAdmins(admin, orgId, opcoes), opcoes.estrito);
+}
+
+async function idsDosAdmins(
+  admin: SupabaseClient,
+  orgId: string,
+  { semProvisorio = false, exceto = [] }: { semProvisorio?: boolean; exceto?: readonly string[] } = {},
 ): Promise<string[]> {
   let consulta = admin
     .from("user_organizations")
@@ -61,8 +74,7 @@ export async function emailsDosAdmins(
   if (semProvisorio) consulta = consulta.eq("provisional_until_handover", false);
   const { data, error } = await consulta.order("created_at");
   if (error) throw new Error(`admins ilegíveis (${error.code ?? "sem_codigo"})`);
-  const ids = ((data ?? []) as Array<{ user_id: string }>).map((l) => l.user_id);
-  return emailsDe(admin, ids.filter((id) => !exceto.includes(id)), estrito);
+  return ((data ?? []) as Array<{ user_id: string }>).map((l) => l.user_id).filter((id) => !exceto.includes(id));
 }
 
 /**
@@ -99,27 +111,34 @@ export async function enviarAvisoAosAdmins(
   linkDePagamento: string | null,
 ): Promise<void> {
   try {
-    const para = await emailsDosAdmins(admin, org.id);
+    const para = await pessoasDe(admin, await idsDosAdmins(admin, org.id));
     if (para.length === 0) return;
     const t = (s: string) => traduzir(s, org.idioma);
     const marca = await marcaDaSaida(org.id, { semMemo: true });
-    const email = buildEmailDaCobranca({
-      titulo: texto.titulo,
-      corpo: texto.corpo,
-      marca,
-      idioma: org.idioma,
-      // O aviso com botão próprio (#5800: "Entrar no CRM") vence os dois de
-      // cobrança: quem acabou de pagar a entrada quer começar a usar, não rever
-      // a fatura. Os demais avisos seguem com o link de pagamento ou a tela de
-      // cobrança, como antes.
-      botao: texto.caminhoDoBotao
-        ? { rotulo: texto.caminhoDoBotao.rotulo, href: `${base()}${texto.caminhoDoBotao.caminho}` }
-        : linkDePagamento
-          ? { rotulo: t("Pagar agora"), href: linkDePagamento }
-          : { rotulo: t("Abrir plano e cobrança"), href: `${base()}/app/settings/billing` },
-      rodape: t("Você recebe este aviso porque administra esta empresa."),
-    });
-    await enviarParaCada(para, email, marca.nome, { organization_id: org.id });
+    // O aviso com botão próprio (#5800: "Entrar no CRM") vence os dois de
+    // cobrança: quem acabou de pagar a entrada quer começar a usar, não rever
+    // a fatura. Os demais avisos seguem com o link de pagamento ou a tela de
+    // cobrança, como antes.
+    const interno = texto.caminhoDoBotao ?? (linkDePagamento ? null : { rotulo: t("Abrir plano e cobrança"), caminho: "/app/settings/billing" });
+    for (const pessoa of para) {
+      const email = buildEmailDaCobranca({
+        titulo: texto.titulo,
+        corpo: texto.corpo,
+        marca,
+        idioma: org.idioma,
+        botao: interno
+          ? {
+              rotulo: interno.rotulo,
+              // Quem ainda não criou a senha daria no login sem ter com o que entrar, bem na hora de pagar.
+              href: pessoa.semSenha
+                ? linkDoPrimeiroAcesso(pessoa.id, Date.now(), destinoQueAbre(interno.caminho))
+                : `${base()}${interno.caminho}`,
+            }
+          : { rotulo: t("Pagar agora"), href: linkDePagamento! },
+        rodape: t("Você recebe este aviso porque administra esta empresa."),
+      });
+      await enviarParaCada([pessoa.email], email, marca.nome, { organization_id: org.id });
+    }
   } catch (e) {
     logger.warn("cobranca.email_nao_saiu", { organization_id: org.id, erro: e instanceof Error ? e.message : "desconhecido" });
   }

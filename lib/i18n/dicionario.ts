@@ -13621,9 +13621,6 @@ export const DICIONARIO: Traducoes = {
   "Email inválido": { es: "Correo inválido" },
   "Senha deve ter pelo menos 6 caracteres": { es: "La contraseña debe tener al menos 6 caracteres" },
   "Essa senha é comum demais; escolha outra": { es: "Esa contraseña es demasiado común; elige otra" },
-  "A senha não pode conter o nome da marca ou o seu e-mail": {
-    es: "La contraseña no puede contener el nombre de la marca ni tu correo",
-  },
   "Senha deve ter pelo menos uma letra": { es: "La contraseña debe tener al menos una letra" },
   "Senha deve ter pelo menos um número": { es: "La contraseña debe tener al menos un número" },
   "Senha deve ter pelo menos um símbolo": { es: "La contraseña debe tener al menos un símbolo" },

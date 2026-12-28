@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("@/lib/env", () => ({ env: { INTERNAL_SECRET: "s".repeat(40), NEXT_PUBLIC_APP_URL: "https://app.exemplo.com/" } }));
 vi.mock("@/lib/logger", () => ({ logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn() } }));
 
-import { abrirPrimeiroAcesso, donoDoPrimeiroAcesso, linkDoPrimeiroAcesso } from "./primeiro-acesso";
+import { abrirPrimeiroAcesso, destinoPedido, destinoQueAbre, donoDoPrimeiroAcesso, linkDoPrimeiroAcesso } from "./primeiro-acesso";
 
 const ANA = "11111111-1111-4111-8111-111111111111";
 const BIA = "22222222-2222-4222-8222-222222222222";
@@ -49,6 +49,15 @@ describe("o link do primeiro acesso", () => {
   it("pendente: troca pelo link de uso único do provedor, para o e-mail da CONTA", async () => {
     expect(await abrirPrimeiroAcesso(admin, token(linkDoPrimeiroAcesso(ANA)))).toEqual({ tipo: "abrir", userId: ANA, tokenHash: "do-provedor" });
     expect(generateLink).toHaveBeenCalledWith({ type: "recovery", email: "ana@loja.test" });
+  });
+
+  it("o destino viaja pelo nome, fora da assinatura, e só os da lista valem", () => {
+    const link = linkDoPrimeiroAcesso(ANA, Date.now(), "plano");
+    expect(new URL(link).searchParams.get("para")).toBe("plano");
+    expect(donoDoPrimeiroAcesso(token(link))).toBe(ANA);
+    expect(destinoPedido("plano")).toBe("/app/settings/billing");
+    for (const p of [null, undefined, "", "//outro.exemplo", "/app", "toString"]) expect(destinoPedido(p)).toBeNull();
+    expect([destinoQueAbre("/app/settings/billing"), destinoQueAbre("/app")]).toEqual(["plano", undefined]);
   });
 
   it("token forjado não chega ao provedor de auth", async () => {

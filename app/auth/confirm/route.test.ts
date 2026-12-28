@@ -39,7 +39,7 @@ import { createClient } from "@/lib/supabase/server";
 
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }));
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => ({}) }));
-vi.mock("@/lib/auth/primeiro-acesso", () => ({ TIPO_DO_PRIMEIRO_ACESSO: "primeiro_acesso", DEPOIS_DO_PRIMEIRO_ACESSO: "/app/primeiros-passos", abrirPrimeiroAcesso: vi.fn() }));
+vi.mock("@/lib/auth/primeiro-acesso", async (original) => ({ ...(await original<typeof import("@/lib/auth/primeiro-acesso")>()), abrirPrimeiroAcesso: vi.fn() }));
 const conta = vi.hoisted(() => ({ curto: true }));
 vi.mock("@/lib/onboarding/contexto", () => ({ contaDoPrimeiroAcesso: async () => ({ curto: conta.curto, voltando: false }) }));
 vi.mock("@/lib/auth/aplicar-convite", () => ({ aplicarConvite: vi.fn() }));
@@ -190,6 +190,30 @@ describe("GET /auth/confirm", () => {
 
     expect(supabase.auth.verifyOtp).not.toHaveBeenCalled();
     expect(destino(res)).toBe(esperado);
+  });
+
+  it.each([
+    ["sem senha, vai ao plano", { tipo: "abrir", userId: USUARIO.id, tokenHash: "do-provedor" }, "plano", "/app/settings/billing"],
+    ["com senha, também: a sessão aberta entra, e sem ela o proxy pede o login", { tipo: "ja_tem_senha" }, "plano", "/app/settings/billing"],
+    ["destino fora da lista é ignorado", { tipo: "abrir", userId: USUARIO.id, tokenHash: "do-provedor" }, "https://outro.exemplo", "/app/primeiros-passos"],
+    ["nome herdado de objeto também", { tipo: "abrir", userId: USUARIO.id, tokenHash: "do-provedor" }, "constructor", "/app/primeiros-passos"],
+  ] as const)("⭐ o botão do e-mail de cobrança: %s", async (_caso, acesso, para, esperado) => {
+    conta.curto = true;
+    const supabase = stubSupabase({ verifyOtp: { data: { user: USUARIO }, error: null }, getUser: { data: { user: null } } });
+    vi.mocked(createClient).mockResolvedValue(supabase as unknown as Awaited<ReturnType<typeof createClient>>);
+    vi.mocked(abrirPrimeiroAcesso).mockResolvedValue(acesso);
+
+    const { POST } = await import("./route");
+    const res = await POST(envio(`type=primeiro_acesso&token_hash=nosso&para=${encodeURIComponent(para)}`));
+
+    expect(destino(res)).toBe(esperado);
+  });
+
+  it("o destino da lista atravessa a tela do botão; o resto fica pelo caminho", async () => {
+    const { GET } = await import("./route");
+    const para = async (v: string) => new URL((await GET(requisicao(`type=primeiro_acesso&token_hash=nosso&para=${v}`))).headers.get("location")!).searchParams.get("para");
+    expect(await para("plano")).toBe("plano");
+    expect(await para("%2F%2Foutro.exemplo")).toBeNull();
   });
 
   it("GET sem token nenhum: continua recusando", async () => {
