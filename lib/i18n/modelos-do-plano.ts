@@ -19,6 +19,13 @@ export const TEXTOS_MODELOS_DO_PLANO = {
     es: "Precio de entrada y de salida por 1 millón de tokens. Lo que ya está en uso sigue funcionando, y el modelo predeterminado de cada empresa vale siempre.",
     en: "Input and output price per 1 million tokens. What is already in use keeps working, and each company's default model is always allowed.",
   },
+  "Modelos de IA só para esta empresa": { es: "Modelos de IA solo para esta empresa", en: "AI models just for this company" },
+  "Libere aqui um modelo mais caro só para ela. A sua chave paga, e o gasto entra no limite de IA do plano dela: com um modelo mais caro, o limite chega antes.": {
+    es: "Habilite aquí un modelo más caro solo para ella. Lo paga la clave de usted, y el gasto entra en el límite de IA de su plan: con un modelo más caro, el límite llega antes.",
+    en: "Allow a more expensive model just for them. Your key pays, and the spend counts toward their plan's AI limit: with a pricier model, the limit is reached sooner.",
+  },
+  "Nenhum a mais: valem os modelos incluídos nos planos.": { es: "Ninguno adicional: valen los modelos incluidos en los planes.", en: "No extras: the models included in the plans apply." },
+  "Em todos os planos": { es: "En todos los planes", en: "In every plan" },
   "Salvar modelos": { es: "Guardar modelos", en: "Save models" },
   "Modelos salvos.": { es: "Modelos guardados.", en: "Models saved." },
   "Escolha os modelos da lista.": { es: "Elija los modelos de la lista.", en: "Pick the models from the list." },

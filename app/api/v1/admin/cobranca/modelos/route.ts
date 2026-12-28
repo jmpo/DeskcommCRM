@@ -6,7 +6,6 @@
 import { randomUUID } from "node:crypto";
 
 import type { NextRequest } from "next/server";
-import { z } from "zod";
 
 import { fail, ok } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
@@ -15,14 +14,10 @@ import { modelosLiberados } from "@/lib/cobranca/modelos-do-plano";
 import { requireSupportWrite } from "@/lib/impersonate/support";
 import { gravarPelaTela, voltarAoAmbiente } from "@/lib/instalacao/config";
 import { moduloLigado } from "@/lib/instalacao/modulos";
+import { listaDeModelosSchema } from "@/lib/schemas/cobranca-modelos";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
-
-/** `provedor/modelo`; sem vírgula, que é o separador da lista gravada. */
-const corpoSchema = z.strictObject({
-  modelos: z.array(z.string().trim().max(200).regex(/^[a-z0-9_-]+\/[^\s,]+$/)).max(200),
-});
 
 export async function PATCH(req: NextRequest) {
   const supportDenied = await requireSupportWrite();
@@ -35,7 +30,7 @@ export async function PATCH(req: NextRequest) {
     return falhaDaEscritaDePlatformAdmin(err, requestId);
   }
   if (!(await moduloLigado(createAdminClient(), "cobranca"))) return fail("not_found", "Not found", 404, { requestId });
-  const corpo = corpoSchema.safeParse(await req.json().catch(() => null));
+  const corpo = listaDeModelosSchema.safeParse(await req.json().catch(() => null));
   if (!corpo.success) return fail("validation_failed", "Escolha os modelos da lista.", 422, { requestId, details: corpo.error.flatten() });
 
   const de = await modelosLiberados();

@@ -6,13 +6,17 @@
  * plano no meio do mês, com as conversas indo para a equipe. Esta lista diz quais modelos podem
  * rodar com a chave da INSTALAÇÃO; com chave própria a empresa usa qualquer um.
  *
+ * O dono libera modelos a mais por empresa (`organizations.settings.modelos_extras`); o gasto deles
+ * conta no teto de IA do plano da empresa como qualquer outro.
+ *
  * Vale só na TROCA (publicar, testar, escolher no painel): o que já está no ar segue no ar.
  * Lista vazia, cobrança desligada ou empresa isenta (sem assinatura) = sem limite.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { doBanco } from "@/lib/cobranca/configuracao";
-import { idDoModelo } from "@/lib/cobranca/vocabulario";
+import { idDoModelo, type ModeloOferecido } from "@/lib/cobranca/vocabulario";
+import { lerAmbiente } from "@/lib/instalacao/ambiente";
 import { valorDaInstalacao } from "@/lib/instalacao/config";
 import { moduloLigado } from "@/lib/instalacao/modulos";
 
@@ -22,6 +26,31 @@ export function lerListaDeModelos(bruto: string | null): string[] {
 
 export async function modelosLiberados(): Promise<string[]> {
   return lerListaDeModelos(doBanco(await valorDaInstalacao("COBRANCA_MODELOS_DE_IA")));
+}
+
+/** Os modelos a mais desta empresa, liberados pelo dono da instalação. */
+export function modelosExtras(settings: unknown): string[] {
+  const extras = (settings as { modelos_extras?: unknown } | null)?.modelos_extras;
+  return Array.isArray(extras) ? extras.filter((m): m is string => typeof m === "string") : [];
+}
+
+/** Os modelos que a chave da instalação alcança, do mais barato ao mais caro. */
+export async function catalogoDaInstalacao(admin: SupabaseClient): Promise<ModeloOferecido[]> {
+  const comChave = Object.entries(lerAmbiente().chavesDeProvedor).filter(([, tem]) => tem).map(([provedor]) => provedor);
+  const { data, error } = await admin
+    .from("ai_models")
+    .select("provider, model_id, display_name, input_price_per_million_cents, output_price_per_million_cents")
+    .in("provider", comChave)
+    .eq("supports_tools", true)
+    .is("deprecated_at", null)
+    .order("input_price_per_million_cents", { ascending: true });
+  if (error) throw new Error(`catálogo de modelos ilegível: ${error.code ?? "sem_sqlstate"}`);
+  return (data ?? []).map((m) => ({
+    id: idDoModelo(m.provider, m.model_id),
+    nome: m.display_name,
+    entrada: m.input_price_per_million_cents,
+    saida: m.output_price_per_million_cents,
+  }));
 }
 
 /** Tem chave própria ativa e conferida deste provedor? O motor a prefere à da instalação. */
@@ -53,10 +82,11 @@ export async function modelosDoPlano(admin: SupabaseClient, orgId: string, provi
     .maybeSingle();
   if (error) throw new Error(`assinatura ilegível: ${error.code ?? "sem_sqlstate"}`);
   if (!assinatura || (await temChavePropria(admin, orgId, provider))) return null;
-  const { data: org } = await admin.from("organizations").select("settings").eq("id", orgId).maybeSingle();
+  const { data: org, error: erroDaOrg } = await admin.from("organizations").select("settings").eq("id", orgId).maybeSingle();
+  if (erroDaOrg) throw new Error(`empresa ilegível: ${erroDaOrg.code ?? "sem_sqlstate"}`);
   const llm = (org?.settings as { llm?: { provider?: string; default_model?: string } } | null)?.llm;
   const padrao = llm?.provider && llm.default_model ? [idDoModelo(llm.provider, llm.default_model)] : [];
-  return new Set([...lista, ...padrao]);
+  return new Set([...lista, ...padrao, ...modelosExtras(org?.settings)]);
 }
 
 export interface ModelosDaVersao {

@@ -2,20 +2,20 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { CopiarLinkDePagamento } from "@/components/admin/cobranca/CopiarLinkDePagamento";
+import { ModelosDosPlanos } from "@/components/admin/cobranca/ModelosDeIa";
 import { requirePlatformAdmin } from "@/lib/auth/requirePlatformAdmin";
 import { linkDeCompra } from "@/lib/cobranca/compra-direta";
 import { recuperacaoDoTeste, toleranciaDias } from "@/lib/cobranca/configuracao";
 import { ajudaDeQuemComeca } from "@/lib/onboarding/ajuda";
 import { funisDeQuemAdministra } from "@/lib/cobranca/funis-de-quem-administra";
 import { relatorioDasIndicacoes } from "@/lib/cobranca/indicacao";
-import { modelosLiberados } from "@/lib/cobranca/modelos-do-plano";
+import { catalogoDaInstalacao, modelosLiberados } from "@/lib/cobranca/modelos-do-plano";
 import { ROTULO_DO_ERRO, ROTULO_DO_ESTADO } from "@/lib/cobranca/rotulos";
 import { leituraAtrasada, lerVisaoGeral, montarChecklist } from "@/lib/cobranca/visao-geral";
-import { idDoModelo, type ErroDeLeitura, type EstadoDaAssinatura } from "@/lib/cobranca/vocabulario";
+import type { ErroDeLeitura, EstadoDaAssinatura } from "@/lib/cobranca/vocabulario";
 import { env } from "@/lib/env";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { normalizarIdioma } from "@/lib/i18n/idiomas";
-import { lerAmbiente } from "@/lib/instalacao/ambiente";
 import { moduloLigado } from "@/lib/instalacao/modulos";
 import { COLUNAS_DO_PLANO } from "@/lib/schemas/cobranca-plano";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -24,7 +24,6 @@ import { AbasDaCobranca } from "./_abas";
 import { ABAS_DA_COBRANCA, type AbaDaCobranca } from "./_abas-lista";
 import { ConexaoDaCobranca } from "./_conexao";
 import { IndicacoesDaCobranca } from "./_indicacoes";
-import { ModelosDoPlano, type ModeloOferecido } from "./_modelos";
 import { PlanosDaInstalacao, type PlanoDaTela } from "./_planos";
 import { RecuperacaoDoTeste } from "./_recuperacao";
 import { ReguaDaCobranca } from "./_regua";
@@ -67,7 +66,7 @@ export default async function CobrancaPage({ searchParams }: { searchParams: Pro
   const { aba } = await searchParams;
   const inicial: AbaDaCobranca = ABAS_DA_COBRANCA.find((a) => a === aba) ?? "visao-geral";
 
-  const [planos, clientes, visao, tolerancia, indicacoes, linkDaCompra, recuperacao, funis, ajuda, liberados, catalogo] = await Promise.all([
+  const [planos, clientes, visao, tolerancia, indicacoes, linkDaCompra, recuperacao, funis, ajuda, liberados, modelos] = await Promise.all([
     admin.from("cobranca_planos").select(COLUNAS_DO_PLANO).order("nome"),
     admin
       .from("organizations")
@@ -83,23 +82,11 @@ export default async function CobrancaPage({ searchParams }: { searchParams: Pro
     funisDeQuemAdministra(admin, user.id),
     ajudaDeQuemComeca(),
     modelosLiberados(),
-    admin
-      .from("ai_models")
-      .select("provider, model_id, display_name, input_price_per_million_cents, output_price_per_million_cents")
-      .in("provider", Object.entries(lerAmbiente().chavesDeProvedor).filter(([, tem]) => tem === true).map(([p]) => p))
-      .eq("supports_tools", true)
-      .is("deprecated_at", null)
-      .order("input_price_per_million_cents", { ascending: true }),
+    catalogoDaInstalacao(admin),
   ]);
   if (planos.error || clientes.error) {
     throw new Error(`cobrança: leitura falhou (${planos.error?.code ?? clientes.error?.code})`);
   }
-  const modelos: ModeloOferecido[] = (catalogo.data ?? []).map((m) => ({
-    id: idDoModelo(m.provider, m.model_id),
-    nome: m.display_name,
-    entrada: m.input_price_per_million_cents,
-    saida: m.output_price_per_million_cents,
-  }));
   const lista = (planos.data ?? []) as PlanoDaTela[];
   const nomeDoPlano = new Map(lista.map((p) => [p.id, p.nome]));
   const pagantes = (clientes.data ?? []) as unknown as ClienteDaTela[];
@@ -178,7 +165,7 @@ export default async function CobrancaPage({ searchParams }: { searchParams: Pro
           planos: (
             <div className="space-y-4">
               <PlanosDaInstalacao planos={lista} linkDeCompra={linkDaCompra} />
-              <ModelosDoPlano modelos={modelos} atuais={liberados} />
+              <ModelosDosPlanos modelos={modelos} atuais={liberados} />
             </div>
           ),
           clientes: clientesDaTela,

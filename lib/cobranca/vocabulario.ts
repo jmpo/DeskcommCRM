@@ -113,3 +113,11 @@ export const FRASE_DO_MODELO_FORA_DO_PLANO =
 export function idDoModelo(provider: string, model: string): string {
   return `${provider}/${model}`;
 }
+
+/** Um modelo do catálogo, como as listas de modelos incluídos o mostram. Preços em centavos por milhão de tokens. */
+export interface ModeloOferecido {
+  id: string;
+  nome: string;
+  entrada: number | null;
+  saida: number | null;
+}
