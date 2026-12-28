@@ -14,7 +14,7 @@ export const TEXTOS_MODELOS_DO_PLANO = {
     es: "Ninguno marcado: los clientes pueden usar cualquier modelo con la clave de usted.",
     en: "None selected: customers can use any model with your key.",
   },
-  "{n} marcados": { es: "{n} marcados", en: "{n} selected" },
+  "Modelos marcados:": { es: "Modelos marcados:", en: "Models selected:" },
   "Preço de entrada e de saída por 1 milhão de tokens. O que já está em uso continua funcionando, e o modelo padrão de cada empresa vale sempre.": {
     es: "Precio de entrada y de salida por 1 millón de tokens. Lo que ya está en uso sigue funcionando, y el modelo predeterminado de cada empresa vale siempre.",
     en: "Input and output price per 1 million tokens. What is already in use keeps working, and each company's default model is always allowed.",

@@ -92,7 +92,7 @@ function ListaDeModelos({ titulo, explicacao, vazio, url, modelos, atuais, inclu
       <div className="space-y-1">
         <h2 className="text-base font-semibold">{titulo}</h2>
         <p className="text-sm text-muted-foreground">{explicacao}</p>
-        <p className="text-sm font-medium">{marcados.size === 0 ? vazio : t("{n} marcados").replace("{n}", String(marcados.size))}</p>
+        <p className="text-sm font-medium">{marcados.size === 0 ? vazio : `${t("Modelos marcados:")} ${marcados.size}`}</p>
       </div>
       <ul className="max-h-80 space-y-1 overflow-y-auto rounded-md border p-2">
         {linhas.map((m) => {
