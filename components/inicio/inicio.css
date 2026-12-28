@@ -159,13 +159,14 @@ textarea.ini-campo { min-height: 124px; resize: none; }
 /* 4. A guia, dentro do sistema */
 .ini-guia { margin: -16px; background: var(--ini-papel); }
 .ini-guia-topo { background: var(--ini-noite); color: #fff; padding: 20px 20px 0; }
-.ini-guia-linha { display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; }
+/* Os dias de teste têm a linha deles: ao lado, sobravam 70px para a saudação. */
+.ini-guia-linha { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; column-gap: 8px; }
 .ini-guia-topo .ini-titulo { font-size: 26px; line-height: 32px; letter-spacing: -0.03em; }
 .ini-guia-topo .ini-realce { background: none; padding: 0; }
 .ini-guia-topo .ini-texto { font-size: 15px; line-height: 22px; color: var(--ini-noite-texto); }
-.ini-guia-saudacao { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 6px; padding: 18px 0 22px; }
-.ini-guia-topo .ini-mascote { width: 142px; }
-.ini-selo { align-self: flex-start; border-radius: 99px; background: var(--ini-noite-2); color: var(--ini-menta); padding: 6px 14px; font-size: 13px; line-height: 20px; font-weight: 500; }
+.ini-guia-saudacao { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 6px; padding: 14px 0 22px; }
+.ini-guia-topo .ini-mascote { width: min(142px, 34vw); }
+.ini-selo { grid-row: 1; grid-column: 1 / -1; justify-self: start; border-radius: 99px; background: var(--ini-noite-2); color: var(--ini-menta); padding: 6px 14px; font-size: 13px; line-height: 20px; font-weight: 500; }
 .ini-guia-corpo { display: flex; flex-direction: column; gap: 24px; padding: 20px; }
 .ini-cartao { background: var(--ini-folha); border-radius: 18px; overflow: hidden; }
 .ini-lista { display: flex; flex-direction: column; padding: 18px 18px 10px; }
@@ -246,7 +247,7 @@ button.ini-linha { cursor: pointer; border-radius: 12px; }
   .ini-guia-topo .ini-realce { background: var(--ini-marca-texto); border-radius: 10px; padding: 0 9px; }
   .ini-guia-topo .ini-texto { font-size: 18px; line-height: 27px; color: var(--ini-tinta-2); }
   .ini-guia-topo .ini-mascote { display: none; }
-  .ini-guia-linha { align-items: center; }
+  .ini-guia-linha { display: flex; align-items: center; justify-content: space-between; }
   .ini-guia-saudacao { padding: 0; gap: 8px; }
   .ini-selo { order: 2; align-self: center; background: var(--ini-suave); color: inherit; padding: 8px 18px; font-size: 15px; line-height: 22px; }
   .ini-guia-corpo { gap: 28px; padding: 28px clamp(20px, 3vw, 40px) 40px; }
