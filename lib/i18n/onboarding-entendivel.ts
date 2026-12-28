@@ -127,24 +127,41 @@ export const TEXTOS_ONBOARDING_ENTENDIVEL: Linha = {
   // As boas-vindas de quem criou a conta (não de quem instalou o servidor).
   "Você tem {dias} dias grátis, até {data}.": { es: "Tienes {dias} días gratis, hasta el {data}." },
   "Sua conta está criada.": { es: "Tu cuenta está creada." },
-  "Em poucos passos: o nome do seu negócio, o WhatsApp por onde ele atende, como ele fala e onde organiza os clientes. Dá para pular e voltar depois.":
+  "Em poucos passos: o que o seu negócio vende, como o atendente fala, o WhatsApp por onde ele atende e onde organiza os clientes. Dá para pular e voltar depois.":
     {
-      es: "En pocos pasos: el nombre de tu negocio, el WhatsApp por donde atiende, cómo habla y dónde organiza a los clientes. Puedes saltar pasos y volver después.",
+      es: "En pocos pasos: qué vende tu negocio, cómo habla el asistente, el WhatsApp por donde atiende y dónde organiza a los clientes. Puedes saltar pasos y volver después.",
     },
 
-  // Os fusos da América hispânica no "Onde você atende".
-  Assunção: { es: "Asunción" },
-  Montevidéu: { es: "Montevideo" },
-  "Quito e Guayaquil": { es: "Quito y Guayaquil" },
-  "Cidade do México": { es: "Ciudad de México" },
-  "Caracas": { es: "Caracas" },
-  "Santo Domingo": { es: "Santo Domingo" },
-  "San José": { es: "San José" },
-  "Cidade do Panamá": { es: "Ciudad de Panamá" },
-  "Cidade da Guatemala": { es: "Ciudad de Guatemala" },
-  "San Salvador": { es: "San Salvador" },
-  "Tegucigalpa": { es: "Tegucigalpa" },
-  "Manágua": { es: "Managua" },
+  // Os países da América hispânica no "Onde você atende".
+  "Argentina": { es: "Argentina" },
+  "Bolívia": { es: "Bolivia" },
+  "Chile": { es: "Chile" },
+  "Colômbia": { es: "Colombia" },
+  "Costa Rica": { es: "Costa Rica" },
+  "Equador": { es: "Ecuador" },
+  "El Salvador": { es: "El Salvador" },
+  "Guatemala": { es: "Guatemala" },
+  "Honduras": { es: "Honduras" },
+  "México (hora da Cidade do México)": { es: "México (hora de Ciudad de México)" },
+  "Nicarágua": { es: "Nicaragua" },
+  "Panamá": { es: "Panamá" },
+  "Paraguai": { es: "Paraguay" },
+  "Peru": { es: "Perú" },
+  "República Dominicana": { es: "República Dominicana" },
+  "Uruguai": { es: "Uruguay" },
+  "Venezuela": { es: "Venezuela" },
+
+  // O que já veio do formulário do site, no primeiro passo e no telefone.
+  "Do seu cadastro": { es: "De tu registro" },
+  Ramo: { es: "Rubro" },
+  Mudar: { es: "Cambiar" },
+  "Uma linha basta: é com ela que seu atendente aprende. Se deixar em branco, usamos o ramo do seu cadastro.": {
+    es: "Una línea alcanza: con ella aprende tu asistente. Si la dejas en blanco, usamos el rubro de tu registro.",
+  },
+  "Ao continuar, você aceita os": { es: "Al continuar, aceptas los" },
+  "É o número do seu cadastro. Se você atende por outro, troque aqui.": {
+    es: "Es el número de tu registro. Si atiendes con otro, cámbialo aquí.",
+  },
 
   // Plano e cobrança de empresa que não opera em reais.
   "Para contratar um plano, fale com quem administra o sistema.": {

@@ -23,11 +23,17 @@ export function WelcomeForm({
   defaultOrgName,
   orgId,
   fusoInicial = null,
+  cadastro = null,
 }: {
   defaultOrgName: string;
   orgId: string;
   /** O fuso da empresa, quando está entre as opções — já vem marcado. */
   fusoInicial?: string | null;
+  /**
+   * Fork: a conta nasceu do formulário do site, e a pessoa já disse o nome, o ramo e o país.
+   * A tela mostra os três e pergunta só o que falta.
+   */
+  cadastro?: { ramo?: string } | null;
 }) {
   const t = useT();
   const [displayName, setDisplayName] = useState(defaultOrgName);
@@ -48,7 +54,8 @@ export function WelcomeForm({
     if (doNavegador && FUSOS_DO_ONBOARDING.some((f) => f.id === doNavegador))
       setTimezone(doNavegador);
   }, [fusoInicial]);
-  const [accepted, setAccepted] = useState(false);
+  const [accepted, setAccepted] = useState(Boolean(cadastro));
+  const [mudando, setMudando] = useState(!cadastro || !defaultOrgName);
   const [pending, startTransition] = useTransition();
 
   return (
@@ -71,7 +78,34 @@ export function WelcomeForm({
         });
       }}
     >
-      <div className="space-y-2">
+      {/* Fork: o que ela já contou no formulário do site não se pergunta de novo. */}
+      {!mudando && (
+        <section aria-labelledby="do-seu-cadastro" className="rounded-md border bg-muted/40 p-4" data-testid="do-seu-cadastro">
+          <div className="flex items-center justify-between gap-3">
+            <h3 id="do-seu-cadastro" className="text-sm font-medium">
+              {t("Do seu cadastro")}
+            </h3>
+            <Button type="button" variant="outline" size="sm" onClick={() => setMudando(true)}>
+              {t("Mudar")}
+            </Button>
+          </div>
+          <dl className="mt-2 space-y-1 text-sm">
+            {[
+              { rotulo: t("Seu negócio"), valor: displayName },
+              ...(cadastro?.ramo ? [{ rotulo: t("Ramo"), valor: cadastro.ramo }] : []),
+              ...FUSOS_DO_ONBOARDING.filter((f) => f.id === timezone).map((f) => ({ rotulo: t("Onde você atende"), valor: t(f.cidade) })),
+            ].map(({ rotulo, valor }) => (
+              <div key={rotulo} className="flex flex-wrap gap-x-2">
+                <dt className="text-muted-foreground">{rotulo}:</dt>
+                <dd className="min-w-0 break-words font-medium">{valor}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      )}
+
+      {/* Escondidos, e não fora da tela: é destes dois campos que o envio tira o nome e o fuso. */}
+      <div className="space-y-2" hidden={!mudando}>
         <Label htmlFor="display_name">{t("Como se chama o seu negócio?")}</Label>
         <Input
           id="display_name"
@@ -107,13 +141,15 @@ export function WelcomeForm({
           placeholder={t("Ex.: vendemos roupa fitness para mulheres, com entrega em toda a cidade")}
         />
         <p className="text-xs text-muted-foreground">
-          {t(
-            "Uma linha basta. É com isso que seu funcionário aprende com quem ele está falando — e que a gente monta o quadro de clientes do seu jeito.",
-          )}
+          {cadastro?.ramo
+            ? t("Uma linha basta: é com ela que seu atendente aprende. Se deixar em branco, usamos o ramo do seu cadastro.")
+            : t(
+                "Uma linha basta. É com isso que seu funcionário aprende com quem ele está falando — e que a gente monta o quadro de clientes do seu jeito.",
+              )}
         </p>
       </div>
 
-      <div className="space-y-2">
+      <div className="space-y-2" hidden={!mudando}>
         <Label htmlFor="timezone">{t("Onde você atende")}</Label>
         <Select value={timezone} onValueChange={setTimezone}>
           <SelectTrigger id="timezone">
@@ -137,7 +173,24 @@ export function WelcomeForm({
         </p>
       </div>
 
-      <label className="flex items-start gap-2 text-sm">
+      {/*
+        Fork: quem veio do formulário do site aceita ao continuar, como fez lá ao criar a conta. A caixa
+        sem marcar deixava o botão apagado, e nada na tela dizia por quê.
+      */}
+      {cadastro && (
+        <p className="text-xs text-muted-foreground">
+          {t("Ao continuar, você aceita os")}{" "}
+          <a className="underline" href="/legal/terms" target="_blank" rel="noreferrer">
+            {t("Termos de Uso")}
+          </a>{" "}
+          {t("e a")}{" "}
+          <a className="underline" href="/legal/privacy" target="_blank" rel="noreferrer">
+            {t("Política de Privacidade")}
+          </a>
+          .
+        </p>
+      )}
+      <label className="flex items-start gap-2 text-sm" hidden={Boolean(cadastro)}>
         <input
           type="checkbox"
           checked={accepted}

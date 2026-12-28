@@ -24,6 +24,13 @@ describe("pedidoDeTreino", () => {
   });
 });
 
+describe("o ramo do formulário do site", () => {
+  it.each(IDIOMAS)("⭐ em %s: entra ao lado da linha dela, e não se repete quando ela deixou em branco", (idioma) => {
+    expect(pedidoDeTreino("Mela", "Parrillero", idioma, "Restaurante / Gastronomía").prompt).toMatch(/(Ramo|Rubro|Trade): Restaurante \/ Gastronomía/);
+    for (const ramo of [undefined, "", "Parrillero"]) expect(pedidoDeTreino("Mela", "Parrillero", idioma, ramo).prompt).not.toMatch(/(Ramo|Rubro|Trade): /);
+  });
+});
+
 describe("lerTreino", () => {
   it("uma instrução por linha, no máximo três perguntas, presa à resposta de onde saiu", () => {
     const t = lerTreino("```json\n" + RESPOSTA + "\n```", "ropa deportiva");

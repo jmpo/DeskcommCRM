@@ -164,6 +164,14 @@ describe("o reencontro exige o marcador", () => {
     });
   });
 
+  it("o que o formulário já perguntou nasce com a empresa; sem ele, o estado é o padrão do banco", async () => {
+    await provisionExternalTenant({ ...ENTRADA, cadastro: { ramo: "Ropa", telefone: "+573001234567" } });
+    await provisionExternalTenant(ENTRADA);
+    const [com, sem] = h.inseridas.filter((l) => l.tabela === "organizations");
+    expect(com?.onboarding_state).toEqual({ cadastro: { ramo: "Ropa", telefone: "+573001234567" } });
+    expect(sem).not.toHaveProperty("onboarding_state");
+  });
+
   it("ids externos diferentes nunca dividem o slug, nem os longos de prefixo igual", () => {
     const longo = "x".repeat(40);
     expect(slugDoProvisionamento("clinicfx", `${longo}-1`)).not.toBe(

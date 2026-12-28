@@ -36,7 +36,8 @@ export function ondeParou(state: OnboardingState, ctx: ContextoDoPasso, o: { ter
   if (fatos?.atendendo) return null;
   if (fatos && !fatos.entrou) return "Criar a senha e entrar";
   if (!o.terminou) {
-    if (!fatos && Object.keys(state).length === 0) return "Ainda não começou";
+    // `cadastro` vem do formulário do site, antes de a pessoa abrir qualquer tela.
+    if (!fatos && Object.keys(state).every((k) => k === "cadastro")) return "Ainda não começou";
     const passo = proximoPasso(state, ctx);
     if (passo) return O_QUE_FALTA[passo.segmento] ?? passo.rotulo;
   }

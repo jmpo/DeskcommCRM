@@ -6,7 +6,8 @@
  *      pessoa cria a senha pelo botão da página de obrigado e cai no assistente, sem
  *      passar pelo e-mail nem pagar nada; o negócio dela anda no funil do dono;
  *   2a. chega ao último dia sem ter conectado o WhatsApp e ganha mais dias, uma vez só;
- *   2b. no celular, ela lê o treino que a IA escreveu com o que ela contou, vê o atendente responder ANTES de conectar o WhatsApp, conecta com um
+ *   2b. no celular, o primeiro passo já traz o nome, o ramo e o país do formulário, e o do telefone já traz o número;
+ *      ela lê o treino que a IA escreveu com o que ela contou, vê o atendente responder ANTES de conectar o WhatsApp, conecta com um
  *      código, tem a ajuda à mão em todo passo e liga o atendente no fim, sem sair do assistente;
  *   3. nos 3 últimos dias e depois do fim, o convite para assinar abre na tela, fecha
  *      com um toque e não tapa a tela do plano; quem assina deixa de vê-lo.
@@ -115,6 +116,7 @@ test("[P0] o formulário do site cria a conta em teste, sem cartão, e o sistema
         data: {
           integration: "site-e2e", external_id: whatsapp, organization_name: `Tienda ${sufixo}`, owner_email: email, owner_name: "Ana Ruiz",
           access_email: true, access_link: true, locale: "es", timezone: "America/Bogota", country: "CO",
+          business_type: "Comercio / Retail", owner_phone: "+573001112233",
         },
       });
     const criada = await pedir();
@@ -231,13 +233,30 @@ test("[P0] o formulário do site cria a conta em teste, sem cartão, e o sistema
     const ajuda = cel.getByTestId("ajuda-pelo-whatsapp");
 
     const instrucoes = "- Pregunta qué prenda busca, la talla y el color\n- Muestra las opciones disponibles y lleva la conversación al pedido\n- Pasa la conversación a una persona si piden un cambio";
-    const semear = await db.from("organizations").update({ onboarding_state: { treino: { do_que: "Tienda de ropa por WhatsApp", instrucoes, perguntas: [{ rotulo: "Horario", pergunta: "¿En qué horario atiende?" }, { rotulo: "Entrega", pergunta: "¿Hace entregas? ¿A qué zonas?" }] } } } as never).eq("id", org);
+    const nasceu = await db.from("organizations").select("onboarding_state").eq("id", org).single();
+    if (nasceu.error) throw nasceu.error;
+    expect(nasceu.data.onboarding_state, "o que o formulário já perguntou nasce com a conta").toEqual({ cadastro: { ramo: "Comercio / Retail", telefone: "+573001112233" } });
+    const semear = await db.from("organizations").update({ onboarding_state: { ...(nasceu.data.onboarding_state as object), treino: { do_que: "Tienda de ropa por WhatsApp", instrucoes, perguntas: [{ rotulo: "Horario", pergunta: "¿En qué horario atiende?" }, { rotulo: "Entrega", pergunta: "¿Hace entregas? ¿A qué zonas?" }] } } } as never).eq("id", org);
     if (semear.error) throw semear.error;
     await cel.goto("/onboarding");
     await cel.waitForURL(/\/onboarding\/welcome/);
+    // O nome, o ramo e o país vieram do formulário: a tela os mostra e faz UMA pergunta.
+    const doCadastro = cel.getByTestId("do-seu-cadastro");
+    for (const dado of [`Tienda ${sufixo}`, "Comercio / Retail", "Colombia"]) await expect(doCadastro.getByText(dado, { exact: true })).toBeVisible();
+    await expect(cel.locator("#display_name")).toBeHidden();
+    await expect(cel.locator("#timezone")).toBeHidden();
+    await expect(cel.locator('input[type="checkbox"]')).toBeHidden();
+    const continuar = cel.getByRole("button", { name: "Continuar" });
+    await expect(continuar).toBeEnabled();
+    await foto("0-su-negocio-con-los-datos-del-registro");
+    // Quem se enganou no formulário corrige aqui mesmo.
+    await cel.getByRole("button", { name: "Cambiar", exact: true }).click();
+    await expect(cel.locator("#display_name")).toHaveValue(`Tienda ${sufixo}`);
+    await expect(cel.locator("#timezone")).toContainText("Colombia");
+    await cel.reload();
+    await expect(doCadastro).toBeVisible();
     await cel.locator("#o_que_faz").fill("Tienda de ropa por WhatsApp");
-    await cel.locator('input[type="checkbox"]').first().check();
-    await cel.getByRole("button", { name: "Continuar" }).click();
+    await continuar.click();
 
     // Treinar e ver responder vêm antes do telefone.
     await cel.waitForURL(/\/onboarding\/setup-ai/, { timeout: 60_000 });
@@ -285,7 +304,8 @@ test("[P0] o formulário do site cria a conta em teste, sem cartão, e o sistema
     await cel.route("**/pairing-code", (r) => r.fulfill({ json: { data: { code: "ABCD-1234" } } }));
     await cel.getByTestId("forma-qr").locator("input").click();
     // No próprio celular abre no código: ninguém escaneia a própria tela.
-    await cel.getByLabel("Teléfono con código de país y área").fill("+57 300 111 2233");
+    // O número já veio do formulário: é só pedir o código.
+    await expect(cel.getByLabel("Teléfono con código de país y área")).toHaveValue("+573001112233");
     await cel.getByRole("button", { name: "Generar código" }).click();
     await expect(cel.getByText("ABCD-1234")).toBeVisible();
     await foto("3-codigo-en-el-celular");

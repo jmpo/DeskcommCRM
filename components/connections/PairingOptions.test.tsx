@@ -56,3 +56,18 @@ it("⭐ no celular abre no código: ninguém escaneia a própria tela", async ()
   fireEvent.click(screen.getByRole("button", { name: "QR Code" }));
   expect(screen.getByText("QR existente")).toBeTruthy();
 });
+it("⭐ o número do cadastro vem escrito, gera o código sem digitar nada e não esconde o QR no computador", async () => {
+  const lembrar = vi.fn();
+  render(<PairingOptions sessionId="channel" qr={<div>QR existente</div>} telefoneDoCadastro="+573001234567" aoDigitarTelefone={lembrar} />);
+  expect(screen.getByText("QR existente"), "no computador, o QR segue na frente").toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Conectar por código" }));
+  const campo = screen.getByLabelText("Telefone com código do país e DDD") as HTMLInputElement;
+  expect(campo.value).toBe("+573001234567");
+  expect(screen.getByText(/É o número do seu cadastro/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Gerar código" }));
+  await screen.findByText("ABCD-1234");
+  expect(h.post).toHaveBeenCalledWith(expect.anything(), { phone_number: "+573001234567" }, expect.anything());
+  expect(lembrar, "o código vence: ao voltar, ela tem de cair no mesmo lugar").toHaveBeenCalledWith("+573001234567");
+  fireEvent.change(campo, { target: { value: "+57 300 999" } });
+  expect(screen.queryByText(/É o número do seu cadastro/), "trocou: já não é o do cadastro").toBeNull();
+});

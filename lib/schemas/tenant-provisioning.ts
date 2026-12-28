@@ -48,6 +48,12 @@ export const provisionTenantSchema = z
       .toUpperCase()
       .regex(/^[A-Z]{2}$/)
       .optional(),
+    /**
+     * O que a pessoa JÁ contou no formulário: o ramo e o telefone. O assistente mostra os dois
+     * em vez de perguntar de novo (`onboarding_state.cadastro`). Ausentes, ele pergunta.
+     */
+    business_type: z.string().trim().min(1).max(120).optional(),
+    owner_phone: z.string().trim().min(6).max(32).optional(),
     /** O IP de quem preencheu o formulário — o limite por pessoa. Só vale com `access_email`. */
     client_ip: z.string().trim().min(2).max(64).optional(),
   })

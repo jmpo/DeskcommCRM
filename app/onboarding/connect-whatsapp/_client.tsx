@@ -26,6 +26,8 @@ interface Props {
    * `AuthProvider`, então o país vem da página, não do contexto (ausente = o leitor tolerante, o Brasil).
    */
   telefoneExemplo?: string;
+  /** Fork: o WhatsApp que a pessoa já deu no formulário do site. */
+  telefoneDoCadastro?: string;
   /**
    * A instalação conecta o número oficial com UM CLIQUE (tem conta no provedor
    * parceiro). Quando sim, é a primeira opção e a recomendada: para quem nunca
@@ -278,6 +280,7 @@ export function ConnectWhatsappClient({
   sessionName,
   oficialPodeReceber,
   telefoneExemplo,
+  telefoneDoCadastro,
   umClique = false,
   visaoDaInstalacao = true,
   temNumero = false,
@@ -595,7 +598,7 @@ export function ConnectWhatsappClient({
             recarregaria a imagem quando o WAHA girasse o QR por trás.
           */}
           {showQr && info.channel_session_id && (
-            <PairingOptions key={info.channel_session_id} sessionId={info.channel_session_id} telefoneExemplo={telefoneExemplo} telefoneInicial={telefone} aoDigitarTelefone={setTelefone} qr={
+            <PairingOptions key={info.channel_session_id} sessionId={info.channel_session_id} telefoneExemplo={telefoneExemplo} telefoneInicial={telefone} telefoneDoCadastro={telefoneDoCadastro} aoDigitarTelefone={setTelefone} qr={
             <div className="mt-3 flex flex-col items-center gap-2">
               {qrFailed ? (
                 <p className="text-xs text-muted-foreground">

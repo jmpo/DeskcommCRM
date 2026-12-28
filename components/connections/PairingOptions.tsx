@@ -20,6 +20,7 @@ export function PairingOptions({
   qr,
   telefoneExemplo,
   telefoneInicial = "",
+  telefoneDoCadastro = "",
   aoDigitarTelefone,
 }: {
   sessionId: string;
@@ -27,6 +28,8 @@ export function PairingOptions({
   telefoneExemplo?: string;
   /** O telefone já digitado na tentativa anterior: o código vence e a pessoa não o reescreve. */
   telefoneInicial?: string;
+  /** O WhatsApp que a pessoa já deu no formulário do site: vem escrito, e ela troca se atende por outro. */
+  telefoneDoCadastro?: string;
   aoDigitarTelefone?: (telefone: string) => void;
 }) {
   const t = useT();
@@ -34,7 +37,7 @@ export function PairingOptions({
   const id = useId();
   const [mode, setMode] = useState<"qr" | "code">(telefoneInicial ? "code" : "qr");
   const [noCelular, setNoCelular] = useState(false);
-  const [phone, setPhone] = useState(telefoneInicial);
+  const [phone, setPhone] = useState(telefoneInicial || telefoneDoCadastro);
   const [code, setCode] = useState<string | null>(null);
   const [copiado, setCopiado] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -70,6 +73,8 @@ export function PairingOptions({
     setError(null);
     setCode(null);
     setCopiado(false);
+    // O número que veio escrito também é "o já digitado": o código vence e ela volta ao mesmo lugar.
+    aoDigitarTelefone?.(phone);
     try {
       const result = await apiClient.post<{ data: { code: string } }>(
         `/api/v1/channel-sessions/${sessionId}/pairing-code`,
@@ -151,6 +156,11 @@ export function PairingOptions({
               setError(null);
             }}
           />
+          {telefoneDoCadastro && phone === telefoneDoCadastro && (
+            <p className="text-xs text-muted-foreground">
+              {t("É o número do seu cadastro. Se você atende por outro, troque aqui.")}
+            </p>
+          )}
           <Button
             type="submit"
             disabled={busy || cooldown > 0 || phone.replace(/\D/g, "").length < 8}

@@ -6,6 +6,7 @@ import { nomeCurtoDaSessao } from "@/lib/channels/nome-da-sessao";
 import { getWahaClient } from "@/lib/waha/client";
 import { ConnectWhatsappClient } from "./_client";
 import { traduzir } from "@/lib/i18n/dicionario";
+import { loadOnboardingState } from "@/app/actions/onboarding/_shared";
 import { empresaEmTeste } from "@/lib/onboarding/contexto";
 import { telefoneDeExemplo } from "@/lib/onboarding/telefone-de-exemplo";
 import { umCliqueDisponivel } from "@/lib/channels/conexao-um-clique";
@@ -46,7 +47,11 @@ export default async function ConnectWhatsappPage({
     .then((canais) => canais.length > 0)
     .catch(() => false);
 
-  const emTeste = await empresaEmTeste(activeOrg.orgId);
+  const [emTeste, telefoneDoCadastro] = await Promise.all([
+    empresaEmTeste(activeOrg.orgId),
+    // Fork: o WhatsApp do formulário do site. Sem ele, o campo abre em branco, como sempre.
+    loadOnboardingState(activeOrg.orgId).then((r) => r.state.cadastro?.telefone, () => undefined),
+  ]);
 
   return (
     <div className="space-y-6">
@@ -69,6 +74,7 @@ export default async function ConnectWhatsappPage({
         sessionName={nomeCurtoDaSessao(activeOrg.orgId)}
         oficialPodeReceber={oficialPodeReceber}
         telefoneExemplo={telefoneDeExemplo(activeOrg)}
+        telefoneDoCadastro={telefoneDoCadastro}
         umClique={umClique}
         visaoDaInstalacao={user.is_platform_admin && !user.support}
         temNumero={temNumero}

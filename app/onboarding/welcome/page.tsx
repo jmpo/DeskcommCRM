@@ -8,6 +8,7 @@ import { BoasVindasDaConta, JaEstaPronto } from "../_components/JaEstaPronto";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { moduloLigado } from "@/lib/instalacao/modulos";
 import { formatadorDeData } from "@/lib/cobranca/fuso";
+import { loadOnboardingState } from "@/app/actions/onboarding/_shared";
 import { FUSOS_DO_ONBOARDING } from "@/lib/tempo/fusos";
 import { traduzir } from "@/lib/i18n/dicionario";
 import type { Idioma } from "@/lib/i18n/idiomas";
@@ -30,7 +31,11 @@ export default async function WelcomePage() {
   // Quem administra a INSTALAÇÃO lê o retrato do servidor; quem só criou uma
   // conta (cadastro aberto) lê os dias de teste.
   const daInstalacao = user.is_platform_admin && !user.support;
-  const teste = daInstalacao ? null : await testeDaConta(activeOrg.orgId, idioma, activeOrg.timezone ?? null);
+  const [teste, cadastro] = await Promise.all([
+    daInstalacao ? null : testeDaConta(activeOrg.orgId, idioma, activeOrg.timezone ?? null),
+    // Fork: o que veio do formulário do site. Falha de leitura → a tela pergunta tudo, como sempre.
+    loadOnboardingState(activeOrg.orgId).then((r) => r.state.cadastro ?? null, () => null),
+  ]);
 
   // O fuso que o formulário já traz marcado: o da empresa (que nasce com o do
   // navegador no cadastro), quando ele está entre as opções.
@@ -65,6 +70,7 @@ export default async function WelcomePage() {
         defaultOrgName={retrato.empresa.aindaSemNomeProprio ? "" : activeOrg.name}
         orgId={activeOrg.orgId}
         fusoInicial={fusoInicial}
+        cadastro={cadastro}
       />
     </div>
   );

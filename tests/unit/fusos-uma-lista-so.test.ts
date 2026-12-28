@@ -35,6 +35,12 @@ describe("fusos: uma lista só", () => {
     expect(fusoOferecidoOuPadrao("America/Guayaquil")).toBe("America/Guayaquil");
   });
 
+  // Medido em 27/12/2026: três de cinco argentinos do interior trocaram "Buenos Aires" por UTC ou "San Salvador".
+  it("no onboarding, a América hispânica é escolhida pelo país, e não pela capital", () => {
+    const de = (id: string) => FUSOS_DO_ONBOARDING.find((f) => f.id === id)?.cidade;
+    expect([de("America/Argentina/Buenos_Aires"), de("America/El_Salvador"), de("America/Asuncion")]).toEqual(["Argentina", "El Salvador", "Paraguai"]);
+  });
+
   it("toda opção é um fuso que o Intl aceita", () => {
     const invalidos = [...oferecidos, ...FUSOS_DO_ONBOARDING.map((f) => f.id)].filter((tz) => !fusoValido(tz));
     expect(invalidos).toEqual([]);

@@ -253,6 +253,15 @@ describe("com access_email: a pessoa entra pelas telas (formulário de teste gr�
     );
   });
 
+  it("⭐ leva o que o formulário já perguntou, e só quando quem entra é a pessoa", async () => {
+    await POST(pedido(SEGREDO, { ...TESTE, business_type: " Comercio / Retail ", owner_phone: "+573001234567" }));
+    expect(h.provision.mock.calls[0]?.[0]).toMatchObject({ cadastro: { ramo: "Comercio / Retail", telefone: "+573001234567" } });
+    await POST(pedido(SEGREDO, TESTE));
+    expect(h.provision.mock.calls[1]?.[0], "o nome já veio no formulário, mesmo sem o resto").toMatchObject({ cadastro: {} });
+    await POST(pedido(SEGREDO, CORPO));
+    expect(h.provision.mock.calls[2]?.[0], "integração entre sistemas não abre o assistente").not.toHaveProperty("cadastro");
+  });
+
   it("⭐ repetir o pedido com OUTRO e-mail manda o link só ao dono registrado", async () => {
     h.provision.mockResolvedValue({ organizationId: "org-1", ownerId: "user-1", replay: true });
     const res = await POST(pedido(SEGREDO, { ...TESTE, owner_email: "intruso@fora.test" }));

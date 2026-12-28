@@ -171,6 +171,15 @@ export async function POST(req: NextRequest): Promise<Response> {
             }),
           }
         : {}),
+      // Só quando quem vai operar é a PESSOA: é ela que abre o assistente de início.
+      ...(input.access_email
+        ? {
+            cadastro: {
+              ...(input.business_type ? { ramo: input.business_type } : {}),
+              ...(input.owner_phone ? { telefone: input.owner_phone } : {}),
+            },
+          }
+        : {}),
       requestId,
     });
 
