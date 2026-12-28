@@ -47,7 +47,7 @@ describe("o link do primeiro acesso", () => {
   });
 
   it("pendente: troca pelo link de uso único do provedor, para o e-mail da CONTA", async () => {
-    expect(await abrirPrimeiroAcesso(admin, token(linkDoPrimeiroAcesso(ANA)))).toEqual({ tipo: "abrir", tokenHash: "do-provedor" });
+    expect(await abrirPrimeiroAcesso(admin, token(linkDoPrimeiroAcesso(ANA)))).toEqual({ tipo: "abrir", userId: ANA, tokenHash: "do-provedor" });
     expect(generateLink).toHaveBeenCalledWith({ type: "recovery", email: "ana@loja.test" });
   });
 

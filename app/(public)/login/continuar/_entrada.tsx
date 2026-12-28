@@ -1,38 +1,14 @@
-import { redirect } from "next/navigation";
-
 import { fonteDoInicio } from "@/app/fonte-do-inicio";
 import { MarcaDoInicio } from "@/components/inicio/MarcaDoInicio";
 import { Mascote } from "@/components/inicio/Mascote";
 import { Seta } from "@/components/inicio/Pecas";
 import { Realce } from "@/components/inicio/Realce";
-import { quemTemOPrimeiroAcesso, TIPO_DO_PRIMEIRO_ACESSO } from "@/lib/auth/primeiro-acesso";
+import { TIPO_DO_PRIMEIRO_ACESSO } from "@/lib/auth/primeiro-acesso";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { idiomaDoVisitante } from "@/lib/i18n/idiomaAnonimo";
-import { comecaCurto } from "@/lib/onboarding/contexto";
 import { primeiroNome } from "@/lib/onboarding/primeiro-nome";
-import { createAdminClient } from "@/lib/supabase/admin";
 
 import "@/components/inicio/inicio.css";
-
-/** Em que ponto da conta a pessoa está ao abrir o link: na primeira vez, ou voltando pelo e-mail. */
-async function momentoDaConta(userId: string): Promise<{ voltando: boolean; curto: boolean }> {
-  const admin = createAdminClient();
-  const { data } = await admin
-    .from("user_organizations")
-    .select("organization_id, organizations(onboarded_at, onboarding_state)")
-    .eq("user_id", userId)
-    .is("revoked_at", null)
-    .limit(1)
-    .maybeSingle();
-  const org = (Array.isArray(data?.organizations) ? data.organizations[0] : data?.organizations) as
-    | { onboarded_at: string | null; onboarding_state: { welcome?: unknown } | null }
-    | null
-    | undefined;
-  return {
-    voltando: Boolean(org?.onboarded_at || org?.onboarding_state?.welcome),
-    curto: data ? await comecaCurto(data.organization_id as string) : false,
-  };
-}
 
 /**
  * A ENTRADA de quem ganhou a conta e ainda não escolheu uma senha: um botão, e está dentro.
@@ -43,12 +19,16 @@ async function momentoDaConta(userId: string): Promise<{ voltando: boolean; curt
  * Continua sendo um formulário com botão, e sem depender de JavaScript, pelos motivos do
  * cabeçalho de `page.tsx`: quem abre o link sozinho é o verificador do e-mail.
  */
-export async function EntradaDoPrimeiroAcesso({ token }: { token: string }) {
-  const quem = await quemTemOPrimeiroAcesso(createAdminClient(), token);
-  if (quem.tipo === "invalido") redirect("/login?error=link_invalido");
-  if (quem.tipo === "ja_tem_senha") redirect("/login?acesso=ja_criado");
-
-  const [idioma, momento] = await Promise.all([idiomaDoVisitante(quem.idioma), momentoDaConta(quem.userId)]);
+export async function EntradaDoPrimeiroAcesso({
+  token,
+  quem,
+  voltando,
+}: {
+  token: string;
+  quem: { nomeCompleto: unknown; idioma: string | null };
+  voltando: boolean;
+}) {
+  const idioma = await idiomaDoVisitante(quem.idioma);
   const t = (texto: string) => traduzir(texto, idioma);
   const nome = primeiroNome(quem.nomeCompleto);
 
@@ -65,14 +45,12 @@ export async function EntradaDoPrimeiroAcesso({ token }: { token: string }) {
       </div>
       <div className="ini-entrada-folha">
         <h1 className="ini-titulo">
-          <Realce texto={momento.voltando ? t("Continue [de onde parou]") : t("Sua conta [já está pronta]")} />
+          <Realce texto={voltando ? t("Continue [de onde parou]") : t("Sua conta [já está pronta]")} />
         </h1>
         <p className="ini-texto">
-          {momento.voltando
+          {voltando
             ? t("Está tudo guardado: o que você contou e o seu assistente.")
-            : momento.curto
-              ? t("Conte o que você vende e veja o seu assistente responder. São dois passos.")
-              : t("Conte o que você vende e veja o seu assistente responder.")}
+            : t("Conte o que você vende e veja o seu assistente responder. São dois passos.")}
         </p>
         <form method="post" action="/auth/confirm">
           <input type="hidden" name="token_hash" value={token} />

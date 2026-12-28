@@ -1,14 +1,17 @@
 /** Recuperar quem parou no meio do teste grátis: os e-mails (`lib/cobranca/recuperacao-do-teste.ts`) e o cartão em /admin/cobranca. */
 export const TEXTOS_RECUPERACAO_DO_TESTE = {
-  "Falta só criar sua senha": { es: "Solo falta crear su contraseña", en: "All that's left is your password" },
-  "Sua conta no {marca} está pronta e o teste grátis vai até {data}. Crie sua senha, conecte seu WhatsApp e converse com o seu atendente antes de colocá-lo para falar com os clientes.": {
-    es: "Su cuenta en {marca} está lista y la prueba gratis va hasta el {data}. Cree su contraseña, conecte su WhatsApp y converse con su asistente antes de ponerlo a hablar con los clientes.",
-    en: "Your {marca} account is ready and your free trial runs until {data}. Create your password, connect your WhatsApp and chat with your assistant before it talks to customers.",
+  "Veja o seu assistente responder": {
+    es: "Mire a su asistente responder",
+    en: "Watch your assistant answer",
+  },
+  "Sua conta no {marca} está pronta e o teste grátis vai até {data}. Entre com um toque, sem criar senha: conte o que você vende e o seu assistente responde na hora, na tela.": {
+    es: "Su cuenta en {marca} está lista y la prueba gratis va hasta el {data}. Entre con un toque, sin crear contraseña: cuéntenos qué vende y su asistente contesta en el momento, en la pantalla.",
+    en: "Your {marca} account is ready and your free trial runs until {data}. Sign in with one tap, no password needed: tell us what you sell and your assistant answers right there on the screen.",
   },
   "Seu teste grátis vai até {data}": { es: "Su prueba gratis va hasta el {data}", en: "Your free trial runs until {data}" },
-  "Você abriu uma conta no {marca} e ainda não entrou. Não precisa de cartão. Crie sua senha e siga o passo a passo; se preferir, comece pelo celular e termine no computador.": {
-    es: "Abrió una cuenta en {marca} y todavía no entró. No necesita tarjeta. Cree su contraseña y siga el paso a paso; si prefiere, empiece en el celular y termine en la computadora.",
-    en: "You opened a {marca} account and haven't signed in yet. No card needed. Create your password and follow the steps; you can start on your phone and finish on a computer.",
+  "Você abriu uma conta no {marca} e ainda não entrou. Para começar não precisa de cartão nem de senha. São dois passos: contar o que você vende e ver o seu assistente responder.": {
+    es: "Abrió una cuenta en {marca} y todavía no entró. Para empezar no necesita tarjeta ni contraseña. Son dos pasos: contarnos qué vende y ver a su asistente responder.",
+    en: "You opened a {marca} account and haven't signed in yet. You need no card and no password to start. It takes two steps: tell us what you sell and watch your assistant answer.",
   },
   "Entrar na minha conta": { es: "Entrar a mi cuenta", en: "Go to my account" },
   "Falta pouco para o seu atendente responder": { es: "Falta poco para que su asistente responda", en: "Your assistant is almost ready to answer" },
@@ -36,9 +39,9 @@ export const TEXTOS_RECUPERACAO_DO_TESTE = {
   },
   "Continuar de onde parei": { es: "Continuar donde me quedé", en: "Continue where I left off" },
   "Seu WhatsApp está conectado. Falta ligar o atendente": { es: "Su WhatsApp está conectado. Falta encender el asistente", en: "Your WhatsApp is connected. Now turn on the assistant" },
-  "Por enquanto as mensagens chegam, mas a IA não responde a ninguém. Converse com o atendente na aba Teste, publique e libere a IA para os seus clientes.": {
-    es: "Por ahora los mensajes llegan, pero la IA no responde a nadie. Converse con el asistente en la pestaña Prueba, publíquelo y habilite la IA para sus clientes.",
-    en: "Messages are arriving, but the AI isn't answering anyone yet. Chat with the assistant in the Test tab, publish it and open the AI to your customers.",
+  "Por enquanto as mensagens chegam, mas o seu assistente não responde a ninguém. Entre e toque em «Ative as respostas»: dá para testar primeiro com outro celular, e você decide quando ele começa a falar com os clientes.": {
+    es: "Por ahora los mensajes llegan, pero su asistente no le contesta a nadie. Entre y toque «Active las respuestas»: puede probar primero con otro celular, y usted decide cuándo empieza a hablar con los clientes.",
+    en: "For now messages arrive, but your assistant doesn't answer anyone. Sign in and tap “Turn the replies on”: you can test with another phone first, and you decide when it starts talking to customers.",
   },
   "Ver o que falta": { es: "Ver lo que falta", en: "See what's left" },
   "Você recebe esta ajuda porque abriu um teste grátis. Ela para quando o seu atendente começa a responder.": {
@@ -48,9 +51,9 @@ export const TEXTOS_RECUPERACAO_DO_TESTE = {
   "Quem parou no meio do teste grátis": { es: "Quienes se quedaron a mitad de la prueba gratis", en: "People who stopped halfway through the trial" },
   "Ajuda a pessoa a dar o próximo passo e mostra a você onde cada uma parou.": { es: "Ayuda a la persona a dar el próximo paso y le muestra a usted dónde se quedó cada una.", en: "Helps each person take the next step and shows you where they stopped." },
   "E-mails de ajuda": { es: "Correos de ayuda", en: "Help emails" },
-  "Até três e-mails com o passo que falta: criar a senha, treinar o atendente, conectar o WhatsApp ou publicar. No máximo um por dia, das 9 às 19 h da empresa. Para quando o atendente começa a responder.": {
-    es: "Hasta tres correos con el paso que falta: crear la contraseña, entrenar al asistente, conectar el WhatsApp o publicarlo. Como máximo uno por día, de 9 a 19 h de la empresa. Se detiene cuando el asistente empieza a responder.",
-    en: "Up to three emails with the missing step: create the password, train the assistant, connect WhatsApp or publish it. At most one a day, 9 am to 7 pm in the company's time zone. Stops once the assistant starts answering.",
+  "Até três e-mails com o passo que falta: entrar, contar o que vende, conectar o WhatsApp ou ativar as respostas. No máximo um por dia, das 9 às 19 h da empresa. Para quando o atendente começa a responder.": {
+    es: "Hasta tres correos con el paso que falta: entrar, contar qué vende, conectar el WhatsApp o activar las respuestas. Como máximo uno por día, de 9 a 19 h de la empresa. Se detiene cuando el asistente empieza a responder.",
+    en: "Up to three emails with the missing step: sign in, tell us what it sells, connect WhatsApp or turn the replies on. At most one a day, 9 am to 7 pm in the company's time zone. Stops once the assistant starts answering.",
   },
   "Funil que acompanha cada teste": { es: "Embudo que sigue cada prueba", en: "Pipeline that tracks each trial" },
   "Funil de outra empresa": { es: "Embudo de otra empresa", en: "Pipeline from another company" },

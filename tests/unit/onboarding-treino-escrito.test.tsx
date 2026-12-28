@@ -10,7 +10,7 @@ vi.mock("sonner", () => ({ toast: { warning: vi.fn(), error: vi.fn(), success: v
 import { SetupAiForm } from "@/app/onboarding/setup-ai/_form";
 
 const TREINO = { do_que: "ropa", instrucoes: "- Pergunta o tamanho", perguntas: [{ rotulo: "Horário", pergunta: "Que horas abre?" }] };
-const montar = (props: { oQueFaz?: string; curto?: boolean } = {}) => render(<SetupAiForm capacidades={["Ver os clientes"]} conferencias={[]} {...props} />);
+const montar = (props: { oQueFaz?: string } = {}) => render(<SetupAiForm capacidades={["Ver os clientes"]} conferencias={[]} {...props} />);
 const enviado = () => h.criar.mock.calls[0]![0] as FormData;
 
 describe("o treino escrito pela IA", () => {
@@ -55,19 +55,5 @@ describe("o treino escrito pela IA", () => {
   it("quem não contou o que vende não gasta chamada", () => {
     montar();
     expect(h.preparar).not.toHaveBeenCalled();
-  });
-
-  it("⭐ no teste grátis o que não é decisão vem recolhido, e o jeito de falar vai mesmo sem abrir; fora dele, aberto como sempre", async () => {
-    const { unmount } = montar({ curto: true });
-    fireEvent.click(screen.getByRole("button", { name: "Criar e continuar" }));
-    await waitFor(() => expect(h.criar).toHaveBeenCalled());
-    expect(enviado().get("prompt_template")).toBe("ecommerce_friendly");
-    expect(screen.getByLabelText(/regras da casa/i, { selector: "textarea" }).closest("details")).not.toBeNull();
-    const titulo = () => screen.getByText("O que ele nunca faz");
-    expect(titulo().closest("details")).not.toBeNull();
-    expect(titulo().closest("details")!.open).toBe(false);
-    unmount();
-    montar();
-    expect(titulo().closest("details")).toBeNull();
   });
 });

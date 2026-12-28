@@ -15,6 +15,7 @@ import { montarEmailDeCriarSenha, type MotivoDoAcesso } from "@/lib/email/templa
 import { env } from "@/lib/env";
 import type { Idioma } from "@/lib/i18n/idiomas";
 import { logger } from "@/lib/logger";
+import { comecaCurto } from "@/lib/onboarding/contexto";
 
 /** Nunca lança: a conta já existe, e "Esqueci minha senha" é a saída de quem não recebeu. */
 export async function enviarLinkDeCriarSenha(
@@ -29,13 +30,14 @@ export async function enviarLinkDeCriarSenha(
     const marca = await marcaDaSaida(organizationId, { semMemo: true });
     const base = (env.NEXT_PUBLIC_APP_URL ?? "").trim().replace(/\/+$/, "");
     // Quem ainda não escolheu senha recebe o link que dura; o do provedor vence em uma hora.
-    const link =
-      data.user && senhaPendente(data.user)
-        ? linkDoPrimeiroAcesso(data.user.id)
-        : `${base}/auth/confirm?type=recovery&token_hash=${encodeURIComponent(tokenHash)}`;
+    const primeiroAcesso = Boolean(data.user && senhaPendente(data.user));
+    const link = primeiroAcesso
+      ? linkDoPrimeiroAcesso(data.user!.id)
+      : `${base}/auth/confirm?type=recovery&token_hash=${encodeURIComponent(tokenHash)}`;
+    const entraDireto = primeiroAcesso && (await comecaCurto(organizationId));
     const r = await sendEmail({
       to: email,
-      ...montarEmailDeCriarSenha({ link, marca, idioma, motivo }),
+      ...montarEmailDeCriarSenha({ link, marca, idioma, motivo, entraDireto }),
       fromName: marca.nome,
       tags: [
         { name: "kind", value: motivo.tipo === "compra" ? "compra_direta" : "teste_gratis" },

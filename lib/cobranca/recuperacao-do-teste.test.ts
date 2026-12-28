@@ -16,7 +16,9 @@ vi.mock("@/lib/branding/saida", async (original) => ({
 }));
 vi.mock("@/lib/logger", () => ({ logger: { warn: vi.fn(), error: vi.fn(), info: vi.fn() } }));
 
-import { ajudaQueCabe, cabemMaisDias, lerSituacaoDoTeste, primeiroNome, recuperarTestes, textoDaAjuda, type SituacaoDoTeste } from "./recuperacao-do-teste";
+import { primeiroNome } from "@/lib/onboarding/primeiro-nome";
+
+import { ajudaQueCabe, cabemMaisDias, lerSituacaoDoTeste, recuperarTestes, textoDaAjuda, type SituacaoDoTeste } from "./recuperacao-do-teste";
 
 /** 15 h em Assunção. */
 const AGORA = new Date("2026-12-24T18:00:00Z");
@@ -24,7 +26,7 @@ const HORA = 3_600_000;
 const em = (horas: number) => new Date(AGORA.getTime() + horas * HORA);
 const s = (p: Partial<SituacaoDoTeste> = {}): SituacaoDoTeste => ({
   organizationId: "org", status: "active", suspendedKind: null, estado: "trial", criadaEm: em(-24), trialAte: em(13 * 24), idioma: "es", fuso: "America/Asuncion",
-  dono: { id: "11111111-1111-4111-8111-111111111111", email: "ana@loja.test" }, entrou: false, conectou: false, atendendo: false, nome: "Ana", falta: "Criar a senha e entrar", enviadas: {}, ...p,
+  dono: { id: "11111111-1111-4111-8111-111111111111", email: "ana@loja.test" }, entrou: false, conectou: false, atendendo: false, nome: "Ana", falta: "Entrar na conta", senhaPendente: true, enviadas: {}, ...p,
 });
 
 describe("ajudaQueCabe", () => {
@@ -71,18 +73,25 @@ describe("cabemMaisDias", () => {
 });
 
 describe("textoDaAjuda", () => {
-  it("⭐ quem não entrou recebe o link que cria a senha; quem entrou, a tela", () => {
-    const o = { idioma: "es" as const, marca: "Chatea", ate: "6 de enero", linkDeEntrada: "https://x/entrar", base: "https://app.exemplo.com" };
-    expect(textoDaAjuda("entrar", o).botao.href).toBe("https://x/entrar");
+  it("⭐ todo botão leva ao link de quem lê: quem nunca criou senha não tem outra porta", () => {
+    const o = { idioma: "es" as const, marca: "Chatea", ate: "6 de enero", linkDeEntrada: "https://x/entrar" };
+    const ajudas = ["entrar", "entrar_de_novo", "treinar", "conectar", "conectar_de_novo", "publicar", "juntos", "mais_dias"] as const;
+    for (const a of ajudas) expect(textoDaAjuda(a, o).botao.href, a).toBe("https://x/entrar");
     expect(textoDaAjuda("entrar", o).corpo).toContain("va hasta el 6 de enero");
     expect(textoDaAjuda("entrar_de_novo", o).titulo).toBe("Su prueba gratis va hasta el 6 de enero");
-    expect(textoDaAjuda("conectar", o).botao.href).toBe("https://app.exemplo.com/app");
-    expect(textoDaAjuda("publicar", o).botao.href).toBe("https://app.exemplo.com/app/primeiros-passos");
+  });
+
+  it("⭐ nenhum e-mail manda criar a senha para entrar", () => {
+    const o = { idioma: "es" as const, marca: "Chatea", ate: "6 de enero", linkDeEntrada: "https://x/entrar" };
+    for (const a of ["entrar", "entrar_de_novo"] as const) {
+      const { titulo, corpo, botao } = textoDaAjuda(a, o);
+      expect(`${titulo} ${corpo} ${botao.rotulo}`).not.toMatch(/cre(e|ar) su contraseña/i);
+    }
   });
 });
 
 describe("os três e-mails novos falam do passo e da pessoa", () => {
-  const o = { idioma: "es" as const, marca: "Chatea", ate: "6 de enero", linkDeEntrada: "https://x/entrar", base: "https://app.exemplo.com", nome: "Zaira" };
+  const o = { idioma: "es" as const, marca: "Chatea", ate: "6 de enero", linkDeEntrada: "https://x/entrar", nome: "Zaira" };
   it("⭐ saúda pelo nome e, sem nome, não deixa buraco", () => {
     expect(textoDaAjuda("treinar", o).corpo).toMatch(/^Hola, Zaira\. Cuéntenos qué vende/);
     expect(textoDaAjuda("treinar", { ...o, nome: null }).corpo).toMatch(/^Cuéntenos qué vende/);
@@ -178,9 +187,9 @@ describe("recuperarTestes", () => {
     expect(h.email).not.toHaveBeenCalled();
   });
 
-  it("⭐ abriu o link e não criou a senha: ainda não entrou", async () => {
+  it("⭐ entrou pelo link e ainda não criou a senha: entrou, e a senha segue pendente", async () => {
     h.getUserById.mockResolvedValue({ data: { user: { id: "u", email: "a@b.test", last_sign_in_at: em(-2).toISOString(), app_metadata: { senha_pendente: true } } }, error: null });
-    expect((await lerSituacaoDoTeste(cliente(), "org"))?.entrou).toBe(false);
+    expect(await lerSituacaoDoTeste(cliente(), "org")).toMatchObject({ entrou: true, senhaPendente: true });
   });
 
   it("⭐ fatos ilegíveis não viram \"falta conectar\"", async () => {

@@ -22,8 +22,8 @@ import { logger } from "@/lib/logger";
 /** O `type` deste link em `/auth/confirm`, ao lado dos do provedor (`recovery`, `signup`…). */
 export const TIPO_DO_PRIMEIRO_ACESSO = "primeiro_acesso";
 /**
- * Para onde vai quem entra por ele: a senha é o último passo da guia. Quem ainda não fez
- * os dois passos do início é levado a eles pelo layout de `/app`.
+ * Para onde vai quem entra por ele no início curto: a senha é o último passo da guia. Quem
+ * ainda não fez os dois passos do início é levado a eles pelo layout de `/app`.
  */
 export const DEPOIS_DO_PRIMEIRO_ACESSO = "/app/primeiros-passos";
 const VALIDADE_MS = 30 * 24 * 60 * 60 * 1_000;
@@ -67,7 +67,7 @@ export function donoDoPrimeiroAcesso(token: string | null, agora = Date.now()): 
 export async function abrirPrimeiroAcesso(
   admin: SupabaseClient,
   token: string | null,
-): Promise<{ tipo: "abrir"; tokenHash: string } | { tipo: "ja_tem_senha" } | { tipo: "invalido" }> {
+): Promise<{ tipo: "abrir"; userId: string; tokenHash: string } | { tipo: "ja_tem_senha" } | { tipo: "invalido" }> {
   const userId = donoDoPrimeiroAcesso(token);
   if (userId === null) return { tipo: "invalido" };
   const { data, error } = await admin.auth.admin.getUserById(userId);
@@ -79,7 +79,7 @@ export async function abrirPrimeiroAcesso(
     logger.error("acesso.primeiro_acesso.link_nao_gerado", { user_id: userId, codigo: link.error?.code ?? null });
     return { tipo: "invalido" };
   }
-  return { tipo: "abrir", tokenHash };
+  return { tipo: "abrir", userId, tokenHash };
 }
 
 /**

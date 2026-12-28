@@ -114,7 +114,7 @@ export const TEXTOS_PRIMEIRO_USO = {
   "Não foi possível ler o início desta empresa.": { es: "No se pudo leer el inicio de esta empresa.", en: "Couldn't read this company's setup." },
   "Já atende clientes": { es: "Ya atiende clientes", en: "Already serving customers" },
   "Ainda não começou": { es: "Todavía no empezó", en: "Hasn't started yet" },
-  "Criar a senha e entrar": { es: "Crear la contraseña y entrar", en: "Create the password and sign in" },
+  "Entrar na conta": { es: "Entrar a la cuenta", en: "Sign in to the account" },
   "Contar o que o negócio faz": { es: "Contar qué hace el negocio", en: "Tell what the business does" },
   "Treinar o atendente": { es: "Entrenar al asistente", en: "Train the assistant" },
   "Ver o atendente responder": { es: "Ver responder al asistente", en: "See the assistant reply" },

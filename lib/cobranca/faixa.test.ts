@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { avisoDoTeste, diasDeTesteRestantes, faixaDaCobranca, fraseDaFaixa } from "./faixa";
+import { avisoDoTeste, diasDeTesteAntesDaFaixa, diasDeTesteRestantes, faixaDaCobranca, fraseDaFaixa } from "./faixa";
 
 /**
  * A faixa de teste grátis (spec da cobrança §9) aparece nos últimos 7 dias do
@@ -36,6 +36,22 @@ describe("fraseDaFaixa", () => {
   it("1 dia não vira '1 dias' nem 'dia(s)': é 'nas próximas 24 horas' (ceil: pode ser daqui a 2 horas)", () => {
     expect(fraseDaFaixa(1)).toBe("Seu teste grátis termina nas próximas 24 horas.");
     expect(fraseDaFaixa(5).replace("{n}", "5")).toBe("Seu teste grátis termina em 5 dias.");
+  });
+});
+
+describe("diasDeTesteAntesDaFaixa", () => {
+  it("⭐ a guia mostra o prazo só enquanto a faixa não o mostra: nunca os dois", () => {
+    for (const horas of [1, 24, 24 * 7, 24 * 7 + 1, 24 * 14]) {
+      const teste = { estado: "trial", trial_ate: em(horas) };
+      const [guia, faixa] = [diasDeTesteAntesDaFaixa(teste, AGORA), diasDeTesteRestantes(teste, AGORA)];
+      expect([guia, faixa].filter((d) => d !== null), `${horas} h`).toHaveLength(1);
+    }
+    expect(diasDeTesteAntesDaFaixa({ estado: "trial", trial_ate: em(24 * 14) }, AGORA)).toBe(14);
+  });
+
+  it("quem já assina, ou não tem plano, não vê prazo", () => {
+    expect(diasDeTesteAntesDaFaixa({ estado: "ativa", trial_ate: em(24 * 14) }, AGORA)).toBeNull();
+    expect(diasDeTesteAntesDaFaixa(null, AGORA)).toBeNull();
   });
 });
 

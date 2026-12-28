@@ -59,8 +59,8 @@ export function VoltaDaCompra({ checkoutId, motivo }: { checkoutId: string | nul
           <p role="alert">{t("Não conseguimos enviar o e-mail agora. Use “Criar minha senha” abaixo, com o e-mail do pagamento:")} <strong>{r.email}</strong></p>
         ) : (
           <>
-            <p>{t("Enviamos um e-mail para criar sua senha:")} <strong>{r.email}</strong></p>
-            <p className="text-sm text-muted-foreground">{t("Abra o e-mail, crie a senha e siga o passo a passo para conectar seu WhatsApp. Não chegou? Olhe no spam ou peça outro abaixo.")}</p>
+            <p>{t("Enviamos um e-mail com o botão para entrar:")} <strong>{r.email}</strong></p>
+            <p className="text-sm text-muted-foreground">{t("Abra o e-mail, toque em «Entrar na minha conta» e siga os passos. Não chegou? Olhe no spam ou peça outro abaixo.")}</p>
           </>
         )}
         <Button asChild variant={r.email_enviado === false ? "default" : "outline"} className="w-full">
@@ -88,7 +88,7 @@ export function VoltaDaCompra({ checkoutId, motivo }: { checkoutId: string | nul
   }
   return (
     <Moldura titulo={t("Ainda estamos confirmando")}>
-      <p role="alert">{t("A confirmação do pagamento está demorando. Assim que ela chegar, enviamos o e-mail para criar sua senha; não pague de novo.")}</p>
+      <p role="alert">{t("A confirmação do pagamento está demorando. Assim que ela chegar, enviamos o e-mail para entrar; não pague de novo.")}</p>
       <Button className="w-full" onClick={() => { setR(null); setRodada((n) => n + 1); }}>{t("Conferir de novo")}</Button>
     </Moldura>
   );

@@ -1,5 +1,22 @@
 /** Compra pelo site do revendedor (`/comprar` → `/compra`) e o e-mail de criar a senha (também o de quem pediu o teste por um formulário de fora). */
 export const TEXTOS_COMPRA_DIRETA = {
+  "Sua conta no {marca} está pronta": { es: "Su cuenta en {marca} está lista", en: "Your {marca} account is ready" },
+  "Recebemos sua assinatura e sua conta no {marca} já existe. Entre com um toque: conte o que você vende e veja o seu assistente responder. São dois passos.": {
+    es: "Recibimos su suscripción y su cuenta en {marca} ya existe. Entre con un toque: cuéntenos qué vende y mire a su asistente responder. Son dos pasos.",
+    en: "We received your subscription and your {marca} account is open. Sign in with one tap: tell us what you sell and watch your assistant answer. It takes two steps.",
+  },
+  "Sua conta no {marca} já existe. Entre com um toque: conte o que você vende e veja o seu assistente responder. São dois passos.": {
+    es: "Su cuenta en {marca} ya existe. Entre con un toque: cuéntenos qué vende y mire a su asistente responder. Son dos pasos.",
+    en: "Your {marca} account is open. Sign in with one tap: tell us what you sell and watch your assistant answer. It takes two steps.",
+  },
+  "Seu teste grátis no {marca} vai até {data}, sem cartão. Entre com um toque: conte o que você vende e veja o seu assistente responder. São dois passos.": {
+    es: "Su prueba gratis de {marca} va hasta el {data}, sin tarjeta. Entre con un toque: cuéntenos qué vende y mire a su asistente responder. Son dos pasos.",
+    en: "Your free {marca} trial runs until {data}, no card needed. Sign in with one tap: tell us what you sell and watch your assistant answer. It takes two steps.",
+  },
+  "Este link é só seu e vale por 30 dias: quem o abre entra na sua conta, então não o encaminhe. Lá dentro você cria sua senha.": {
+    es: "Este enlace es solo suyo y vale 30 días: quien lo abre entra a su cuenta, así que no lo reenvíe. Adentro crea su contraseña.",
+    en: "This link is yours only and works for 30 days: whoever opens it enters your account, so don't forward it. You create your password inside.",
+  },
   "Sua conta no {marca} está pronta: crie sua senha": { es: "Su cuenta en {marca} está lista: cree su contraseña" },
   "Recebemos sua assinatura e sua conta no {marca} já existe. Crie sua senha para entrar e conectar seu WhatsApp.": { es: "Recibimos su suscripción y su cuenta en {marca} ya existe. Cree su contraseña para entrar y conectar su WhatsApp." },
   "Sua conta no {marca} já existe. Crie sua senha para entrar e conectar seu WhatsApp.": { es: "Su cuenta en {marca} ya existe. Cree su contraseña para entrar y conectar su WhatsApp." },
@@ -18,8 +35,8 @@ export const TEXTOS_COMPRA_DIRETA = {
   "Confirmando sua assinatura…": { es: "Confirmando su suscripción…" },
   "Isso leva alguns segundos. Não feche esta página.": { es: "Esto tarda unos segundos. No cierre esta página." },
   "Não conseguimos enviar o e-mail agora. Use “Criar minha senha” abaixo, com o e-mail do pagamento:": { es: "No pudimos enviar el correo ahora. Use «Crear mi contraseña» aquí abajo, con el correo del pago:" },
-  "Enviamos um e-mail para criar sua senha:": { es: "Le enviamos un correo para crear su contraseña:" },
-  "Abra o e-mail, crie a senha e siga o passo a passo para conectar seu WhatsApp. Não chegou? Olhe no spam ou peça outro abaixo.": { es: "Abra el correo, cree la contraseña y siga el paso a paso para conectar su WhatsApp. ¿No llegó? Mire en spam o pida otro aquí abajo." },
+  "Enviamos um e-mail com o botão para entrar:": { es: "Le enviamos un correo con el botón para entrar:" },
+  "Abra o e-mail, toque em «Entrar na minha conta» e siga os passos. Não chegou? Olhe no spam ou peça outro abaixo.": { es: "Abra el correo, toque «Entrar a mi cuenta» y siga los pasos. ¿No llegó? Mire en spam o pida otro aquí abajo." },
   "Pedir outro e-mail": { es: "Pedir otro correo" },
   "Recebemos sua assinatura": { es: "Recibimos su suscripción" },
   "Ela é da empresa que você já tem aqui. Entre com a sua conta:": { es: "Es de la empresa que ya tiene aquí. Entre con su cuenta:" },
@@ -29,7 +46,7 @@ export const TEXTOS_COMPRA_DIRETA = {
   "Nada foi cobrado. Você pode começar de novo quando quiser.": { es: "No se cobró nada. Puede empezar de nuevo cuando quiera." },
   "Começar de novo": { es: "Empezar de nuevo" },
   "Ainda estamos confirmando": { es: "Todavía estamos confirmando" },
-  "A confirmação do pagamento está demorando. Assim que ela chegar, enviamos o e-mail para criar sua senha; não pague de novo.": { es: "La confirmación del pago está demorando. Apenas llegue, le enviamos el correo para crear su contraseña; no pague de nuevo." },
+  "A confirmação do pagamento está demorando. Assim que ela chegar, enviamos o e-mail para entrar; não pague de novo.": { es: "La confirmación del pago está demorando. Apenas llegue, le enviamos el correo para entrar; no pague de nuevo." },
   "Conferir de novo": { es: "Comprobar de nuevo" },
   "Quer usar o sistema na sua empresa?": { es: "¿Quiere usar el sistema en su empresa?" },
   "Começar meu teste grátis": { es: "Empezar mi prueba gratis" },

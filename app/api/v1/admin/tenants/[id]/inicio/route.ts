@@ -71,11 +71,21 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
     canais: fatos.canais.map((c) => ({ telefone: c.telefone ?? null, conectado: c.utilizavel, aberto: c.aberto })),
     quadro,
   };
+  const dados = (segmento: string) => oQuePreencheu(segmento, state, conta);
+  const atendendo = fatos.agentePublicado && conectados.some((c) => c.aberto);
+  // No início curto o que vem depois mora na guia, e não no wizard: sem estes dois, a ficha
+  // terminava em "viu responder" e escondia justamente onde a maioria para.
+  const daGuia: InicioDoCliente["passos"] = ctx.curto
+    ? [
+        { rotulo: "Conectar o WhatsApp", estado: conectados.length > 0 ? "feito" : "falta", dados: dados("connect-whatsapp") },
+        { rotulo: "Ligar o atendente", estado: atendendo ? "feito" : "falta", dados: [] },
+      ]
+    : [];
   const nome = pessoa?.user_metadata?.full_name;
   const inicio: InicioDoCliente = {
     falta: ondeParou(state, ctx, {
       terminou: org.onboarded_at !== null,
-      fatos: { entrou, conectou: conectados.length > 0, atendendo: fatos.agentePublicado && conectados.some((c) => c.aberto) },
+      fatos: { entrou, conectou: conectados.length > 0, atendendo },
     }),
     ultimo_acesso: pessoa?.last_sign_in_at ?? null,
     passos: [
@@ -92,8 +102,10 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
       ...resumoDoOnboarding(state, ctx).map((p) => ({
         rotulo: p.rotulo,
         estado: p.feito ? ("feito" as const) : p.pulado ? ("pulado" as const) : ("falta" as const),
-        dados: oQuePreencheu(p.segmento, state, conta),
+        // Ali o atendente nasce do que a pessoa contou, sem a tela "Treinar": as instruções dele aparecem junto da prova.
+        dados: ctx.curto && p.segmento === "testar" ? [...dados("setup-ai"), ...dados("testar")] : dados(p.segmento),
       })),
+      ...daGuia,
     ],
   };
 

@@ -272,7 +272,7 @@ function CriarSenha({ email }: { email: string }) {
           const r = await updatePassword({ password: senha, password_confirm: senha });
           if (!r) return;
           const recusa = (r.details?.password as string[] | undefined)?.[0];
-          setErro(recusa ? t(recusa) : t("Não consegui salvar. Tente de novo em alguns segundos."));
+          setErro(recusa ?? t("Não consegui salvar. Tente de novo em alguns segundos."));
         });
       }}
     >

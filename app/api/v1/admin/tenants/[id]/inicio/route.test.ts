@@ -5,7 +5,7 @@ const h = vi.hoisted(() => ({ exigir: vi.fn(), fatos: vi.fn(), getUserById: vi.f
 vi.mock("@/lib/cobranca/funil-do-teste", () => ({ formularioDoTeste: h.formulario }));
 vi.mock("@/lib/onboarding/quadro-do-passo", () => ({ carregarQuadroAtual: async () => ({ pipelineId: "p", nome: "Ventas", colunas: ["Nuevo"] }) }));
 vi.mock("@/lib/auth/requirePlatformAdmin", async (original) => ({ ...(await original<object>()), requirePlatformAdmin: h.exigir }));
-vi.mock("@/lib/onboarding/contexto", () => ({ contextoDoWizard: async () => ({ lojaLigada: false, verAntesDeConectar: true }) }));
+vi.mock("@/lib/onboarding/contexto", () => ({ contextoDoWizard: async () => ({ lojaLigada: false, curto: true }) }));
 vi.mock("@/lib/onboarding/guia-de-inicio", () => ({ lerFatosDaGuia: h.fatos }));
 vi.mock("@/lib/audit", () => ({ audit: h.auditar }));
 let org: Record<string, unknown> | null;
@@ -41,20 +41,25 @@ describe("GET /api/v1/admin/tenants/[id]/inicio", () => {
     const { data } = await (await chamar()).json();
     expect(data.falta).toBe("Conectar o WhatsApp");
     expect(data.ultimo_acesso).toBe("2026-12-25T21:00:00Z");
-    expect(data.passos.map((p: { estado: string }) => p.estado)).toEqual(["feito", "feito", "feito", "pulado", "falta", "falta", "falta"]);
+    expect(data.passos.map((p: { estado: string }) => p.estado)).toEqual(["feito", "feito", "pulado", "falta", "falta"]);
     const dados = (passo: number) => data.passos[passo].dados.map((d: { rotulo: string; valor: string }) => `${d.rotulo}: ${d.valor}`);
     expect(dados(0)).toEqual(["Nome: Ana", "E-mail: ana@loja.test", "Rubro: Tienda", "Senha: Já criada"]);
     expect(dados(1)).toContain("O que faz: Trabajo");
     expect(dados(2)).toContain("Instruções: Atiendes a los clientes de Mela");
-    expect(dados(3)).toEqual([]);
+    expect(data.passos.slice(3).map((p: { rotulo: string }) => p.rotulo)).toEqual(["Conectar o WhatsApp", "Ligar o atendente"]);
     expect(h.auditar).toHaveBeenCalledWith(expect.objectContaining({ organizationId: ID, actorUserId: "admin", bypassedRls: true }));
   });
 
-  it("⭐ abriu o link e não criou a senha: ainda não entrou", async () => {
+  it("⭐ nunca abriu o link: falta entrar", async () => {
+    h.getUserById.mockResolvedValue({ data: { user: { id: "u", last_sign_in_at: null, app_metadata: { senha_pendente: true } } }, error: null });
+    expect((await (await chamar()).json()).data.falta).toBe("Entrar na conta");
+  });
+
+  it("⭐ entrou sem criar a senha: já entrou, e a ficha diz que a senha falta", async () => {
     h.getUserById.mockResolvedValue({ data: { user: { id: "u", last_sign_in_at: "2026-12-25T21:00:00Z", app_metadata: { senha_pendente: true } } }, error: null });
     const { data } = await (await chamar()).json();
-    expect(data.falta).toBe("Criar a senha e entrar");
-    expect(data.passos[0]).toMatchObject({ estado: "falta", dados: expect.arrayContaining([expect.objectContaining({ rotulo: "Senha", valor: "Ainda não criou" })]) });
+    expect(data.falta).toBe("Conectar o WhatsApp");
+    expect(data.passos[0]).toMatchObject({ estado: "feito", dados: expect.arrayContaining([expect.objectContaining({ rotulo: "Senha", valor: "Ainda não criou" })]) });
   });
 
   it("⭐ sem conseguir ler os fatos, não afirma nada", async () => {

@@ -4,7 +4,7 @@ import type { OnboardingState } from "@/lib/schemas/onboarding";
 
 import { ondeParou, oQuePreencheu, type ContaDoInicio } from "./onde-parou";
 
-const TESTE = { lojaLigada: false, verAntesDeConectar: true };
+const TESTE = { lojaLigada: false, curto: true };
 const FATOS = { entrou: true, conectou: false, atendendo: false };
 const welcome = { accepted_at: "x", timezone: "America/Bogota", display_name: "Parrilla París", o_que_faz: "Parrillero" };
 const ai = { agent_id: "a", prompt_template: "ecommerce_friendly" };
@@ -15,9 +15,9 @@ const PULOU_TUDO: OnboardingState = {
 
 describe("ondeParou", () => {
   it.each<[string, OnboardingState, { terminou: boolean; fatos?: typeof FATOS }, string | null]>([
-    ["nunca entrou, mesmo com o assistente vazio", {}, { terminou: false, fatos: { ...FATOS, entrou: false } }, "Criar a senha e entrar"],
+    ["nunca entrou, mesmo com o assistente vazio", {}, { terminou: false, fatos: { ...FATOS, entrou: false } }, "Entrar na conta"],
     ["entrou e não preencheu", {}, { terminou: false, fatos: FATOS }, "Contar o que o negócio faz"],
-    ["contou do negócio: no teste, vem treinar antes do telefone", { welcome }, { terminou: false, fatos: FATOS }, "Treinar o atendente"],
+    ["contou do negócio: no início curto, vem vê-lo responder", { welcome }, { terminou: false, fatos: FATOS }, "Ver o atendente responder"],
     ["treinou e testou", { welcome, ai, teste: { respondeu: true } }, { terminou: false, fatos: FATOS }, "Conectar o WhatsApp"],
     ["⭐ pulou tudo: não é \"terminar\", é conectar", PULOU_TUDO, { terminou: false, fatos: FATOS }, "Conectar o WhatsApp"],
     ["conectou e não ligou", PULOU_TUDO, { terminou: true, fatos: { ...FATOS, conectou: true } }, "Ligar o atendente"],

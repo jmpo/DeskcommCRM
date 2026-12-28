@@ -9,6 +9,7 @@ import { modoDeCadastro } from "@/lib/auth/politica-de-cadastro";
 import { aplicarConvite } from "@/lib/auth/aplicar-convite";
 import { abrirPrimeiroAcesso, DEPOIS_DO_PRIMEIRO_ACESSO, TIPO_DO_PRIMEIRO_ACESSO } from "@/lib/auth/primeiro-acesso";
 import { respostaDePonte } from "@/lib/auth/ponte-de-volta";
+import { contaDoPrimeiroAcesso } from "@/lib/onboarding/contexto";
 import { marcaDaSaida } from "@/lib/branding/saida";
 import { invalidarUsuario } from "@/lib/auth/cache-curto";
 import { audit } from "@/lib/audit";
@@ -112,15 +113,16 @@ export async function POST(request: NextRequest) {
   let tokenHash = campo("token_hash");
   let type = campo("type") as EmailOtpType | null;
   // O link do primeiro acesso é nosso (`lib/auth/primeiro-acesso.ts`): aqui ele vira
-  // o de uso único do provedor. A troca é a da recuperação de senha; o destino não: quem
-  // nunca teve senha entra direto e a cria depois, no último passo da guia.
-  const primeiroAcesso = campo("type") === TIPO_DO_PRIMEIRO_ACESSO;
-  if (primeiroAcesso) {
+  // o de uso único do provedor. A troca é a da recuperação de senha; o destino, no início
+  // curto, não: ali a pessoa entra direto e cria a senha depois, no último passo da guia.
+  let destinoDaRecuperacao = "/login/reset";
+  if (campo("type") === TIPO_DO_PRIMEIRO_ACESSO) {
     const acesso = await abrirPrimeiroAcesso(createAdminClient(), tokenHash);
     if (acesso.tipo !== "abrir") {
       const destino = acesso.tipo === "ja_tem_senha" ? "/login?acesso=ja_criado" : "/login?error=link_invalido";
       return NextResponse.redirect(new URL(destino, env.NEXT_PUBLIC_APP_URL), 303);
     }
+    if ((await contaDoPrimeiroAcesso(acesso.userId)).curto) destinoDaRecuperacao = DEPOIS_DO_PRIMEIRO_ACESSO;
     tokenHash = acesso.tokenHash;
     type = "recovery";
   }
@@ -131,7 +133,7 @@ export async function POST(request: NextRequest) {
     type,
     request,
     status: 303,
-    destinoDaRecuperacao: primeiroAcesso ? DEPOIS_DO_PRIMEIRO_ACESSO : "/login/reset",
+    destinoDaRecuperacao,
     // O POST vem do formulário de `/login/continuar`, isto é, de um documento
     // NOSSO: a cadeia de navegação já é same-site e o cookie Strict viaja no
     // 303. A ponte é só de quem chega de fora (o GET com `code`, abaixo).

@@ -129,17 +129,17 @@ function textoSemSaudacao(
   switch (ajuda) {
     case "entrar":
       return {
-        titulo: t("Falta só criar sua senha"),
+        titulo: t("Veja o seu assistente responder"),
         corpo: t(
-          "Sua conta no {marca} está pronta e o teste grátis vai até {data}. Crie sua senha, conecte seu WhatsApp e converse com o seu atendente antes de colocá-lo para falar com os clientes.",
+          "Sua conta no {marca} está pronta e o teste grátis vai até {data}. Entre com um toque, sem criar senha: conte o que você vende e o seu assistente responde na hora, na tela.",
         ),
-        botao: { rotulo: t("Criar minha senha"), href: o.linkDeEntrada },
+        botao: { rotulo: t("Entrar na minha conta"), href: o.linkDeEntrada },
       };
     case "entrar_de_novo":
       return {
         titulo: t("Seu teste grátis vai até {data}"),
         corpo: t(
-          "Você abriu uma conta no {marca} e ainda não entrou. Não precisa de cartão. Crie sua senha e siga o passo a passo; se preferir, comece pelo celular e termine no computador.",
+          "Você abriu uma conta no {marca} e ainda não entrou. Para começar não precisa de cartão nem de senha. São dois passos: contar o que você vende e ver o seu assistente responder.",
         ),
         botao: { rotulo: t("Entrar na minha conta"), href: o.linkDeEntrada },
       };
@@ -187,7 +187,7 @@ function textoSemSaudacao(
       return {
         titulo: t("Seu WhatsApp está conectado. Falta ligar o atendente"),
         corpo: t(
-          "Por enquanto as mensagens chegam, mas a IA não responde a ninguém. Converse com o atendente na aba Teste, publique e libere a IA para os seus clientes.",
+          "Por enquanto as mensagens chegam, mas o seu assistente não responde a ninguém. Entre e toque em «Ative as respostas»: dá para testar primeiro com outro celular, e você decide quando ele começa a falar com os clientes.",
         ),
         botao: { rotulo: t("Ver o que falta"), href: o.linkDeEntrada },
       };
