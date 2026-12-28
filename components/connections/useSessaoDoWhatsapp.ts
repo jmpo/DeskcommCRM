@@ -5,6 +5,7 @@ import { toast } from "sonner";
 
 import { useT } from "@/hooks/i18n/useT";
 import { randomId } from "@/lib/random-id";
+import { esquecerCodigo } from "./codigo-em-uso";
 
 export type StatusDaSessao =
   | "INIT"
@@ -48,6 +49,8 @@ export function useSessaoDoWhatsapp({ ligada, sessionName }: { ligada: boolean; 
   const mostrouCodigo = useRef(false);
   const receberSessao = useCallback((sessao: SessaoDoWhatsapp) => {
     if (sessao.status === "SCAN_QR_CODE") mostrouCodigo.current = true;
+    // Subindo, conectada ou caída: o código guardado era de outra espera e não vale mais.
+    else esquecerCodigo();
     const venceu = sessao.status === "NOT_STARTED" && mostrouCodigo.current;
     setInfo(venceu ? { ...sessao, status: "FAILED" } : sessao);
   }, []);

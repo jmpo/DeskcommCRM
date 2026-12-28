@@ -9,6 +9,7 @@ import { ApiError } from "@/lib/api/types";
 import { copyToClipboard } from "@/lib/clipboard";
 import { useT } from "@/hooks/i18n/useT";
 import { useTelefoneExemplo } from "@/hooks/contacts/useTelefoneExemplo";
+import { guardarCodigo, lerCodigo } from "./codigo-em-uso";
 
 /**
  * Both entry points share the form; the parent keeps polling for WORKING.
@@ -24,6 +25,7 @@ export function PairingOptions({
   telefoneDoCadastro = "",
   aoDigitarTelefone,
   modo,
+  lembrarCodigo = false,
 }: {
   sessionId: string;
   qr: ReactNode;
@@ -35,15 +37,18 @@ export function PairingOptions({
   aoDigitarTelefone?: (telefone: string) => void;
   /** A pessoa já escolheu na tela anterior: mostra só esse caminho, sem os dois botões. */
   modo?: "qr" | "code";
+  /** Reabre com o código que a pessoa saiu para digitar. Só para quem usa `useSessaoDoWhatsapp`, que o descarta quando a sessão muda. */
+  lembrarCodigo?: boolean;
 }) {
   const t = useT();
   const previa = usePrevia();
   const exemploDoPais = useTelefoneExemplo();
   const id = useId();
-  const [mode, setMode] = useState<"qr" | "code">(modo ?? (telefoneInicial ? "code" : "qr"));
+  const [emUso] = useState(() => (lembrarCodigo ? lerCodigo(sessionId) : null));
+  const [mode, setMode] = useState<"qr" | "code">(modo ?? (telefoneInicial || emUso ? "code" : "qr"));
   const [noCelular, setNoCelular] = useState(false);
-  const [phone, setPhone] = useState(telefoneInicial || telefoneDoCadastro);
-  const [code, setCode] = useState<string | null>(null);
+  const [phone, setPhone] = useState(telefoneInicial || emUso?.telefone || telefoneDoCadastro);
+  const [code, setCode] = useState<string | null>(emUso?.code ?? null);
   const [copiado, setCopiado] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -90,6 +95,7 @@ export function PairingOptions({
           );
       if (generation.current !== current) return;
       setCode(result.data.code);
+      if (lembrarCodigo) guardarCodigo({ sessionId, code: result.data.code, telefone: phone, em: Date.now() });
       setCooldown(30);
     } catch (err) {
       if (generation.current !== current) return;
@@ -206,6 +212,7 @@ export function PairingOptions({
               <p className="text-sm">
                 {t("Vale poucos minutos: copie e vá direto para o WhatsApp.")}
               </p>
+              <p className="text-sm">{t("Use este mesmo código: se você pedir outro, este deixa de valer.")}</p>
               <p className="text-xs text-muted-foreground">
                 {t("Aguardando a confirmação no celular. Se o código expirar, gere outro.")}
               </p>

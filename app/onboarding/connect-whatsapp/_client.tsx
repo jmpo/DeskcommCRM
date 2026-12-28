@@ -449,7 +449,7 @@ export function ConnectWhatsappClient({
             recarregaria a imagem quando o WAHA girasse o QR por trás.
           */}
           {showQr && info.channel_session_id && (
-            <PairingOptions key={info.channel_session_id} sessionId={info.channel_session_id} telefoneExemplo={telefoneExemplo} telefoneInicial={telefone} telefoneDoCadastro={telefoneDoCadastro} aoDigitarTelefone={setTelefone} qr={
+            <PairingOptions key={info.channel_session_id} sessionId={info.channel_session_id} telefoneExemplo={telefoneExemplo} lembrarCodigo telefoneInicial={telefone} telefoneDoCadastro={telefoneDoCadastro} aoDigitarTelefone={setTelefone} qr={
             <div className="mt-3 flex flex-col items-center gap-2">
               {qrFailed ? (
                 <p className="text-xs text-muted-foreground">

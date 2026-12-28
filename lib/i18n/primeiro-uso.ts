@@ -32,6 +32,10 @@ export const TEXTOS_PRIMEIRO_USO = {
     es: "Dura pocos minutos: cópielo y vaya directo a WhatsApp.",
     en: "It lasts a few minutes: copy it and go straight to WhatsApp.",
   },
+  "Use este mesmo código: se você pedir outro, este deixa de valer.": {
+    es: "Use este mismo código: si pide otro, este deja de valer.",
+    en: "Use this same code: if you ask for another one, this one stops working.",
+  },
   "Aguarde {n} s": { es: "Espere {n} s", en: "Wait {n}s" },
   "Seu atendente está treinado e o seu número está conectado. Falta escolher com quem ele começa.": {
     es: "Su asistente está entrenado y su número está conectado. Falta elegir con quién empieza.",

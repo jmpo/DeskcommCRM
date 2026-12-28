@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { registrarNumeroDaGuia } from "@/app/actions/onboarding/registrarNumeroDaGuia";
+import { lerCodigo } from "@/components/connections/codigo-em-uso";
 import { CodigoVencido, PairingOptions } from "@/components/connections/PairingOptions";
 import { useSessaoDoWhatsapp, type SessaoDoWhatsapp } from "@/components/connections/useSessaoDoWhatsapp";
 import { useUmClique } from "@/components/connections/useUmClique";
@@ -66,6 +67,15 @@ export function ConectarWhatsapp({
   const [comecou, setComecou] = useState(qrDireto);
   const [numeroNovo, setNumeroNovo] = useState(false);
   const [falha, setFalha] = useState<string | null>(null);
+
+  // Voltou do WhatsApp com um código ainda valendo: vai direto para ele. Num efeito porque
+  // só o navegador sabe disso, e a hidratação divergiria.
+  useEffect(() => {
+    if (previa || qrDireto || concluindoOficial || !lerCodigo()) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setForma("codigo");
+    setComecou(true);
+  }, [previa, qrDireto, concluindoOficial]);
 
   const pronto = () => {
     toast.success(t("WhatsApp conectado."));
@@ -217,6 +227,7 @@ function PeloCelular({
             <PairingOptions
               key={info.channel_session_id}
               modo={modo}
+              lembrarCodigo={!previa}
               sessionId={info.channel_session_id}
               telefoneExemplo={telefoneExemplo}
               telefoneInicial={telefone}

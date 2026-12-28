@@ -26,6 +26,7 @@ beforeEach(() => {
   h.params = new URLSearchParams();
   leitura = { ...CANAL, status: "SCAN_QR_CODE" };
   sessoes = [];
+  localStorage.clear();
   vi.stubGlobal("matchMedia", () => ({ matches: false }));
   vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
     sessoes.push(`${init?.method ?? "GET"} ${url}`);
@@ -80,6 +81,46 @@ describe("conectar o primeiro número pela guia", () => {
     fireEvent.click(screen.getByRole("button", { name: "Gerar outro código" }));
     await passar(0);
     expect(sessoes.at(-1)).toBe("POST /api/v1/onboarding/whatsapp/session?restart=1");
+  });
+
+  /** Pede o código, como quem está no celular, e sai da página para digitá-lo no WhatsApp. */
+  async function pedirCodigoESair() {
+    h.post.mockResolvedValue({ data: { code: "ABCD-1234" } });
+    montar();
+    fireEvent.click(screen.getByRole("button", { name: "Pedir meu código" }));
+    await passar(0);
+    fireEvent.click(screen.getByRole("button", { name: "Gerar código" }));
+    await passar(0);
+    expect(screen.getByText("ABCD-1234")).toBeTruthy();
+    cleanup();
+    h.post.mockClear();
+  }
+
+  it("⭐ foi ao WhatsApp digitar e voltou: o mesmo código continua na tela, sem pedir outro", async () => {
+    await pedirCodigoESair();
+    await passar(20_000);
+    montar();
+    await passar(0);
+    expect(screen.getByText("ABCD-1234")).toBeTruthy();
+    expect((screen.getByRole("textbox") as HTMLInputElement).value).toBe("+595981111222");
+    expect(h.post, "outro código anularia o que ela está digitando").not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { caso: "a sessão subiu de novo", antes: 20_000, status: "STARTING" },
+    { caso: "passou o tempo do código", antes: 170_000, status: "SCAN_QR_CODE" },
+  ])("⭐ voltou e $caso: o código velho não aparece", async ({ antes, status }) => {
+    await pedirCodigoESair();
+    await passar(antes);
+    leitura = { ...CANAL, status };
+    montar();
+    await passar(0);
+    if (screen.queryByRole("button", { name: "Pedir meu código" })) fireEvent.click(screen.getByRole("button", { name: "Pedir meu código" }));
+    await passar(0);
+    leitura = { ...CANAL, status: "SCAN_QR_CODE" };
+    await passar(3_100);
+    expect(screen.getByRole("button", { name: "Gerar código" })).toBeTruthy();
+    expect(screen.queryByText("ABCD-1234")).toBeNull();
   });
 
   it("oficial: quem já usa o número segue com o app; número novo, não", async () => {
