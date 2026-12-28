@@ -15,6 +15,7 @@ import {
   type PistasDoCadastro,
 } from "@/lib/auth/perfil-da-empresa-nova";
 import { localizarSemeadura } from "@/lib/onboarding/semeadura-no-idioma";
+import type { OnboardingState } from "@/lib/schemas/onboarding";
 
 /** Normaliza o nome da empresa para um slug candidato (citext unique no DB). */
 export function slugify(name: string): string {
@@ -301,6 +302,8 @@ type ExternalProvisionInput = {
   ownerName: string;
   /** Idioma, fuso, moeda e país com que a empresa nasce. Sem ele, os padrões do banco. */
   perfil?: PerfilDaEmpresaNova;
+  /** Fork: o que o formulário do site já perguntou; o assistente de início não pergunta de novo. */
+  cadastro?: NonNullable<OnboardingState["cadastro"]>;
   /** O plano com que o gatilho da cobrança cria a assinatura; sem ele, o padrão do cadastro. */
   planoId?: string;
   /** O `X-Request-Id` da rota — é ele que liga esta linha de auditoria à resposta. */
@@ -441,6 +444,7 @@ export async function provisionExternalTenant(
       status: "active",
       created_by: ownerId,
       ...input.perfil,
+      ...(input.cadastro ? { onboarding_state: { cadastro: input.cadastro } } : {}),
       settings: { provisioning: marcador, ...(input.planoId ? { cobranca_signup_plan_id: input.planoId } : {}) },
     })
     .select("id")

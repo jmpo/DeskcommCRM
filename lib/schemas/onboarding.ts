@@ -62,6 +62,11 @@ export const onboardingStepSchema = z.enum([
 export type OnboardingStep = z.infer<typeof onboardingStepSchema>;
 
 export const onboardingStateSchema = z.object({
+  /**
+   * Fork: o que a pessoa já contou no formulário do site, gravado quando a conta nasce por ele
+   * (`POST /api/v1/tenants/provision`). NÃO é passo: existir aqui não quer dizer que ela começou.
+   */
+  cadastro: z.object({ ramo: z.string().optional(), telefone: z.string().optional() }).optional(),
   welcome: z
     .object({
       accepted_at: z.string(),

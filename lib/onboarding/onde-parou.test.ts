@@ -24,6 +24,7 @@ describe("ondeParou", () => {
     ["⭐ terminou sem passar pelos passos (empresa antiga): vale o fato, não o assistente", {}, { terminou: true, fatos: { ...FATOS, conectou: true } }, "Ligar o atendente"],
     ["⭐ já atende: nada falta, seja qual for o assistente", {}, { terminou: false, fatos: { entrou: true, conectou: true, atendendo: true } }, null],
     ["na lista, sem os fatos: vazio não acusa ninguém", {}, { terminou: false }, "Ainda não começou"],
+    ["⭐ na lista, o que veio do formulário do site não é ter começado", { cadastro: { ramo: "Ropa" } }, { terminou: false }, "Ainda não começou"],
     ["na lista, pulou o telefone", PULOU_TUDO, { terminou: false }, "Conectar o WhatsApp"],
   ])("%s", (_nome, state, o, esperado) => expect(ondeParou(state, TESTE, o)).toBe(esperado));
 
@@ -43,7 +44,7 @@ describe("oQuePreencheu", () => {
   const treino = { do_que: "Parrillero", instrucoes: "- x", perguntas: [], respostas: [{ rotulo: "Horario", valor: "de 9 a 18" }] };
 
   it("⭐ cada passo mostra o que a pessoa pôs nele, sem marcar para traduzir a palavra dela", () => {
-    expect(ver("welcome", { welcome })).toEqual([["Negócio", "Parrilla París", false], ["O que faz", "Parrillero", false], ["Onde atende", "Bogotá", true]]);
+    expect(ver("welcome", { welcome })).toEqual([["Negócio", "Parrilla París", false], ["O que faz", "Parrillero", false], ["Onde atende", "Colômbia", true]]);
     expect(ver("setup-ai", { ai, treino })).toEqual([
       ["Atendente de IA", "Sofía", false], ["Jeito de falar", "Próximo e caloroso", true], ["Horario", "de 9 a 18", false],
       ["Instruções", "Atiendes a los clientes de Parrilla París", false],

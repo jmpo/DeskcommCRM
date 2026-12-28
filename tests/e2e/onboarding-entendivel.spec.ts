@@ -168,8 +168,8 @@ test.describe("um cliente do Paraguai se cadastra e monta o atendente", () => {
     // O seletor de idioma à vista, e o passo atual por extenso no celular.
     await expect(page.getByTestId("seletor-de-idioma")).toContainText("ES");
     await expect(page.getByTestId("passo-atual")).toContainText(/Paso 1 de \d · Su negocio/);
-    // "Dónde atiende" já vem em Assunção (o fuso do navegador).
-    await expect(page.locator("#timezone")).toContainText("Asunción");
+    // "Dónde atiende" já vem no país do navegador.
+    await expect(page.locator("#timezone")).toContainText("Paraguay");
     await foto(page, "03-cel-bienvenida");
 
     // A régua: a empresa nasceu em espanhol, no fuso e na moeda do Paraguai.

@@ -10,7 +10,7 @@ import { z } from "zod";
 
 import { audit } from "@/lib/audit";
 import { welcomeSchema } from "@/lib/schemas/onboarding";
-import { requireOnboardingCtx, patchOnboardingState, OnboardingError } from "./_shared";
+import { loadOnboardingState, requireOnboardingCtx, patchOnboardingState, OnboardingError } from "./_shared";
 
 export type AcceptWelcomeResult =
   | { ok: true }
@@ -61,6 +61,16 @@ export async function acceptWelcome(formData: FormData): Promise<AcceptWelcomeRe
     throw err;
   }
 
+  // Fork: a linha em branco vale o ramo do formulário do site, em vez de nada.
+  let oQueFaz = input.o_que_faz;
+  if (!oQueFaz) {
+    try {
+      oQueFaz = (await loadOnboardingState(ctx.orgId)).state.cadastro?.ramo;
+    } catch (err) {
+      if (!(err instanceof OnboardingError)) throw err; // sem a leitura, o passo é o de sempre
+    }
+  }
+
   try {
     await patchOnboardingState(
       ctx.orgId,
@@ -69,7 +79,7 @@ export async function acceptWelcome(formData: FormData): Promise<AcceptWelcomeRe
           accepted_at: input.accepted_terms_at ?? new Date().toISOString(),
           timezone: input.timezone,
           display_name: input.display_name,
-          ...(input.o_que_faz ? { o_que_faz: input.o_que_faz } : {}),
+          ...(oQueFaz ? { o_que_faz: oQueFaz } : {}),
         },
       },
       { display_name: input.display_name, timezone: input.timezone },

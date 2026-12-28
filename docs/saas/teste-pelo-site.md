@@ -44,6 +44,8 @@ Content-Type: application/json
   "locale": "es",
   "timezone": "America/Bogota",
   "country": "CO",
+  "business_type": "Loja de roupa",
+  "owner_phone": "+573001234567",
   "client_ip": "203.0.113.7"
 }
 ```
@@ -55,6 +57,7 @@ Content-Type: application/json
 | `access_email` | `true` é o que faz a pessoa receber o link de criar a senha. Sem ele, a rota é a de integração entre sistemas e devolve uma chave de API |
 | `access_link` | Opcional. `true` devolve em `access_link` o link de criar a senha, para o seu site mostrar um botão. Só na criação da conta, nunca numa repetição |
 | `locale`, `timezone`, `country` | Opcionais. Com que idioma, fuso e moeda a empresa nasce |
+| `business_type`, `owner_phone` | Opcionais: o ramo e o WhatsApp que a pessoa já escreveu no seu formulário. O assistente os mostra em vez de perguntar de novo (seção 5) |
 | `client_ip` | Opcional, e recomendado: o IP de quem preencheu. Limita a 5 pedidos por hora |
 
 | Resposta | O que mostrar |
@@ -102,6 +105,9 @@ Em teste grátis, o assistente mostra o atendente respondendo **antes** de pedir
 empresa, treinar, conversar com ele na tela, conectar, funil e equipe. Fora do teste, o telefone segue logo
 depois da empresa.
 
+- **O que o seu formulário já perguntou não se pergunta de novo.** O primeiro passo mostra o nome, o ramo e o
+  país, com um botão **Mudar**, e quem deixa a pergunta em branco segue com o ramo do cadastro. No passo do
+  telefone, o número vem escrito. Os termos ela aceita ao continuar, com os links à vista.
 - **Uma pergunta só.** A pessoa conta o que vende, e a IA escreve as instruções do atendente para ela ler e
   corrigir, com até três perguntas do ramo, todas opcionais. Usa o modelo e o teto de gasto da empresa em
   teste. O pedido proíbe inventar preço, horário ou endereço; sem IA, o passo segue com o texto de sempre.

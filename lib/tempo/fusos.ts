@@ -96,26 +96,30 @@ export const FUSOS_DO_ONBOARDING: { id: string; cidade: string }[] = [
   { id: "America/Cuiaba", cidade: "Cuiabá e Mato Grosso" },
   { id: "America/Rio_Branco", cidade: "Rio Branco e Acre" },
   // A América hispânica, porque a empresa nasce no fuso de quem se cadastra
-  // (`lib/auth/perfil-da-empresa-nova.ts`): sem a cidade aqui, o primeiro passo
+  // (`lib/auth/perfil-da-empresa-nova.ts`): sem ela aqui, o primeiro passo
   // do onboarding mostrava São Paulo e regravava o fuso da empresa com ele.
   // Todos já estavam em `FUSOS_OFERECIDOS`, a lista de Configurações.
-  { id: "America/Asuncion", cidade: "Assunção" },
-  { id: "America/Argentina/Buenos_Aires", cidade: "Buenos Aires" },
-  { id: "America/Montevideo", cidade: "Montevidéu" },
-  { id: "America/Santiago", cidade: "Santiago" },
-  { id: "America/La_Paz", cidade: "La Paz" },
-  { id: "America/Lima", cidade: "Lima" },
-  { id: "America/Bogota", cidade: "Bogotá" },
-  { id: "America/Guayaquil", cidade: "Quito e Guayaquil" },
-  { id: "America/Mexico_City", cidade: "Cidade do México" },
-  { id: "America/Caracas", cidade: "Caracas" },
-  { id: "America/Santo_Domingo", cidade: "Santo Domingo" },
-  { id: "America/Costa_Rica", cidade: "San José" },
-  { id: "America/Panama", cidade: "Cidade do Panamá" },
-  { id: "America/Guatemala", cidade: "Cidade da Guatemala" },
-  { id: "America/El_Salvador", cidade: "San Salvador" },
-  { id: "America/Tegucigalpa", cidade: "Tegucigalpa" },
-  { id: "America/Managua", cidade: "Manágua" },
+  //
+  // Pelo PAÍS, e não pela capital (27/12/2026): "Onde você atende: Buenos Aires" é
+  // falso para quem está em Salta ou no Chaco, e três de cinco argentinos trocaram
+  // o fuso certo por UTC ou por "San Salvador", três horas fora.
+  { id: "America/Argentina/Buenos_Aires", cidade: "Argentina" },
+  { id: "America/La_Paz", cidade: "Bolívia" },
+  { id: "America/Santiago", cidade: "Chile" },
+  { id: "America/Bogota", cidade: "Colômbia" },
+  { id: "America/Costa_Rica", cidade: "Costa Rica" },
+  { id: "America/Guayaquil", cidade: "Equador" },
+  { id: "America/El_Salvador", cidade: "El Salvador" },
+  { id: "America/Guatemala", cidade: "Guatemala" },
+  { id: "America/Tegucigalpa", cidade: "Honduras" },
+  { id: "America/Mexico_City", cidade: "México (hora da Cidade do México)" },
+  { id: "America/Managua", cidade: "Nicarágua" },
+  { id: "America/Panama", cidade: "Panamá" },
+  { id: "America/Asuncion", cidade: "Paraguai" },
+  { id: "America/Lima", cidade: "Peru" },
+  { id: "America/Santo_Domingo", cidade: "República Dominicana" },
+  { id: "America/Montevideo", cidade: "Uruguai" },
+  { id: "America/Caracas", cidade: "Venezuela" },
   { id: "Europe/Lisbon", cidade: "Lisboa" },
   { id: "Europe/Madrid", cidade: "Madri" },
   { id: "Europe/Rome", cidade: "Roma" },

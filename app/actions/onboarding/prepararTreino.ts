@@ -18,7 +18,7 @@ export async function prepararTreino(): Promise<Treino | null> {
     const oQueFaz = state.welcome?.o_que_faz?.trim();
     if (!oQueFaz) return null;
     if (state.treino?.do_que === oQueFaz) return state.treino;
-    const treino = await escreverTreino(getRequestPool(), ctx.orgId, ctx.orgName, oQueFaz, await idiomaDaEmpresa(ctx.orgId));
+    const treino = await escreverTreino(getRequestPool(), ctx.orgId, ctx.orgName, oQueFaz, await idiomaDaEmpresa(ctx.orgId), state.cadastro?.ramo);
     if (treino) await patchOnboardingState(ctx.orgId, { treino });
     return treino;
   } catch (err) {
