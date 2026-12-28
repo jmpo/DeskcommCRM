@@ -12,7 +12,7 @@ import { Label } from "@/components/ui/label";
 import { requestPasswordReset } from "@/app/actions/auth/requestPasswordReset";
 import { AvisoSemResposta, useEnvioComTeto } from "@/components/auth/teto-da-espera";
 
-export function ForgotPasswordForm() {
+export function ForgotPasswordForm({ primeira = false }: { primeira?: boolean }) {
   const t = useT();
   const { pendente: isPending, semResposta, enviar } = useEnvioComTeto();
   const [serverError, setServerError] = useState<string | null>(null);
@@ -62,7 +62,11 @@ export function ForgotPasswordForm() {
       >
         <p className="text-sm font-medium">{t("Verifique seu e-mail")}</p>
         <p className="text-sm text-muted-foreground">
-          {t("Se existir uma conta com esse e-mail, enviamos um link para redefinir a senha.")}
+          {t(
+            primeira
+              ? "Se existir uma conta com esse e-mail, enviamos um link para criar a senha."
+              : "Se existir uma conta com esse e-mail, enviamos um link para redefinir a senha.",
+          )}
         </p>
       </div>
     );
@@ -94,7 +98,7 @@ export function ForgotPasswordForm() {
       )}
       {semResposta && <AvisoSemResposta />}
       <Button type="submit" className="w-full" disabled={isPending}>
-        {isPending ? t("Enviando...") : t("Enviar link de redefinição")}
+        {isPending ? t("Enviando...") : t(primeira ? "Enviar o link" : "Enviar link de redefinição")}
       </Button>
     </form>
   );

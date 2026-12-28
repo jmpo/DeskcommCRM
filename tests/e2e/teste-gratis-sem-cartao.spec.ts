@@ -283,6 +283,43 @@ test("[P0] o formulário do site cria a conta em teste, sem cartão, e o sistema
     await expect(page.getByRole("row", { name: new RegExp(`Tienda ${sufixo}`) })).toContainText("Falta: Conectar o WhatsApp");
     await page.screenshot({ path: `${EVIDENCIA}/painel-lista-com-o-passo.png` });
 
+    // O dono percorre as mesmas telas sem abrir uma conta: tudo de exemplo, e nada sai dali.
+    await page.goto("/admin/dashboard");
+    await page.getByRole("link", { name: "Início do cliente" }).click();
+    // Alta o bastante para o celular desenhado: a tela da entrada é `fixed`, e o Playwright não rola a página de fora por ela.
+    const janela = page.viewportSize()!;
+    await page.setViewportSize({ width: 1440, height: 1200 });
+    const visor = page.getByTestId("inicio-do-cliente");
+    const previa = page.frameLocator("iframe");
+    await expect(previa.getByRole("heading", { name: "Sua conta já está pronta" })).toBeVisible();
+    await page.screenshot({ path: `${EVIDENCIA}/painel-ver-o-inicio-no-celular.png`, fullPage: true });
+    const saiu: string[] = [];
+    page.on("request", (r) => void (r.method() !== "GET" && r.frame() !== page.mainFrame() && saiu.push(r.url())));
+    await previa.getByRole("button", { name: "Entrar" }).click();
+    await expect(visor).toContainText("2. Conta o que vende");
+    await previa.getByRole("button", { name: "Comida" }).click();
+    await previa.getByRole("button", { name: "Preparar meu assistente" }).click();
+    await previa.getByRole("button", { name: "Enviar" }).click();
+    await expect(previa.getByText("Olá! Claro que sim. O que você gostaria de pedir?")).toBeVisible();
+    await previa.getByRole("button", { name: "Entrar no meu sistema" }).click();
+    await previa.getByRole("link", { name: "Conectar agora" }).click();
+    await previa.getByRole("button", { name: "Pedir meu código" }).click();
+    await previa.getByRole("button", { name: "Gerar código" }).click();
+    await expect(previa.getByText("ABCD-1234")).toBeVisible();
+    await page.getByRole("button", { name: "Cria a senha" }).click();
+    await previa.getByLabel("Sua senha").fill("123456");
+    await previa.getByRole("button", { name: "Criar minha senha" }).click();
+    await expect(previa.getByTestId("guia-completa")).toBeVisible();
+    await page.getByRole("button", { name: "Entra no sistema" }).click();
+    await page.getByRole("button", { name: "No computador" }).click();
+    await expect(previa.getByRole("link", { name: "Escanear o QR" })).toBeVisible();
+    await page.screenshot({ path: `${EVIDENCIA}/painel-ver-o-inicio-no-computador.png`, fullPage: true });
+    // O navegador é quem garante: mesmo um pedido feito de dentro da prévia não sai.
+    const dentro = page.frames().find((f) => f.url().includes("/admin/previa-do-inicio"))!;
+    expect(await dentro.evaluate(() => fetch("/api/v1/health").then(() => "saiu", () => "recusado"))).toBe("recusado");
+    expect(saiu).toEqual([]);
+    await page.setViewportSize(janela);
+
     // Conectar com um código: o número já veio do formulário.
     let conectado = false;
     const canal = await db.from("channel_sessions").insert({
@@ -357,6 +394,31 @@ test("[P0] o formulário do site cria a conta em teste, sem cartão, e o sistema
     await expect(depois).toHaveURL(/\/login\?acesso=ja_criado$/);
     await expect(depois.getByRole("status")).toBeVisible();
     await depois.screenshot({ path: `${EVIDENCIA}/link-velho-ja-criou-a-senha.png` });
+
+    // Quem volta sem o link lê na própria tela de entrar por onde criar a primeira senha.
+    await depois.getByRole("link", { name: "Créela aquí" }).click();
+    await expect(depois.getByRole("heading", { name: "Cree su contraseña" })).toBeVisible();
+    await depois.screenshot({ path: `${EVIDENCIA}/pedir-el-enlace-de-la-primera-contrasena.png` });
+
+    // Quem largou tudo antes da senha também a cria por «Olvidé mi contraseña»: é a primeira, então entra direto.
+    const semSenha = await db.auth.admin.updateUserById(nova.data.created_by as string, { password: `x${randomUUID()}`, app_metadata: { senha_pendente: true } });
+    if (semSenha.error) throw semSenha.error;
+    // O botão do e-mail de fim do teste: sem senha e sem sessão, para na tela de pagar.
+    await depois.context().clearCookies();
+    await depois.goto(`${link}&para=plano`);
+    await depois.getByRole("button", { name: "Entrar" }).click();
+    await depois.waitForURL(/\/app\/settings\/billing$/, { timeout: 60_000 });
+    await expect(depois.getByRole("button", { name: /Suscribir/ }).first()).toBeVisible();
+    await depois.context().clearCookies();
+    const recuperar = await db.auth.admin.generateLink({ type: "recovery", email });
+    if (recuperar.error) throw recuperar.error;
+    await depois.goto(`/auth/confirm?type=recovery&token_hash=${recuperar.data.properties.hashed_token}`);
+    await depois.getByRole("button", { name: "Continuar" }).click();
+    await depois.waitForURL(/\/login\/reset$/, { timeout: 60_000 });
+    await depois.locator("#password").fill(senha);
+    await depois.locator("#password_confirm").fill(senha);
+    await depois.locator('button[type="submit"]').click();
+    await expect(depois.getByTestId("guia-completa")).toBeVisible({ timeout: 60_000 });
     await curiosa.close();
     // E o painel já não oferece o link: só a redefinição, para o e-mail da pessoa.
     await page.goto(`/admin/tenants/${org}`);

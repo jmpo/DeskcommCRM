@@ -6,11 +6,13 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { registrarNumeroDaGuia } from "@/app/actions/onboarding/registrarNumeroDaGuia";
+import { lerCodigo } from "@/components/connections/codigo-em-uso";
 import { CodigoVencido, PairingOptions } from "@/components/connections/PairingOptions";
-import { useSessaoDoWhatsapp } from "@/components/connections/useSessaoDoWhatsapp";
+import { useSessaoDoWhatsapp, type SessaoDoWhatsapp } from "@/components/connections/useSessaoDoWhatsapp";
 import { useUmClique } from "@/components/connections/useUmClique";
 import { Mascote } from "@/components/inicio/Mascote";
 import { SetaDeVolta } from "@/components/inicio/Pecas";
+import { QR_DE_EXEMPLO, usePrevia } from "@/components/inicio/previa";
 import { Realce } from "@/components/inicio/Realce";
 import { useT } from "@/hooks/i18n/useT";
 import { ROTA_DA_GUIA } from "@/lib/onboarding/rotas-da-guia";
@@ -58,12 +60,22 @@ export function ConectarWhatsapp({
   telefoneDoCadastro?: string;
 }) {
   const t = useT();
+  const previa = usePrevia();
   const router = useRouter();
   const formas = [...(peloCelular ? (["codigo", "qr"] as const) : []), ...(oficial ? (["oficial"] as const) : [])];
   const [forma, setForma] = useState<Forma>(qrDireto ? "qr" : concluindoOficial ? "oficial" : (formas[0] ?? "oficial"));
   const [comecou, setComecou] = useState(qrDireto);
   const [numeroNovo, setNumeroNovo] = useState(false);
   const [falha, setFalha] = useState<string | null>(null);
+
+  // Voltou do WhatsApp com um código ainda valendo: vai direto para ele. Num efeito porque
+  // só o navegador sabe disso, e a hidratação divergiria.
+  useEffect(() => {
+    if (previa || qrDireto || concluindoOficial || !lerCodigo()) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setForma("codigo");
+    setComecou(true);
+  }, [previa, qrDireto, concluindoOficial]);
 
   const pronto = () => {
     toast.success(t("WhatsApp conectado."));
@@ -131,7 +143,8 @@ export function ConectarWhatsapp({
         disabled={abrindo}
         onClick={() => {
           setFalha(null);
-          if (forma === "oficial") void abrir({ coexistencia: !numeroNovo });
+          if (forma === "oficial" && previa) previa.avancar();
+          else if (forma === "oficial") void abrir({ coexistencia: !numeroNovo });
           else setComecou(true);
         }}
       >
@@ -167,7 +180,10 @@ function PeloCelular({
   aoVoltar: () => void;
 }) {
   const t = useT();
-  const { info, status, qrTick, busy, reiniciar } = useSessaoDoWhatsapp({ ligada: true, sessionName });
+  const previa = usePrevia();
+  const { info: lida, qrTick, busy, reiniciar } = useSessaoDoWhatsapp({ ligada: !previa, sessionName });
+  const info: SessaoDoWhatsapp = previa ? { status: "SCAN_QR_CODE", session: sessionName, channel_session_id: "previa" } : lida;
+  const status = info.status;
   const [telefone, setTelefone] = useState("");
   const [qrFalhou, setQrFalhou] = useState(false);
   const avisou = useRef(false);
@@ -211,6 +227,7 @@ function PeloCelular({
             <PairingOptions
               key={info.channel_session_id}
               modo={modo}
+              lembrarCodigo={!previa}
               sessionId={info.channel_session_id}
               telefoneExemplo={telefoneExemplo}
               telefoneInicial={telefone}
@@ -232,7 +249,7 @@ function PeloCelular({
                   // eslint-disable-next-line @next/next/no-img-element -- PNG do próprio servidor, muda a cada leitura
                   <img
                     key={qrTick}
-                    src={`/api/v1/onboarding/whatsapp/qr?t=${qrTick}`}
+                    src={previa ? QR_DE_EXEMPLO : `/api/v1/onboarding/whatsapp/qr?t=${qrTick}`}
                     alt={t("Código QR para conectar o WhatsApp")}
                     width={264}
                     height={264}

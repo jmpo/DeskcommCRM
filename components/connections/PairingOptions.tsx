@@ -3,11 +3,13 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { usePrevia } from "@/components/inicio/previa";
 import { apiClient } from "@/lib/api/client";
 import { ApiError } from "@/lib/api/types";
 import { copyToClipboard } from "@/lib/clipboard";
 import { useT } from "@/hooks/i18n/useT";
 import { useTelefoneExemplo } from "@/hooks/contacts/useTelefoneExemplo";
+import { guardarCodigo, lerCodigo } from "./codigo-em-uso";
 
 /**
  * Both entry points share the form; the parent keeps polling for WORKING.
@@ -23,6 +25,7 @@ export function PairingOptions({
   telefoneDoCadastro = "",
   aoDigitarTelefone,
   modo,
+  lembrarCodigo = false,
 }: {
   sessionId: string;
   qr: ReactNode;
@@ -34,8 +37,11 @@ export function PairingOptions({
   aoDigitarTelefone?: (telefone: string) => void;
   /** A pessoa já escolheu na tela anterior: mostra só esse caminho, sem os dois botões. */
   modo?: "qr" | "code";
+  /** Reabre com o código que a pessoa saiu para digitar. Só para quem usa `useSessaoDoWhatsapp`, que o descarta quando a sessão muda. */
+  lembrarCodigo?: boolean;
 }) {
   const t = useT();
+  const previa = usePrevia();
   const exemploDoPais = useTelefoneExemplo();
   const id = useId();
   const [mode, setMode] = useState<"qr" | "code">(modo ?? (telefoneInicial ? "code" : "qr"));
@@ -63,6 +69,15 @@ export function PairingOptions({
     setNoCelular(true);
     setMode("code");
   }, [modo]);
+  // Voltou do WhatsApp: o código que ela saiu para digitar continua na tela.
+  useEffect(() => {
+    const emUso = lembrarCodigo ? lerCodigo(sessionId) : null;
+    if (!emUso) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setMode("code");
+    setPhone(emUso.telefone);
+    setCode(emUso.code);
+  }, [lembrarCodigo, sessionId]);
   useEffect(() => {
     if (cooldown <= 0) return;
     const timer = setTimeout(() => setCooldown((value) => value - 1), 1000);
@@ -79,13 +94,16 @@ export function PairingOptions({
     // O número que veio escrito também é "o já digitado": o código vence e ela volta ao mesmo lugar.
     aoDigitarTelefone?.(phone);
     try {
-      const result = await apiClient.post<{ data: { code: string } }>(
-        `/api/v1/channel-sessions/${sessionId}/pairing-code`,
-        { phone_number: phone },
-        { timeoutMs: 45_000 },
-      );
+      const result = previa
+        ? { data: { code: "ABCD-1234" } }
+        : await apiClient.post<{ data: { code: string } }>(
+            `/api/v1/channel-sessions/${sessionId}/pairing-code`,
+            { phone_number: phone },
+            { timeoutMs: 45_000 },
+          );
       if (generation.current !== current) return;
       setCode(result.data.code);
+      if (lembrarCodigo) guardarCodigo({ sessionId, code: result.data.code, telefone: phone, em: Date.now() });
       setCooldown(30);
     } catch (err) {
       if (generation.current !== current) return;
@@ -200,8 +218,9 @@ export function PairingOptions({
                 {copiado ? t("Copiado.") : t("Copiar código")}
               </Button>
               <p className="text-sm">
-                {t("Vale poucos minutos: copie e vá direto para o WhatsApp.")}
+                {t("Vale dois minutos: copie e vá direto para o WhatsApp, com os passos aqui embaixo.")}
               </p>
+              <p className="text-sm">{t("Use este mesmo código: se você pedir outro, este deixa de valer.")}</p>
               <p className="text-xs text-muted-foreground">
                 {t("Aguardando a confirmação no celular. Se o código expirar, gere outro.")}
               </p>
@@ -211,10 +230,10 @@ export function PairingOptions({
             <li>{t("Escreva aqui o número deste WhatsApp e toque em «Gerar código».")}</li>
             <li>
               {t(
-                "No celular, abra o WhatsApp › Aparelhos conectados › Conectar um aparelho. No Android fica nos três pontinhos; no iPhone, em Configurações.",
+                "Copie o código e abra o WhatsApp › Aparelhos conectados › Conectar um aparelho. No Android fica nos três pontinhos; no iPhone, em Configurações.",
               )}
             </li>
-            <li>{t("Toque em «Conectar com número de telefone» e digite o código.")}</li>
+            <li>{t("Não escaneie nada: embaixo, toque em «Conectar com número de telefone» e digite o código.")}</li>
           </ol>
           <p className="text-xs text-muted-foreground">
             {t("Se essa opção não aparecer no celular, use o QR Code.")}

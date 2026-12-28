@@ -23,10 +23,13 @@ export async function EntradaDoPrimeiroAcesso({
   token,
   quem,
   voltando,
+  para,
 }: {
   token: string;
   quem: { nomeCompleto: unknown; idioma: string | null };
   voltando: boolean;
+  /** O destino pedido pelo link; quem confere é o POST de `/auth/confirm`. */
+  para?: string;
 }) {
   const idioma = await idiomaDoVisitante(quem.idioma);
   const t = (texto: string) => traduzir(texto, idioma);
@@ -55,6 +58,7 @@ export async function EntradaDoPrimeiroAcesso({
         <form method="post" action="/auth/confirm">
           <input type="hidden" name="token_hash" value={token} />
           <input type="hidden" name="type" value={TIPO_DO_PRIMEIRO_ACESSO} />
+          {para && <input type="hidden" name="para" value={para} />}
           <button type="submit" className="ini-botao">
             {t("Entrar")} <Seta />
           </button>

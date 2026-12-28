@@ -6,6 +6,8 @@ import { LoginForm } from "@/components/auth/LoginForm";
 import { SeOGoogleNaoEstiverDesligado } from "@/components/auth/SeOGoogleNaoEstiverDesligado";
 import { verifyInviteToken } from "@/lib/auth/invite-token";
 import { marcaDaSaida } from "@/lib/branding/saida";
+import { moduloLigado } from "@/lib/instalacao/modulos";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { idiomaDoVisitante } from "@/lib/i18n/idiomaAnonimo";
 import { traduzir } from "@/lib/i18n/dicionario";
@@ -34,7 +36,8 @@ export default async function LoginPage({
     (user?.user_metadata?.locale as string | undefined) ?? null,
   );
   const t = (texto: string) => traduzir(texto, idioma);
-  const marca = await marcaDaSaida(null);
+  // Só há conta sem senha onde o site abre testes; nas outras instalações a frase confundiria.
+  const [marca, abreTestes] = await Promise.all([marcaDaSaida(null), moduloLigado(createAdminClient(), "cobranca")]);
 
   return (
     <div className="space-y-6">
@@ -169,6 +172,14 @@ export default async function LoginPage({
             {t("Esqueci minha senha")}
           </Link>
         </p>
+        {abreTestes && (
+          <p className="text-muted-foreground">
+            {t("Entrou com um link e ainda não tem senha?")}{" "}
+            <Link href="/login/forgot?primeira=1" className="whitespace-nowrap font-medium text-foreground underline underline-offset-4">
+              {t("Crie aqui")}
+            </Link>
+          </p>
+        )}
         <p className="text-muted-foreground">
           {t("Não tem conta?")}{" "}
           <Link

@@ -29,4 +29,12 @@ Cada par é a tela de Contatos com o template aplicado pela tela; a spec confere
 | Ártico | [artico-claro.jpg](artico-claro.jpg) | [artico-escuro.jpg](artico-escuro.jpg) |
 | Vinho | [vinho-claro.jpg](vinho-claro.jpg) | [vinho-escuro.jpg](vinho-escuro.jpg) |
 
+## O Menta, acrescentado depois (28/12/2026)
+
+Mesma spec, contra a branch que o acrescentou. As capturas dos outros não foram regravadas: nada deles mudou.
+
+| Template | Claro | Escuro |
+|---|---|---|
+| Menta | [menta-claro.jpg](menta-claro.jpg) | [menta-escuro.jpg](menta-escuro.jpg) |
+
 **Não medido pela tela:** Safari e Firefox; as demais telas de cada módulo uma a uma (herdam os mesmos tokens); organização com tema de extensão e template ao mesmo tempo.

@@ -3260,7 +3260,6 @@ export const ESPANHOL_DE_USTED: Readonly<Record<string, string>> = {
   "La foto actual fue enviada por el equipo. WhatsApp no sobrescribe una imagen enviada por el equipo; quita la imagen para volver a la foto de WhatsApp.": "La foto actual fue enviada por el equipo. WhatsApp no sobrescribe una imagen enviada por el equipo; quite la imagen para volver a la foto de WhatsApp.",
   "La organización de esta pestaña ya no está entre tus vínculos.": "La organización de esta pestaña ya no está entre sus vínculos.",
   "Esa contraseña es demasiado común; elige otra": "Esa contraseña es demasiado común; elija otra",
-  "La contraseña no puede contener el nombre de la marca ni tu correo": "La contraseña no puede contener el nombre de la marca ni su correo",
   "Máximo de {n} atenciones por lote. Desmarca una para elegir otra.": "Máximo de {n} atenciones por lote. Desmarque una para elegir otra.",
   "Usa de 10 a 300 caracteres. Pide al cliente que responda solo con un número del 1 al 5 para que se registre la calificación.": "Use de 10 a 300 caracteres. Pida al cliente que responda solo con un número del 1 al 5 para que se registre la calificación.",
   "Introduce un número entero del 1 al 168.": "Introduzca un número entero del 1 al 168.",

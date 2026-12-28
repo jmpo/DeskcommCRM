@@ -7,7 +7,7 @@ import { ensureTenantForUser } from "@/lib/auth/provision";
 import { decidirConviteDoSignup } from "@/lib/auth/convite-no-signup";
 import { modoDeCadastro } from "@/lib/auth/politica-de-cadastro";
 import { aplicarConvite } from "@/lib/auth/aplicar-convite";
-import { abrirPrimeiroAcesso, DEPOIS_DO_PRIMEIRO_ACESSO, TIPO_DO_PRIMEIRO_ACESSO } from "@/lib/auth/primeiro-acesso";
+import { abrirPrimeiroAcesso, DEPOIS_DO_PRIMEIRO_ACESSO, destinoPedido, TIPO_DO_PRIMEIRO_ACESSO } from "@/lib/auth/primeiro-acesso";
 import { respostaDePonte } from "@/lib/auth/ponte-de-volta";
 import { contaDoPrimeiroAcesso } from "@/lib/onboarding/contexto";
 import { marcaDaSaida } from "@/lib/branding/saida";
@@ -97,6 +97,8 @@ export async function GET(request: NextRequest) {
     const continuar = new URL("/login/continuar", env.NEXT_PUBLIC_APP_URL);
     continuar.searchParams.set("type", type);
     continuar.searchParams.set("token_hash", tokenHash);
+    const para = url.searchParams.get("para");
+    if (para && destinoPedido(para)) continuar.searchParams.set("para", para);
     return NextResponse.redirect(continuar);
   }
 
@@ -117,12 +119,13 @@ export async function POST(request: NextRequest) {
   // curto, não: ali a pessoa entra direto e cria a senha depois, no último passo da guia.
   let destinoDaRecuperacao = "/login/reset";
   if (campo("type") === TIPO_DO_PRIMEIRO_ACESSO) {
+    const pedido = destinoPedido(campo("para"));
     const acesso = await abrirPrimeiroAcesso(createAdminClient(), tokenHash);
     if (acesso.tipo !== "abrir") {
-      const destino = acesso.tipo === "ja_tem_senha" ? "/login?acesso=ja_criado" : "/login?error=link_invalido";
+      const destino = acesso.tipo === "ja_tem_senha" ? (pedido ?? "/login?acesso=ja_criado") : "/login?error=link_invalido";
       return NextResponse.redirect(new URL(destino, env.NEXT_PUBLIC_APP_URL), 303);
     }
-    if ((await contaDoPrimeiroAcesso(acesso.userId)).curto) destinoDaRecuperacao = DEPOIS_DO_PRIMEIRO_ACESSO;
+    if ((await contaDoPrimeiroAcesso(acesso.userId)).curto) destinoDaRecuperacao = pedido ?? DEPOIS_DO_PRIMEIRO_ACESSO;
     tokenHash = acesso.tokenHash;
     type = "recovery";
   }
