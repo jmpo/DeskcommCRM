@@ -175,7 +175,7 @@ export default async function LoginPage({
         {abreTestes && (
           <p className="text-muted-foreground">
             {t("Entrou com um link e ainda não tem senha?")}{" "}
-            <Link href="/login/forgot?primeira=1" className="font-medium text-foreground underline underline-offset-4">
+            <Link href="/login/forgot?primeira=1" className="whitespace-nowrap font-medium text-foreground underline underline-offset-4">
               {t("Crie aqui")}
             </Link>
           </p>
