@@ -390,6 +390,19 @@ test("[P0] o formulário do site cria a conta em teste, sem cartão, e o sistema
     await expect(depois).toHaveURL(/\/login\?acesso=ja_criado$/);
     await expect(depois.getByRole("status")).toBeVisible();
     await depois.screenshot({ path: `${EVIDENCIA}/link-velho-ja-criou-a-senha.png` });
+
+    // Quem largou tudo antes da senha também a cria por «Olvidé mi contraseña»: é a primeira, então entra direto.
+    const semSenha = await db.auth.admin.updateUserById(nova.data.created_by as string, { password: `x${randomUUID()}`, app_metadata: { senha_pendente: true } });
+    if (semSenha.error) throw semSenha.error;
+    const recuperar = await db.auth.admin.generateLink({ type: "recovery", email });
+    if (recuperar.error) throw recuperar.error;
+    await depois.goto(`/auth/confirm?type=recovery&token_hash=${recuperar.data.properties.hashed_token}`);
+    await depois.getByRole("button", { name: "Continuar" }).click();
+    await depois.waitForURL(/\/login\/reset$/, { timeout: 60_000 });
+    await depois.locator("#password").fill(senha);
+    await depois.locator("#password_confirm").fill(senha);
+    await depois.locator('button[type="submit"]').click();
+    await expect(depois.getByTestId("guia-completa")).toBeVisible({ timeout: 60_000 });
     await curiosa.close();
     // E o painel já não oferece o link: só a redefinição, para o e-mail da pessoa.
     await page.goto(`/admin/tenants/${org}`);
