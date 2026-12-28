@@ -2,11 +2,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { argumentos, bancoFalso, operacao, valorDoFiltro, type BancoFalso, type Cadeia, type Resposta } from "@/tests/helpers/banco-falso-da-cobranca";
 
-const h = vi.hoisted(() => ({ audit: vi.fn(), config: vi.fn(), funil: vi.fn(), email: vi.fn(), fatos: vi.fn(), getUserById: vi.fn(), ajuda: vi.fn() }));
+const h = vi.hoisted(() => ({ audit: vi.fn(), config: vi.fn(), funil: vi.fn(), desistiram: vi.fn(), email: vi.fn(), fatos: vi.fn(), getUserById: vi.fn(), ajuda: vi.fn() }));
 vi.mock("@/lib/env", () => ({ env: { INTERNAL_SECRET: "s".repeat(40), NEXT_PUBLIC_APP_URL: "https://app.exemplo.com" } }));
 vi.mock("@/lib/audit", () => ({ audit: h.audit }));
 vi.mock("./configuracao", () => ({ recuperacaoDoTeste: h.config }));
-vi.mock("./funil-do-teste", () => ({ acompanharNoFunil: h.funil }));
+vi.mock("./funil-do-teste", () => ({ acompanharNoFunil: h.funil, contasQueDesistiram: h.desistiram }));
 vi.mock("@/lib/email/roteador", () => ({ sendEmail: h.email }));
 vi.mock("@/lib/onboarding/guia-de-inicio", () => ({ lerFatosDaGuia: h.fatos }));
 vi.mock("@/lib/onboarding/ajuda", () => ({ ajudaDeQuemComeca: h.ajuda }));
@@ -102,6 +102,7 @@ describe("recuperarTestes", () => {
     h.email.mockResolvedValue({ ok: true });
     h.ajuda.mockResolvedValue(null);
     h.funil.mockResolvedValue({ movidos: 2, falhas: 0 });
+    h.desistiram.mockResolvedValue(new Set());
   });
   const escritas = () => banco.cadeias.filter((c) => operacao(c) === "update");
 
@@ -128,6 +129,22 @@ describe("recuperarTestes", () => {
     h.ajuda.mockResolvedValue("595974000111");
     await recuperarTestes(cliente(), AGORA);
     expect(h.email.mock.calls[1]![0].text).toContain("Escríbanos por WhatsApp: https://wa.me/595974000111");
+  });
+
+  it("⭐ quem o funil deu por perdido não recebe e-mail; quem segue no funil recebe", async () => {
+    h.config.mockResolvedValue({ emails: true, funilId: "funil", diasExtras: 0 });
+    h.desistiram.mockResolvedValue(new Set(["org"]));
+    expect((await recuperarTestes(cliente(), AGORA)).ajudas).toBe(0);
+    expect(h.email).not.toHaveBeenCalled();
+    h.desistiram.mockResolvedValue(new Set(["outra"]));
+    expect((await recuperarTestes(cliente(), AGORA)).ajudas).toBe(1);
+  });
+
+  it("⭐ sem conseguir ler quem desistiu, não escreve a ninguém nesta rodada, e o funil segue", async () => {
+    h.config.mockResolvedValue({ emails: true, funilId: "funil", diasExtras: 0 });
+    h.desistiram.mockRejectedValue(new Error("banco"));
+    expect(await recuperarTestes(cliente(), AGORA)).toEqual({ ajudas: 0, etapas: 2, prorrogados: 0, falhas: 1 });
+    expect(h.email).not.toHaveBeenCalled();
   });
 
   it("⭐ outra rodada marcou primeiro: não manda em dobro", async () => {

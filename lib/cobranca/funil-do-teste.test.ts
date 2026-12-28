@@ -7,7 +7,7 @@ vi.mock("./configuracao", () => ({ recuperacaoDoTeste: config }));
 vi.mock("@/app/api/v1/leads/_handler", () => ({ moveLeadHandler: mover, updateLeadHandler: gravar }));
 vi.mock("@/lib/logger", () => ({ logger: { warn: vi.fn(), error: vi.fn(), info: vi.fn() } }));
 
-import { acompanharNoFunil, etapaDoPasso, formularioDoTeste, passoDoTeste, type EtapaDoFunil } from "./funil-do-teste";
+import { acompanharNoFunil, contasQueDesistiram, etapaDoPasso, formularioDoTeste, passoDoTeste, type EtapaDoFunil } from "./funil-do-teste";
 import type { SituacaoDoTeste } from "./recuperacao-do-teste";
 
 const AGORA = new Date("2026-12-24T18:00:00Z");
@@ -76,6 +76,17 @@ describe("acompanharNoFunil", () => {
   it("move o negócio, na empresa do funil, como sistema", async () => {
     expect(await rodar(async () => s({ entrou: true }))).toEqual({ movidos: 1, falhas: 0 });
     expect(mover).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ organization_id: "vendedora", actor: { type: "webhook_source", id: "teste-gratis" } }), "n1", { to_stage_id: "entro" });
+  });
+
+  it("⭐ quem desistiu: só o negócio perdido, na empresa e no funil do teste", async () => {
+    let status: unknown;
+    const banco = bancoFalso((c) => {
+      if (c.tabela === "crm_leads") status = valorDoFiltro(c, "eq", "status");
+      return responder(c);
+    }, () => ({ data: null }));
+    negocios.push({ id: "n2", stage_id: "perdido", custom_fields: null });
+    expect(await contasQueDesistiram(banco.cliente as never, "funil", AGORA)).toEqual(new Set([CONTA]));
+    expect(status).toBe("lost");
   });
 
   it("perda leva o motivo que o banco exige", async () => {

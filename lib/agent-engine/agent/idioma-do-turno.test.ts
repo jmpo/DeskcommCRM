@@ -129,6 +129,11 @@ describe("o system do turno no idioma da organização", () => {
     expect(diretivaDeIdioma("pt-BR")).toContain("## Idioma da conversa");
   });
 
+  it("⭐ mensagem curta que serve em vários idiomas não troca a língua da conversa", () => {
+    expect(diretivaDeIdioma("pt-BR")).toContain("nela, use o idioma da organização");
+    expect(diretivaDeIdioma("es")).toContain("ahí usa el idioma de la organización");
+  });
+
   it("pt-BR: os blocos residentes continuam os mesmos — só a ordem mudou (#4668)", () => {
     const residentes = blocosNoIdioma(BLOCOS_RESIDENTES_PT, "pt-BR");
     expect(residentes).toEqual([

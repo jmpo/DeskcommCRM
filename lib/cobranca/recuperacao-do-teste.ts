@@ -36,7 +36,7 @@ import { onboardingStateSchema } from "@/lib/schemas/onboarding";
 import type { createAdminClient } from "@/lib/supabase/admin";
 
 import { recuperacaoDoTeste } from "./configuracao";
-import { acompanharNoFunil } from "./funil-do-teste";
+import { acompanharNoFunil, contasQueDesistiram } from "./funil-do-teste";
 import { formatadorDeData } from "./fuso";
 import type { EstadoDaAssinatura } from "./vocabulario";
 
@@ -318,7 +318,18 @@ export async function recuperarTestes(admin: SupabaseClient, agora = new Date())
     logger.error("cobranca.recuperacao_falhou", { organization_id: orgId, erro: e instanceof Error ? e.message : "desconhecido" });
   };
 
-  if (emails) {
+  // Quem o funil deu por perdido não recebe e-mail. Sem conseguir ler, a rodada não escreve a ninguém: a próxima tenta de novo.
+  let desistiram = new Set<string>();
+  let podeEscrever = emails;
+  if (emails && funilId !== null) {
+    try {
+      desistiram = await contasQueDesistiram(admin, funilId, agora);
+    } catch (e) {
+      podeEscrever = false;
+      falhou(null, e);
+    }
+  }
+  if (podeEscrever) {
     const { data, error } = await admin
       .from("cobranca_assinaturas")
       .select("organization_id")
@@ -328,6 +339,7 @@ export async function recuperarTestes(admin: SupabaseClient, agora = new Date())
       .limit(TESTES_POR_RODADA);
     if (error) falhou(null, new Error(`testes ilegíveis (${error.code ?? "sem_codigo"})`));
     for (const { organization_id: orgId } of (data ?? []) as { organization_id: string }[]) {
+      if (desistiram.has(orgId)) continue;
       try {
         const s = await ler(orgId);
         const ajuda = s && ajudaQueCabe(s, agora);
@@ -356,7 +368,7 @@ export async function recuperarTestes(admin: SupabaseClient, agora = new Date())
         // O funil, logo abaixo, já vê a data nova.
         const depois = { ...s, trialAte: ate, enviadas: { ...s.enviadas, mais_dias: agora.toISOString() } };
         lidas.set(orgId, Promise.resolve(depois));
-        if (emails && (await escreverPara(depois, "mais_dias", agora))) resumo.ajudas += 1;
+        if (podeEscrever && !desistiram.has(orgId) && (await escreverPara(depois, "mais_dias", agora))) resumo.ajudas += 1;
       } catch (e) {
         falhou(orgId, e);
       }

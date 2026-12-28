@@ -150,7 +150,10 @@ export const DIRETIVA_DE_IDIOMA_PT =
   'Esta organização atende em português (Brasil). Responda ao lead nesse idioma e no idioma em que ele ' +
   'escrever — siga a pessoa, não imponha o seu. O texto das suas instruções internas não é a língua do ' +
   'atendimento: se o lead escreve em espanhol ou em inglês, a resposta sai em espanhol ou em inglês, ' +
-  'mesmo que as regras acima estejam em português.';
+  'mesmo que as regras acima estejam em português. ' +
+  // 28/12/2026: o contato abriu com "Eh" e "Como", e um agente em espanhol respondeu em português.
+  'Mensagem curta que se escreve igual em vários idiomas ("eh", "como", "ok") não mostra em que idioma ' +
+  'a pessoa fala: nela, use o idioma da organização.';
 
 /**
  * A diretiva de idioma do turno.
