@@ -1,0 +1,6 @@
+---
+impacto: capacidade_nova
+secao: adicionado
+titulo: Quem vende o CRM escolhe quais modelos de IA o plano inclui
+---
+Em Administração › Cobrança › Planos há uma lista dos modelos que rodam com a chave da instalação. Com ela preenchida, o cliente que tentar passar o atendente para outro modelo, pela tela, pela API ou por uma IA conectada, é avisado de que precisa cadastrar a própria chave. O que já está em uso continua funcionando. Sem nada marcado, tudo segue como antes.

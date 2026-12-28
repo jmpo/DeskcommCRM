@@ -469,6 +469,7 @@ export type PublishErrorCode =
   | "channel_session_not_found"
   | "channel_session_offline"
   | "model_not_found"
+  | "model_requires_own_key"
   | "tool_id_invalid";
 
 export const PUBLISH_ERROR_CODES: ReadonlySet<string> = new Set<PublishErrorCode>([
@@ -485,5 +486,6 @@ export const PUBLISH_ERROR_CODES: ReadonlySet<string> = new Set<PublishErrorCode
   "channel_session_not_found",
   "channel_session_offline",
   "model_not_found",
+  "model_requires_own_key",
   "tool_id_invalid",
 ]);

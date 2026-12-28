@@ -41,8 +41,8 @@ describe("as chaves da cobrança só se escrevem pela tela de Cobrança", () => 
   // propósito: é o controle de que a sonda enxerga TODAS as chaves da cobrança.
   // O Polar trouxe o par dele (POLAR_ACCESS_TOKEN e POLAR_WEBHOOK_SECRET).
   // Recuperar quem parou no teste trouxe quatro: TESTE_GRATIS_EMAILS, TESTE_GRATIS_FUNIL, TESTE_GRATIS_DIAS_EXTRAS e AJUDA_WHATSAPP.
-  it("controle: a sonda enxerga as catorze chaves da cobrança (os quatro provedores e a recuperação do teste)", () => {
-    expect(DA_COBRANCA).toHaveLength(14);
+  it("controle: a sonda enxerga as quinze chaves da cobrança (os quatro provedores, a recuperação do teste e os modelos do plano)", () => {
+    expect(DA_COBRANCA).toHaveLength(15);
   });
 
   it.each(DA_COBRANCA)("salvar %s pela ação genérica é recusado sem gravar nem auditar", async (chave) => {

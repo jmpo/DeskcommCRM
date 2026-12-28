@@ -46,6 +46,7 @@ import { TEXTOS_APARENCIA } from "./aparencia";
 import { TEXTOS_ATALHOS_EXTERNOS } from "./atalhos-externos";
 import { TEXTOS_PROSPECCAO_ARQUIVO_DA_ABORDAGEM } from "./prospeccao-arquivo-da-abordagem";
 import { TEXTOS_COMPRA_DIRETA } from "./compra-direta";
+import { TEXTOS_MODELOS_DO_PLANO } from "./modelos-do-plano";
 import { TEXTOS_RECUPERACAO_DO_TESTE } from "./recuperacao-do-teste";
 import { TEXTOS_PRIMEIRO_USO } from "./primeiro-uso";
 import { TEXTOS_GUIA_DE_INICIO } from "./guia-de-inicio";
@@ -234,6 +235,7 @@ export const DICIONARIO: Traducoes = {
   "A Meta não aceitou a conexão:": { es: "Meta no aceptó la conexión:" },
   ...TEXTOS_CONTRATACAO,
   ...TEXTOS_COMPRA_DIRETA,
+  ...TEXTOS_MODELOS_DO_PLANO,
   ...TEXTOS_RECUPERACAO_DO_TESTE,
   ...TEXTOS_PRIMEIRO_USO,
   ...TEXTOS_GUIA_DE_INICIO,
