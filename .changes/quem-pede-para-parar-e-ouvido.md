@@ -8,3 +8,5 @@ O CRM passa a reconhecer como pedido de descadastro as frases "não quero que me
 O agente também deixa de trocar de idioma quando a primeira mensagem é curta e se escreve igual em várias línguas, como "eh" ou "como": nesse caso ele responde no idioma da empresa.
 
 No teste grátis, os e-mails de ajuda param para quem foi fechado como perdido no funil escolhido.
+
+Os e-mails de ajuda do teste grátis acompanham o passo em que a pessoa parou: quem não treinou o atendente recebe a ajuda do treino, quem não conectou o WhatsApp recebe uma segunda três dias depois, e na segunda semana sai um último oferecendo fazer junto. Todos saúdam pelo nome.

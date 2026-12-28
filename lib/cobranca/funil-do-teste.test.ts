@@ -14,7 +14,7 @@ const AGORA = new Date("2026-12-24T18:00:00Z");
 const em = (dias: number) => new Date(AGORA.getTime() + dias * 86_400_000);
 const s = (p: Partial<SituacaoDoTeste> = {}): SituacaoDoTeste => ({
   organizationId: "o", status: "active", suspendedKind: null, estado: "trial", criadaEm: em(-2), trialAte: em(12), idioma: "es", fuso: "America/Asuncion",
-  dono: { id: "u", email: "a@b.test" }, entrou: false, conectou: false, atendendo: false, falta: "Criar a senha e entrar", enviadas: {}, ...p,
+  dono: { id: "u", email: "a@b.test" }, nome: null, entrou: false, conectou: false, atendendo: false, falta: "Criar a senha e entrar", enviadas: {}, ...p,
 });
 const ETAPAS: EtapaDoFunil[] = [
   { id: "registrado", slug: "registrado", position: 1000, is_won: false, is_lost: false },

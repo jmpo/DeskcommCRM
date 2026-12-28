@@ -21,6 +21,11 @@ const O_QUE_FALTA: Record<string, string> = {
   "invite-team": "Convidar a equipe",
 };
 
+/** Parou antes de ver o atendente pronto: ainda não é hora de falar em conectar o WhatsApp. */
+export function faltaTreinar(falta: string | null): boolean {
+  return falta !== null && [O_QUE_FALTA.welcome, O_QUE_FALTA["setup-ai"], O_QUE_FALTA.testar].includes(falta);
+}
+
 export interface FatosDoInicio {
   entrou: boolean;
   conectou: boolean;
