@@ -198,6 +198,9 @@ test("[P0] o formulário do site cria a conta em teste, sem cartão, e o sistema
     const segundaVez = await encurtar();
     await rodarCronDaCobranca(request);
     expect(await fimDoTeste(), "os dias a mais são uma vez só").toBe(segundaVez);
+    // Daqui em diante ela está no começo do teste, sem o aviso dos últimos dias na frente.
+    const recomecar = await db.from("cobranca_assinaturas").update({ trial_ate: daquiA(12) }).eq("organization_id", org);
+    if (recomecar.error) throw recomecar.error;
 
     // ── 2b. O primeiro uso, no celular ──────────────────────────────────────
     const chave = await db.from("ai_provider_credentials").insert({
@@ -246,6 +249,7 @@ test("[P0] o formulário do site cria a conta em teste, sem cartão, e o sistema
     const progresso = cel.getByTestId("progresso-da-guia");
     await expect(guia.getByRole("heading", { name: "¡Hola, Ana!" })).toBeVisible();
     await expect(progresso).toHaveText("2 de 6 listos");
+    await expect(guia.getByText("12 días de prueba")).toBeVisible();
     await expect(cel.getByTestId("painel-numero")).toBeVisible();
     await foto("3-primeros-pasos");
     const conversa = new URL((await guia.getByRole("link", { name: /Escríbanos por WhatsApp/ }).getAttribute("href")) ?? "");
@@ -274,7 +278,7 @@ test("[P0] o formulário do site cria a conta em teste, sem cartão, e o sistema
     await expect(passo("Ligar o atendente")).toBeVisible();
     await inicio.screenshot({ path: `${EVIDENCIA}/painel-onde-o-cliente-parou.png` });
     await page.goto(`/admin/tenants?q=${sufixo}`);
-    await expect(page.getByRole("row", { name: new RegExp(`Tienda ${sufixo}`) })).toContainText("Falta:");
+    await expect(page.getByRole("row", { name: new RegExp(`Tienda ${sufixo}`) })).toContainText("Falta: Conectar o WhatsApp");
     await page.screenshot({ path: `${EVIDENCIA}/painel-lista-com-o-passo.png` });
 
     // Conectar com um código: o número já veio do formulário.

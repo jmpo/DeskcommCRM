@@ -1,9 +1,9 @@
 # Teste grátis pelo seu site, sem cartão
 
 O seu site tem um formulário, a pessoa preenche e a conta dela nasce na sua instalação, em teste
-grátis e **sem pedir cartão**. Ela recebe um e-mail para criar a senha, entra e cai no assistente
-que conecta o WhatsApp e monta o atendente. Quando o teste acaba, o sistema convida a assinar e,
-sem pagamento, bloqueia.
+grátis e **sem pedir cartão**. Ela recebe um e-mail com o botão para entrar, conta o que vende, vê o
+atendente responder e já está dentro do sistema, onde uma guia mostra o que falta. A senha é o último
+passo. Quando o teste acaba, o sistema convida a assinar e, sem pagamento, bloqueia.
 
 Prefere pedir o cartão antes? É outro caminho: [Vender pelo seu site, antes do
 cadastro](cobranca.md#vender-pelo-seu-site-antes-do-cadastro-polar).
@@ -54,8 +54,8 @@ Content-Type: application/json
 |---|---|
 | `integration` | O nome do seu formulário, sempre o mesmo. Letras minúsculas, números e hífen |
 | `external_id` | O que identifica a pessoa. Com o número de WhatsApp aqui, cada número ganha **um** teste |
-| `access_email` | `true` é o que faz a pessoa receber o link de criar a senha. Sem ele, a rota é a de integração entre sistemas e devolve uma chave de API |
-| `access_link` | Opcional. `true` devolve em `access_link` o link de criar a senha, para o seu site mostrar um botão. Só na criação da conta, nunca numa repetição |
+| `access_email` | `true` é o que faz a pessoa receber o link de entrar. Sem ele, a rota é a de integração entre sistemas e devolve uma chave de API |
+| `access_link` | Opcional. `true` devolve em `access_link` o link de entrar, para o seu site mostrar um botão. Só na criação da conta, nunca numa repetição |
 | `locale`, `timezone`, `country` | Opcionais. Com que idioma, fuso e moeda a empresa nasce |
 | `business_type`, `owner_phone` | Opcionais: o ramo e o WhatsApp que a pessoa já escreveu no seu formulário. O assistente os mostra em vez de perguntar de novo (seção 5) |
 | `client_ip` | Opcional, e recomendado: o IP de quem preencheu. Limita a 5 pedidos por hora |
@@ -71,13 +71,14 @@ Content-Type: application/json
 Guarde os dados da pessoa **mesmo quando a conta não nasce**: é com eles que você a procura.
 
 **O botão de entrar na hora.** Muita gente preenche o formulário e não abre o e-mail. Com `access_link`,
-a página de obrigado mostra **Criar minha senha** e a pessoa segue ali mesmo. O preço: o e-mail foi só
+a página de obrigado mostra **Entrar na minha conta** e a pessoa segue ali mesmo. O preço: o e-mail foi só
 digitado, e quem o errou entra numa conta ligada a um endereço que não é seu. O dono do endereço a
 retoma por **Esqueci minha senha**, que troca a senha e encerra todas as sessões. Se isso não serve ao
 seu caso, não peça `access_link`: a entrada fica só pelo link que chega na caixa da pessoa.
 
-O link do primeiro acesso, no botão e no e-mail, vale 30 dias e deixa de funcionar quando a senha é
-criada.
+O link do primeiro acesso, no botão e no e-mail, entra sem pedir senha, quantas vezes a pessoa precisar.
+Vale 30 dias e deixa de funcionar quando ela cria a senha. Até lá, **quem tem o link entra na conta**: o
+e-mail pede que não seja encaminhado, e você só deve mandá-lo à própria pessoa.
 
 ## 3. O teto de IA no teste
 
@@ -99,26 +100,31 @@ dias e US$ 0,03 por conversa, são US$ 12,60.
 | Cerca de 48 h depois do último aviso | A empresa é suspensa: a IA cala, o acesso é bloqueado e a tela oferece só pagar. Os dados ficam guardados |
 | Pagou | Volta na hora |
 
-## 5. O primeiro uso, sem travar no telefone
+## 5. O primeiro uso: dois passos e a pessoa está dentro
 
-Em teste grátis, o assistente mostra o atendente respondendo **antes** de pedir o WhatsApp. A ordem é:
-empresa, treinar, conversar com ele na tela, conectar, funil e equipe. Fora do teste, o telefone segue logo
-depois da empresa.
+Quem tem um plano (em teste ou pago) não passa pelo assistente de várias telas. São duas:
 
-- **O que o seu formulário já perguntou não se pergunta de novo.** O primeiro passo mostra o nome, o ramo e o
-  país, com um botão **Mudar**, e quem deixa a pergunta em branco segue com o ramo do cadastro. No passo do
-  telefone, o número vem escrito. Os termos ela aceita ao continuar, com os links à vista.
-- **Uma pergunta só.** A pessoa conta o que vende, e a IA escreve as instruções do atendente para ela ler e
-  corrigir, com até três perguntas do ramo, todas opcionais. Usa o modelo e o teto de gasto da empresa em
-  teste. O pedido proíbe inventar preço, horário ou endereço; sem IA, o passo segue com o texto de sempre.
-- **Duas formas de conectar, com o mesmo destaque.** Com código QR serve o WhatsApp comum e leva uns 2
-  minutos; no próprio celular, um código no lugar do QR. Com a API oficial da Meta, a pessoa entra com o
-  Facebook da empresa e confirma: é a recomendada para o dia a dia. Dá para trocar depois.
-- **Conectar não liga a IA.** Todo número nasce em modo de teste. No fim do assistente, e em Primeiros
-  passos, a pessoa autoriza um celular para testar ou coloca o atendente para responder a todos.
+1. **O que você vende.** Uma pergunta, com exemplos para tocar e mudar. O nome, o país e o idioma vieram do seu
+   formulário e não são pedidos de novo. Os termos ela aceita ao continuar, com os links à vista.
+2. **Veja ele atender.** A IA escreve as instruções do atendente com essa linha, e a pessoa faz de cliente: a
+   mensagem já está escrita, é só enviar. Usa o modelo e o teto de gasto da empresa em teste. O pedido proíbe
+   inventar preço, horário ou endereço.
+
+Depois disso ela entra no sistema, em **Primeiros passos**. Cada item se marca sozinho e se resolve ali mesmo:
+
+- **Conectar o WhatsApp**, de três formas: com um código, quando o WhatsApp está no próprio celular; com um QR,
+  quando ela abre o sistema em outra tela; ou pelo número oficial da Meta, entrando com o Facebook da empresa. O
+  número do formulário já vem escrito. Dá para trocar depois.
+- **Acrescentar preços e horários**, que vão para a memória da empresa (IA › Memória).
+- **Ativar as respostas.** Conectar não liga a IA: todo número nasce em modo de teste. A pessoa autoriza um
+  celular para testar ou coloca o atendente para responder a todos.
+- **Criar a senha**, por último, com 6 caracteres ou mais.
+
+Empresas isentas de cobrança e instalações que não cobram seguem no assistente completo, com a senha primeiro.
+
 - **WhatsApp de ajuda.** Em `/admin/cobranca`, aba **Régua**, escreva o seu número com o código do país. Ele
-  aparece em todos os passos e nos e-mails de ajuda, com a mensagem já escrita: a empresa e o passo em que a
-  pessoa parou. Vazio, não aparece.
+  aparece nas telas do início, em Primeiros passos e nos e-mails de ajuda, com a mensagem já escrita: a empresa e
+  o passo em que a pessoa parou. Vazio, não aparece.
 
 ## 6. Recuperar quem parou no meio
 
@@ -130,7 +136,7 @@ cada passo do início com o que a pessoa preencheu nele.
 
 | Botão | Para quem | O que faz |
 |---|---|---|
-| **Reenviar acesso por e-mail** | Quem nunca criou a senha (selo "Nunca entrou") | Manda de novo o link de criar a senha |
+| **Reenviar acesso por e-mail** | Quem nunca criou a senha | Manda de novo o link de entrar |
 | **Copiar link de acesso** | Quem nunca criou a senha | Mostra o link para você mandar pelo WhatsApp. Mande só para a própria pessoa: quem abre entra na conta |
 | **Enviar redefinição de senha** | Quem já tem senha | Manda a redefinição ao e-mail da pessoa. O link nunca aparece para você |
 
@@ -144,9 +150,11 @@ As três nascem desligadas.
 
 | A pessoa | Quando | O botão leva a |
 |---|---|---|
-| Não entrou | 1 dia depois do cadastro, e de novo no 3º dia | Criar a senha |
+| Não entrou | 1 dia depois do cadastro, e de novo no 3º dia | A conta, sem senha |
 | Entrou e não conectou o WhatsApp | No dia seguinte | O passo em que ela parou |
 | Conectou e o atendente não responde | No dia seguinte | Primeiros passos |
+
+Quem ainda não criou a senha recebe em todos eles o link que entra direto; quem já criou, o endereço de sempre.
 
 Param quando o atendente está no ar e nos 3 últimos dias, em que o aviso é o da régua.
 

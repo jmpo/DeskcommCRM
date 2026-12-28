@@ -221,8 +221,8 @@ começa o teste grátis do plano e a conta nasce sozinha:
 2. Quem clica cai no checkout do Polar, no idioma do navegador, com os dias de teste do plano. No teste
    nada é cobrado no dia: a primeira cobrança sai quando ele acaba, se a pessoa não cancelar.
 3. Com o cartão confirmado, o sistema cria a empresa (idioma, moeda e fuso pelo país do pagamento),
-   liga a assinatura e manda um **e-mail para criar a senha**. A pessoa entra e cai no assistente que
-   conecta o WhatsApp e monta o atendente.
+   liga a assinatura e manda um **e-mail com o botão para entrar**. A pessoa conta o que vende, vê o
+   atendente responder e segue pela guia de [Primeiros passos](teste-pelo-site.md#5-o-primeiro-uso-dois-passos-e-a-pessoa-está-dentro).
 
 O que saber:
 

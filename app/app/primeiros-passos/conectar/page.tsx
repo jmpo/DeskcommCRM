@@ -5,13 +5,13 @@ import { fonteDoInicio } from "@/app/fonte-do-inicio";
 import { loadOnboardingState } from "@/app/actions/onboarding/_shared";
 import { requireAuth, resolveActiveOrg } from "@/lib/auth/server";
 import { roleAtLeast } from "@/lib/auth/types";
+import { peloCelularDisponivel } from "@/lib/channels/conexao-pelo-celular";
 import { umCliqueDisponivel } from "@/lib/channels/conexao-um-clique";
 import { nomeCurtoDaSessao } from "@/lib/channels/nome-da-sessao";
 import { listSelectableChannels } from "@/lib/channels/selectable";
 import { ROTA_DA_GUIA } from "@/lib/onboarding/rotas-da-guia";
 import { telefoneDeExemplo } from "@/lib/onboarding/telefone-de-exemplo";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { getWahaClient } from "@/lib/waha/client";
 
 import { ConectarWhatsapp } from "./_client";
 
@@ -32,7 +32,7 @@ export default async function ConectarPage({ searchParams }: { searchParams: Pro
     listSelectableChannels(createAdminClient(), org.orgId).then((c) => c.length > 0, () => false),
     loadOnboardingState(org.orgId).then((r) => r.state.cadastro?.telefone, () => undefined),
   ]);
-  const peloCelular = getWahaClient() !== null;
+  const peloCelular = peloCelularDisponivel();
   // Já conectou (outra aba, ou o botão de voltar do navegador): a guia mostra o próximo
   // passo. A volta da Meta é a exceção — é aqui que ela se conclui.
   if (conectado && !volta) redirect(ROTA_DA_GUIA);

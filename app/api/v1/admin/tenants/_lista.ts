@@ -24,7 +24,13 @@
 import { z } from "zod";
 
 import type { AdminTenantRow } from "@/hooks/useAdminTenants";
+import { lerModoDeAcessoDaIa } from "@/lib/ai/elegibilidade/pre-go-live";
+import { ARCHIVED_AT } from "@/lib/channels/archived";
+import { PROVIDERS_DE_MENSAGEM } from "@/lib/channels/capabilities";
+import { lerEstadoDoCanal } from "@/lib/channels/estado";
 import { env } from "@/lib/env";
+import { logger } from "@/lib/logger";
+import { DIAS_DA_FAIXA_DA_GUIA } from "@/lib/onboarding/guia-de-inicio";
 import { ondeParou } from "@/lib/onboarding/onde-parou";
 import { onboardingStateSchema } from "@/lib/schemas/onboarding";
 import type { createAdminClient } from "@/lib/supabase/admin";
@@ -79,13 +85,54 @@ type LinhaLida = AdminTenantRow & {
   cobranca_assinaturas?: { estado: string } | { estado: string }[] | null;
 };
 
+type CanaisDoInicio = Map<string, { conectou: boolean; atendendo: boolean }>;
+
+const comPlano = (row: LinhaLida) =>
+  Boolean(Array.isArray(row.cobranca_assinaturas) ? row.cobranca_assinaturas[0] : row.cobranca_assinaturas);
+
+/** Terminou os dois passos do início curto há pouco: o que falta (conectar, ativar) mora na guia, não no wizard. */
+const estaNaGuia = (row: LinhaLida) =>
+  row.status === "active" &&
+  row.onboarded_at !== null &&
+  comPlano(row) &&
+  Date.now() - Date.parse(row.onboarded_at) < DIAS_DA_FAIXA_DA_GUIA * 86_400_000;
+
 /** Fork: quem ainda está no início sai com o passo em que parou. O estado bruto fica no servidor. */
-function comOndeParou({ onboarding_state, cobranca_assinaturas, ...row }: LinhaLida): AdminTenantRow {
-  if (row.status !== "active" || row.onboarded_at !== null) return row;
-  const assinatura = Array.isArray(cobranca_assinaturas) ? cobranca_assinaturas[0] : cobranca_assinaturas;
+function comOndeParou(linha: LinhaLida, canais: CanaisDoInicio | null): AdminTenantRow {
+  const { onboarding_state, cobranca_assinaturas: _assinatura, ...row } = linha;
+  const naGuia = estaNaGuia(linha);
+  if (row.status !== "active" || (row.onboarded_at !== null && !naGuia)) return row;
+  // "Não consegui ler" não é "não conectou".
+  if (naGuia && !canais) return row;
   const lido = onboardingStateSchema.safeParse(onboarding_state ?? {});
-  const ctx = { lojaLigada: env.NUVEMSHOP_ENABLED, curto: assinatura !== undefined && assinatura !== null };
-  return { ...row, falta: ondeParou(lido.success ? lido.data : {}, ctx, { terminou: false }) };
+  const ctx = { lojaLigada: env.NUVEMSHOP_ENABLED, curto: comPlano(linha) };
+  const daConta = canais?.get(row.id) ?? { conectou: false, atendendo: false };
+  return {
+    ...row,
+    falta: ondeParou(lido.success ? lido.data : {}, ctx, naGuia ? { terminou: true, fatos: { entrou: true, ...daConta } } : { terminou: false }),
+  };
+}
+
+/** Uma consulta para a página inteira, e nenhuma quando ninguém nela está na guia. `null` = não deu para ler. */
+async function lerCanaisDoInicio(admin: ReturnType<typeof createAdminClient>, orgs: string[]): Promise<CanaisDoInicio | null> {
+  const canais: CanaisDoInicio = new Map();
+  if (orgs.length === 0) return canais;
+  const { data, error } = await admin
+    .from("channel_sessions")
+    .select("organization_id, status, metadata")
+    .in("organization_id", orgs)
+    .in("provider", [...PROVIDERS_DE_MENSAGEM])
+    .is(ARCHIVED_AT, null);
+  if (error) {
+    logger.warn("lista de empresas: não li os canais de quem está na guia", { detalhe: error.message });
+    return null;
+  }
+  for (const c of data ?? []) {
+    if (!lerEstadoDoCanal(c.status).utilizavel) continue;
+    const aberto = lerModoDeAcessoDaIa(c.metadata) !== "pre_go_live";
+    canais.set(c.organization_id, { conectou: true, atendendo: aberto || Boolean(canais.get(c.organization_id)?.atendendo) });
+  }
+  return canais;
 }
 
 export interface PaginaDeTenants {
@@ -147,7 +194,9 @@ export async function listarTenants(
   const { data, error } = await query;
   if (error) return { page: [], has_more: false, nextCursor: null, error };
 
-  const rows = ((data ?? []) as unknown as LinhaLida[]).map(comOndeParou);
+  const lidas = (data ?? []) as unknown as LinhaLida[];
+  const canais = await lerCanaisDoInicio(admin, lidas.filter(estaNaGuia).map((r) => r.id));
+  const rows = lidas.map((r) => comOndeParou(r, canais));
   const has_more = rows.length > limit;
   const page = has_more ? rows.slice(0, limit) : rows;
 
