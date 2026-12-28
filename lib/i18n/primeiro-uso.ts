@@ -23,17 +23,17 @@ export const TEXTOS_PRIMEIRO_USO = {
     en: "You're on your phone, so use the code: you can't scan your own screen.",
   },
   "Escreva aqui o número deste WhatsApp e toque em «Gerar código».": { es: "Escriba aquí el número de este WhatsApp y toque «Generar código».", en: "Enter this WhatsApp's number here and tap “Generate code”." },
-  "O WhatsApp manda um aviso para esse celular: toque nele e digite o código.": {
-    es: "WhatsApp manda un aviso a ese celular: tóquelo y escriba el código.",
-    en: "WhatsApp sends a notification to that phone: tap it and type the code.",
+  "Não escaneie nada: embaixo, toque em «Conectar com número de telefone» e digite o código.": {
+    es: "No escanee nada: abajo, toque «Vincular con el número de teléfono» y escriba el código.",
+    en: "Don't scan anything: at the bottom, tap “Link with phone number instead” and type the code.",
   },
-  "Se o aviso não chegar, abra o WhatsApp › Aparelhos conectados › Conectar um aparelho › «Conectar com número de telefone». No Android fica nos três pontinhos; no iPhone, em Configurações.": {
-    es: "Si el aviso no llega, abra WhatsApp › Dispositivos vinculados › Vincular un dispositivo › «Vincular con el número de teléfono». En Android está en los tres puntitos; en iPhone, en Configuración.",
-    en: "If it doesn't arrive, open WhatsApp › Linked devices › Link a device › “Link with phone number instead”. On Android it's under the three dots; on iPhone, in Settings.",
+  "Copie o código e abra o WhatsApp › Aparelhos conectados › Conectar um aparelho. No Android fica nos três pontinhos; no iPhone, em Configurações.": {
+    es: "Copie el código y abra WhatsApp › Dispositivos vinculados › Vincular un dispositivo. En Android está en los tres puntitos; en iPhone, en Configuración.",
+    en: "Copy the code and open WhatsApp › Linked devices › Link a device. On Android it's under the three dots; on iPhone, in Settings.",
   },
-  "Vale dois minutos. Copie e toque no aviso que o WhatsApp mandou para esse celular: ele abre direto onde se digita o código.": {
-    es: "Dura dos minutos. Cópielo y toque el aviso que WhatsApp le mandó a ese celular: abre directo donde se escribe el código.",
-    en: "It lasts two minutes. Copy it and tap the notification WhatsApp sent to that phone: it opens right where you type the code.",
+  "Vale dois minutos: copie e vá direto para o WhatsApp, com os passos aqui embaixo.": {
+    es: "Dura dos minutos: cópielo y vaya directo a WhatsApp, con los pasos de aquí abajo.",
+    en: "It lasts two minutes: copy it and go straight to WhatsApp, with the steps below.",
   },
   "Use este mesmo código: se você pedir outro, este deixa de valer.": {
     es: "Use este mismo código: si pide otro, este deja de valer.",
