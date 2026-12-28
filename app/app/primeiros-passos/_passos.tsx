@@ -199,7 +199,7 @@ function PrecosEHorarios({ esqueleto }: { esqueleto: string[] }) {
           {salvando ? t("Salvando...") : t("Salvar")}
         </button>
         <Link href="/app/ai/knowledge" className="ini-botao ini-botao-medio ini-botao-claro">
-          {t("Tenho um arquivo ou uma lista")}
+          {t("Enviar um arquivo")}
         </Link>
       </div>
     </form>
@@ -224,7 +224,7 @@ function AtivarRespostas({ canal, publicado, telefoneExemplo, aoAbrir }: Pick<Pr
       </>
     );
   }
-  if (publicado) return <LigarAtendente canalId={canal.id} telefone={canal.telefone} telefoneExemplo={telefoneExemplo} />;
+  if (publicado) return <LigarAtendente canalId={canal.id} telefone={canal.telefone} telefoneExemplo={telefoneExemplo} solto />;
   return (
     <>
       <p>{t("Seu assistente ainda está em rascunho. Ative para ele poder responder por este número.")}</p>

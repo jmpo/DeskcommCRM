@@ -268,6 +268,8 @@ test("[P0] o formulário do site cria a conta em teste, sem cartão, e o sistema
     await pc.waitForURL(/\/app\/primeiros-passos$/, { timeout: 60_000 });
     await expect(pc.getByTestId("painel-numero").getByRole("link", { name: "Escanear el QR" })).toBeVisible();
     await pc.screenshot({ path: `${EVIDENCIA}/pc-1-primeros-pasos.png`, fullPage: true });
+    await pc.evaluate(() => document.documentElement.setAttribute("data-theme", "dark"));
+    await pc.screenshot({ path: `${EVIDENCIA}/pc-2-tema-oscuro.png`, fullPage: true });
     await outroAparelho.close();
 
     // Do outro lado, quem oferece o teste vê onde ela está e o que já contou.

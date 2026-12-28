@@ -30,6 +30,12 @@
   --ini-rosa: #fbe6e4;
   --ini-erro: #9b1c1c;
   --ini-curva: cubic-bezier(0.22, 1, 0.36, 1);
+  /* Os botões e campos comuns que aparecem aqui dentro falam a mesma cor. */
+  --color-accent: var(--ini-acao);
+  --color-accent-hover: var(--ini-acao-forte);
+  --color-accent-soft: var(--ini-suave);
+  --color-accent-fg: var(--ini-sobre-acao);
+  --accent-foreground: var(--ini-sobre-acao);
   font-family: var(--fonte-do-inicio), ui-sans-serif, system-ui, sans-serif;
   color: var(--ini-tinta);
   color-scheme: light;

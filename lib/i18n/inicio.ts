@@ -75,7 +75,7 @@ export const TEXTOS_INICIO = {
   "Complete o que souber. É com isto que ele responde quando perguntarem.": { es: "Complete lo que sepa. Con esto contesta cuando le pregunten.", en: "Fill in what you can. This is what it answers with when people ask." },
   "Preços": { es: "Precios", en: "Prices" },
   "Entregas": { es: "Envíos", en: "Delivery" },
-  "Tenho um arquivo ou uma lista": { es: "Tengo un archivo o una lista", en: "I have a file or a list" },
+  "Enviar um arquivo": { es: "Subir un archivo", en: "Upload a file" },
   "Primeiro conecte o seu WhatsApp. Depois, aqui mesmo, você decide quando ele começa a responder.": {
     es: "Primero conecte su WhatsApp. Después, aquí mismo, usted decide cuándo empieza a contestar.",
     en: "Connect your WhatsApp first. Then, right here, you decide when it starts answering.",
