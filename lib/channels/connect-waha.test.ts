@@ -48,7 +48,7 @@ function fixture(linha: Partial<typeof channel> & { phone_number?: string | null
       return builder;
     }),
   } as unknown as SupabaseClient;
-  const transport = { getVerifiedSession: vi.fn(async (): Promise<{ status: string } | null> => null), logoutSession: vi.fn(async () => {}),
+  const transport = { getVerifiedSession: vi.fn(async (): Promise<{ name: string; status: string } | null> => null), logoutSession: vi.fn(async () => {}),
     createSession: vi.fn(async (nome: string) => ({ created: true, session: { name: nome, status: "STOPPED" } })),
     startExistingSession: vi.fn(async (nome: string) => ({ name: nome, status: "SCAN_QR_CODE" })),
     deleteSession: vi.fn(async () => {}), stopSession: vi.fn(async () => {}) };
@@ -150,7 +150,7 @@ describe("conexão recuperável", () => {
   });
   it("pedir outro código logo depois de conectar não derruba o número", async () => {
     const f = fixture(); jaExiste(f, "WORKING");
-    f.transport.getVerifiedSession.mockResolvedValue({ status: "WORKING" });
+    f.transport.getVerifiedSession.mockResolvedValue({ name: "owned", status: "WORKING" });
     f.transport.startExistingSession.mockImplementation(async (nome: string) => ({ name: nome, status: "WORKING" }));
     expect((await connectWahaChannel(f.db, f.db, f.transport, { ...f.input, restart: true })).channel.status).toBe("WORKING");
     expect(passos(f)).toEqual(["createSession", "startExistingSession"]);
