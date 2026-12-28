@@ -7,6 +7,7 @@ import { requireAuth, resolveActiveOrg } from "@/lib/auth/server";
 import { roleAtLeast } from "@/lib/auth/types";
 import { peloCelularDisponivel } from "@/lib/channels/conexao-pelo-celular";
 import { umCliqueDisponivel } from "@/lib/channels/conexao-um-clique";
+import { lerEstadoDoCanal } from "@/lib/channels/estado";
 import { nomeCurtoDaSessao } from "@/lib/channels/nome-da-sessao";
 import { listSelectableChannels } from "@/lib/channels/selectable";
 import { ROTA_DA_GUIA } from "@/lib/onboarding/rotas-da-guia";
@@ -29,7 +30,8 @@ export default async function ConectarPage({ searchParams }: { searchParams: Pro
 
   const [oficial, conectado, telefoneDoCadastro] = await Promise.all([
     umCliqueDisponivel().catch(() => false),
-    listSelectableChannels(createAdminClient(), org.orgId).then((c) => c.length > 0, () => false),
+    // Conectado, e não "existe": quem pediu um código e largou no meio já tem a linha, e precisa voltar aqui.
+    listSelectableChannels(createAdminClient(), org.orgId).then((c) => c.some((x) => lerEstadoDoCanal(x.status).utilizavel), () => false),
     loadOnboardingState(org.orgId).then((r) => r.state.cadastro?.telefone, () => undefined),
   ]);
   const peloCelular = peloCelularDisponivel();
