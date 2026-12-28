@@ -210,7 +210,7 @@ export function PairingOptions({
                 {copiado ? t("Copiado.") : t("Copiar código")}
               </Button>
               <p className="text-sm">
-                {t("Vale poucos minutos: copie e vá direto para o WhatsApp.")}
+                {t("Vale dois minutos. Copie e toque no aviso que o WhatsApp mandou para esse celular: ele abre direto onde se digita o código.")}
               </p>
               <p className="text-sm">{t("Use este mesmo código: se você pedir outro, este deixa de valer.")}</p>
               <p className="text-xs text-muted-foreground">
@@ -220,12 +220,12 @@ export function PairingOptions({
           )}
           <ol className="list-decimal space-y-1 pl-5 text-sm text-muted-foreground">
             <li>{t("Escreva aqui o número deste WhatsApp e toque em «Gerar código».")}</li>
+            <li>{t("O WhatsApp manda um aviso para esse celular: toque nele e digite o código.")}</li>
             <li>
               {t(
-                "No celular, abra o WhatsApp › Aparelhos conectados › Conectar um aparelho. No Android fica nos três pontinhos; no iPhone, em Configurações.",
+                "Se o aviso não chegar, abra o WhatsApp › Aparelhos conectados › Conectar um aparelho › «Conectar com número de telefone». No Android fica nos três pontinhos; no iPhone, em Configurações.",
               )}
             </li>
-            <li>{t("Toque em «Conectar com número de telefone» e digite o código.")}</li>
           </ol>
           <p className="text-xs text-muted-foreground">
             {t("Se essa opção não aparecer no celular, use o QR Code.")}
