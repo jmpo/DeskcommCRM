@@ -5094,6 +5094,7 @@ Spec: `tests/e2e/teste-gratis-sem-cartao.spec.ts` (bloco 2b, 390×844).
 | No assistente completo, "Começar a usar" fica acima das explicações, sai dele e abre Primeiros passos | `tests/unit/fim-do-onboarding-nao-afirma-o-que-nao-entregou.test.tsx` | CI |
 | A IA escreve as instruções do atendente com a linha que a pessoa escreveu; no assistente completo ela as lê e corrige | `lib/onboarding/preparar-atendente.test.ts` + `tests/unit/onboarding-treino-escrito.test.tsx` + `app/actions/onboarding/prepararTreino.test.ts` | CI |
 | O dono vê, na lista e na ficha da empresa, o passo que falta e o que a pessoa preencheu em cada um | `tests/e2e/teste-gratis-sem-cartao.spec.ts` + `app/api/v1/admin/tenants/[id]/inicio/route.test.ts` | CI |
+| O dono percorre o início inteiro em Administração › Início do cliente, sem abrir uma conta; nada do que toca é gravado, e o navegador recusa qualquer pedido que saia dali | `tests/e2e/teste-gratis-sem-cartao.spec.ts` + `tests/unit/previa-do-inicio.test.tsx` | CI |
 | Último dia sem conectar: ganha os dias a mais uma vez só; na segunda rodada nada muda | idem + `lib/cobranca/recuperacao-do-teste.test.ts` | CI |
 | "Não me chegou o e-mail": o dono copia o link na ficha da empresa e a pessoa entra com ele; com senha criada, só resta a redefinição por e-mail | `tests/e2e/teste-gratis-sem-cartao.spec.ts` + `app/api/v1/admin/tenants/[id]/members/[userId]/access-link/route.test.ts` | CI |
 

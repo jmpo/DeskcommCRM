@@ -122,6 +122,10 @@ Depois disso ela entra no sistema, em **Primeiros passos**. Cada item se marca s
 
 Empresas isentas de cobrança e instalações que não cobram seguem no assistente completo, com a senha primeiro.
 
+**Para ver essas telas sem se cadastrar**, abra **Administração › Início do cliente**. São as mesmas do cliente, no
+celular ou no computador, com uma empresa de exemplo: dá para tocar nos botões, e nada é gravado, enviado nem
+cobrado.
+
 - **WhatsApp de ajuda.** Em `/admin/cobranca`, aba **Régua**, escreva o seu número com o código do país. Ele
   aparece nas telas do início, em Primeiros passos e nos e-mails de ajuda, com a mensagem já escrita: a empresa e
   o passo em que a pessoa parou. Vazio, não aparece.

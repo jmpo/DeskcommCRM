@@ -283,6 +283,39 @@ test("[P0] o formulário do site cria a conta em teste, sem cartão, e o sistema
     await expect(page.getByRole("row", { name: new RegExp(`Tienda ${sufixo}`) })).toContainText("Falta: Conectar o WhatsApp");
     await page.screenshot({ path: `${EVIDENCIA}/painel-lista-com-o-passo.png` });
 
+    // O dono percorre as mesmas telas sem abrir uma conta: tudo de exemplo, e nada sai dali.
+    await page.goto("/admin/dashboard");
+    await page.getByRole("link", { name: "Início do cliente" }).click();
+    const passo = page.getByTestId("inicio-do-cliente");
+    const tela = page.frameLocator("iframe");
+    await expect(tela.getByRole("heading", { name: "Sua conta já está pronta" })).toBeVisible();
+    await page.screenshot({ path: `${EVIDENCIA}/painel-ver-o-inicio-no-celular.png`, fullPage: true });
+    const saiu: string[] = [];
+    page.on("request", (r) => void (r.method() !== "GET" && r.frame() !== page.mainFrame() && saiu.push(r.url())));
+    await tela.getByRole("button", { name: "Entrar" }).click();
+    await expect(passo).toContainText("2. Conta o que vende");
+    await tela.getByRole("button", { name: "Comida" }).click();
+    await tela.getByRole("button", { name: "Preparar meu assistente" }).click();
+    await tela.getByRole("button", { name: "Enviar" }).click();
+    await expect(tela.getByText("Olá! Claro que sim. O que você gostaria de pedir?")).toBeVisible();
+    await tela.getByRole("button", { name: "Entrar no meu sistema" }).click();
+    await tela.getByRole("link", { name: "Conectar agora" }).click();
+    await tela.getByRole("button", { name: "Pedir meu código" }).click();
+    await tela.getByRole("button", { name: "Gerar código" }).click();
+    await expect(tela.getByText("ABCD-1234")).toBeVisible();
+    await page.getByRole("button", { name: "Cria a senha" }).click();
+    await tela.getByLabel("Sua senha").fill("123456");
+    await tela.getByRole("button", { name: "Criar minha senha" }).click();
+    await expect(tela.getByTestId("guia-completa")).toBeVisible();
+    await page.getByRole("button", { name: "Entra no sistema" }).click();
+    await page.getByRole("button", { name: "No computador" }).click();
+    await expect(tela.getByRole("link", { name: "Escanear o QR" })).toBeVisible();
+    await page.screenshot({ path: `${EVIDENCIA}/painel-ver-o-inicio-no-computador.png`, fullPage: true });
+    // O navegador é quem garante: mesmo um pedido feito de dentro da prévia não sai.
+    const dentro = page.frames().find((f) => f.url().includes("/admin/previa-do-inicio"))!;
+    expect(await dentro.evaluate(() => fetch("/api/v1/health").then(() => "saiu", () => "recusado"))).toBe("recusado");
+    expect(saiu).toEqual([]);
+
     // Conectar com um código: o número já veio do formulário.
     let conectado = false;
     const canal = await db.from("channel_sessions").insert({
