@@ -145,13 +145,14 @@ export const TEMPLATES: readonly Template[] = [
       tituloPeso: "600", tituloEspaco: "-0.03em",
     },
     cores: {
+      // O topo é opaco: translúcido, deixaria ver a casca escura na quina redonda do painel.
       claro: {
         fundo: "#f3f6f2", superficie: "#ffffff", elevada: "#e8eee6",
         texto: "#102318", textoSuave: "#4f5b52", textoSutil: "#6c7a70", borda: "#dbe4da", bordaForte: "#c2d0c2",
         acento: "#157f3c",
         casca: `radial-gradient(420px 380px at 0% 0%, ${tinta(sec("#2f9e5a"), 42)}, transparent 70%), radial-gradient(420px 420px at 0% 100%, ${tinta(sec("#2f9e5a"), 20)}, transparent 70%), #0b231a`,
         cascaSutil: "#0b231a",
-        conteudo: "#f3f6f2", conteudoSombra: "none", topo: "rgb(243 246 242 / 0.9)",
+        conteudo: "#f3f6f2", conteudoSombra: "none", topo: "#f3f6f2",
         sombras: sombras("16 35 24", 1.1),
         menu: {
           fundo: "transparent", fundoSolido: "#0b231a", texto: "#e3f2e6", textoSuave: "#93b8a0", borda: "transparent",
@@ -165,7 +166,7 @@ export const TEMPLATES: readonly Template[] = [
         acento: "#57c97a",
         casca: `radial-gradient(420px 380px at 0% 0%, ${tinta(sec("#2f9e5a"), 30)}, transparent 70%), #06100b`,
         cascaSutil: "#06100b",
-        conteudo: "#0b1611", conteudoSombra: "none", topo: "rgb(11 22 17 / 0.88)",
+        conteudo: "#0b1611", conteudoSombra: "none", topo: "#0b1611",
         sombras: sombras("0 0 0", 4),
         menu: {
           fundo: "transparent", fundoSolido: "#081a12", texto: "#dcefe1", textoSuave: "#8aad97", borda: "transparent",
