@@ -3,7 +3,7 @@
  * cobrança. São três tarefas independentes, cada uma com sua chave em
  * /admin/cobranca › Régua, e as três nascem desligadas:
  *
- *  1. E-MAILS DE AJUDA: um por obstáculo, com o botão do passo que falta. Param
+ *  1. E-MAILS DE AJUDA: até três por obstáculo, em dias diferentes, com o botão do passo que falta. Param
  *     sozinhos quando o atendente está no ar e nos 3 últimos dias, em que quem fala
  *     é a régua (`trial_acabando`);
  *  2. O FUNIL DE QUEM VENDE (`funil-do-teste.ts`): o negócio de cada pessoa anda
@@ -30,13 +30,13 @@ import { normalizarIdioma, type Idioma } from "@/lib/i18n/idiomas";
 import { logger } from "@/lib/logger";
 import { ajudaDeQuemComeca } from "@/lib/onboarding/ajuda";
 import { lerFatosDaGuia } from "@/lib/onboarding/guia-de-inicio";
-import { ondeParou } from "@/lib/onboarding/onde-parou";
+import { faltaTreinar, ondeParou } from "@/lib/onboarding/onde-parou";
 import { ehOperante } from "@/lib/organizacao/operante";
 import { onboardingStateSchema } from "@/lib/schemas/onboarding";
 import type { createAdminClient } from "@/lib/supabase/admin";
 
 import { recuperacaoDoTeste } from "./configuracao";
-import { acompanharNoFunil } from "./funil-do-teste";
+import { acompanharNoFunil, contasQueDesistiram } from "./funil-do-teste";
 import { formatadorDeData } from "./fuso";
 import type { EstadoDaAssinatura } from "./vocabulario";
 
@@ -45,6 +45,8 @@ const DIA_MS = 24 * HORA_MS;
 /** Não chega a 24 h: a rodada é horária, e o segundo dia começa na mesma hora do primeiro. */
 const ESPERA_ENTRE_EMAILS_MS = 20 * HORA_MS;
 const SEGUNDO_CONVITE_MS = 3 * DIA_MS;
+/** O último e-mail oferece fazer junto: depois de uma semana, e nunca colado no anterior. */
+const FAZER_JUNTO_MS = 7 * DIA_MS;
 /** Nos últimos dias a régua já manda o aviso do fim do teste. */
 const SILENCIO_ANTES_DO_FIM_MS = 3 * DIA_MS;
 const PRIMEIRA_HORA = 9;
@@ -52,7 +54,7 @@ const ULTIMA_HORA = 19;
 // ponytail: teto por rodada; com mais de 500 testes ao mesmo tempo, paginar como `rodada.ts`.
 const TESTES_POR_RODADA = 500;
 
-export type AjudaDoTeste = "entrar" | "entrar_de_novo" | "conectar" | "publicar" | "mais_dias";
+export type AjudaDoTeste = "entrar" | "entrar_de_novo" | "treinar" | "conectar" | "conectar_de_novo" | "publicar" | "juntos" | "mais_dias";
 
 export interface SituacaoDoTeste {
   readonly organizationId: string;
@@ -64,6 +66,8 @@ export interface SituacaoDoTeste {
   readonly idioma: Idioma;
   readonly fuso: string | null;
   readonly dono: { id: string; email: string | null } | null;
+  /** Primeiro nome de quem se cadastrou, para a saudação; `null` = o e-mail sai sem ela. */
+  readonly nome: string | null;
   readonly entrou: boolean;
   readonly conectou: boolean;
   readonly atendendo: boolean;
@@ -77,6 +81,13 @@ function horaLocal(agora: Date, fuso: string | null): number {
   return Number(formatadorDeData("pt-BR", fuso, { hour: "2-digit", hourCycle: "h23" }).format(agora).replace(/\D/g, ""));
 }
 
+/** Só quando parece nome de gente: "Olá, 595981." ou "Olá, 🌸." é pior que nenhuma saudação. */
+export function primeiroNome(bruto: unknown): string | null {
+  const palavra = typeof bruto === "string" ? (bruto.trim().split(/\s+/)[0] ?? "") : "";
+  if (!/^\p{L}[\p{L}'’-]+$/u.test(palavra)) return null;
+  return palavra.charAt(0).toLocaleUpperCase() + palavra.slice(1).toLocaleLowerCase();
+}
+
 /** O e-mail que cabe agora, ou `null`. Pura: quem envia e grava é `mandarAjuda`. */
 export function ajudaQueCabe(s: SituacaoDoTeste, agora: Date): AjudaDoTeste | null {
   const t = agora.getTime();
@@ -88,12 +99,13 @@ export function ajudaQueCabe(s: SituacaoDoTeste, agora: Date): AjudaDoTeste | nu
   const ultima = Math.max(0, ...Object.values(s.enviadas).map((v) => Date.parse(v) || 0));
   if (Math.min(idade, t - ultima) < ESPERA_ENTRE_EMAILS_MS) return null;
 
-  if (!s.entrou) {
-    if (!s.enviadas.entrar) return "entrar";
-    return !s.enviadas.entrar_de_novo && idade >= SEGUNDO_CONVITE_MS ? "entrar_de_novo" : null;
+  const primeira: AjudaDoTeste = !s.entrou ? "entrar" : s.conectou ? "publicar" : faltaTreinar(s.falta) ? "treinar" : "conectar";
+  if (!s.enviadas[primeira]) return primeira;
+  if (primeira === "entrar" && !s.enviadas.entrar_de_novo) return idade >= SEGUNDO_CONVITE_MS ? "entrar_de_novo" : null;
+  if (primeira === "conectar" && !s.enviadas.conectar_de_novo) {
+    return t - Date.parse(s.enviadas.conectar!) >= SEGUNDO_CONVITE_MS ? "conectar_de_novo" : null;
   }
-  const falta: AjudaDoTeste = s.conectou ? "publicar" : "conectar";
-  return s.enviadas[falta] ? null : falta;
+  return !s.enviadas.juntos && idade >= FAZER_JUNTO_MS && t - ultima >= SEGUNDO_CONVITE_MS ? "juntos" : null;
 }
 
 /** No último dia do teste, quem ainda não conectou o WhatsApp ganha mais dias. Uma vez só. */
@@ -105,9 +117,19 @@ export function cabemMaisDias(s: SituacaoDoTeste, agora: Date): boolean {
 
 export function textoDaAjuda(
   ajuda: AjudaDoTeste,
-  o: { idioma: Idioma; marca: string; ate: string; linkDeEntrada: string; base: string },
+  o: { idioma: Idioma; marca: string; ate: string; linkDeEntrada: string; base: string; nome?: string | null; falta?: string | null },
 ): { titulo: string; corpo: string; botao: { rotulo: string; href: string } } {
-  const t = (s: string) => preencher(traduzir(s, o.idioma), { marca: o.marca, data: o.ate });
+  const texto = textoSemSaudacao(ajuda, o);
+  return o.nome ? { ...texto, corpo: `${preencher(traduzir("Olá, {nome}.", o.idioma), { nome: o.nome })} ${texto.corpo}` } : texto;
+}
+
+function textoSemSaudacao(
+  ajuda: AjudaDoTeste,
+  o: Parameters<typeof textoDaAjuda>[1],
+): ReturnType<typeof textoDaAjuda> {
+  const passo = traduzir(o.falta ?? "Ligar o atendente", o.idioma);
+  const t = (s: string) =>
+    preencher(traduzir(s, o.idioma), { marca: o.marca, data: o.ate, passo: passo.charAt(0).toLocaleLowerCase(o.idioma) + passo.slice(1) });
   switch (ajuda) {
     case "entrar":
       return {
@@ -132,6 +154,30 @@ export function textoDaAjuda(
           "Sua conta guardou o passo em que você parou. Primeiro você conversa com o atendente na tela, sem conectar nada. Depois conecta o WhatsApp com um código no celular, em uns 2 minutos, e ele só responde aos seus clientes quando você liberar.",
         ),
         botao: { rotulo: t("Continuar de onde parei"), href: `${o.base}/app` },
+      };
+    case "treinar":
+      return {
+        titulo: t("Conte o que o seu negócio vende"),
+        corpo: t(
+          "Conte o que você vende, quanto custa e em que horário atende. Com isso preparamos o seu atendente, e você conversa com ele na tela para ver como responde, sem conectar o seu WhatsApp.",
+        ),
+        botao: { rotulo: t("Continuar de onde parei"), href: `${o.base}/app` },
+      };
+    case "conectar_de_novo":
+      return {
+        titulo: t("O que faltou para conectar o seu WhatsApp?"),
+        corpo: t(
+          "Há dois jeitos: com um código no celular ou com a sua conta do Facebook, pela API oficial da Meta. Com o código, o seu WhatsApp continua funcionando no celular como sempre. O atendente só responde aos seus clientes quando você liberar. Se travou em alguma tela, escreva para a gente e fazemos juntos.",
+        ),
+        botao: { rotulo: t("Conectar meu WhatsApp"), href: `${o.base}/app` },
+      };
+    case "juntos":
+      return {
+        titulo: t("Vamos fazer juntos?"),
+        corpo: t(
+          "Seu teste grátis vai até {data} e falta um passo: {passo}. Escreva para a gente no WhatsApp e terminamos com você, ou continue de onde parou.",
+        ),
+        botao: { rotulo: t("Continuar de onde parei"), href: o.linkDeEntrada },
       };
     case "mais_dias":
       return {
@@ -202,6 +248,7 @@ export async function lerSituacaoDoTeste(admin: SupabaseClient, orgId: string): 
     idioma: normalizarIdioma(org.locale),
     fuso: org.timezone,
     dono: pessoa ? { id: pessoa.id, email: pessoa.email ?? null } : null,
+    nome: primeiroNome(pessoa?.user_metadata?.full_name),
     ...situacao,
     falta: ondeParou(inicio.success ? inicio.data : {}, { lojaLigada: env.NUVEMSHOP_ENABLED, verAntesDeConectar: true }, { terminou: org.onboarded_at != null, fatos: situacao }),
     enviadas: (org.settings?.ajuda_do_teste as SituacaoDoTeste["enviadas"] | undefined) ?? {},
@@ -283,6 +330,8 @@ async function escreverPara(s: SituacaoDoTeste, ajuda: AjudaDoTeste, agora: Date
     // Quem já criou a senha entra pela porta de sempre: o link de primeiro acesso não abre mais nada.
     linkDeEntrada: s.entrou ? `${base}/app` : linkDoPrimeiroAcesso(dono.id, agora.getTime()),
     base,
+    nome: s.nome,
+    falta: s.falta,
   });
   const ajudaNoWhatsApp = await ajudaDeQuemComeca();
   const convite = ajudaNoWhatsApp
@@ -318,7 +367,18 @@ export async function recuperarTestes(admin: SupabaseClient, agora = new Date())
     logger.error("cobranca.recuperacao_falhou", { organization_id: orgId, erro: e instanceof Error ? e.message : "desconhecido" });
   };
 
-  if (emails) {
+  // Quem o funil deu por perdido não recebe e-mail. Sem conseguir ler, a rodada não escreve a ninguém: a próxima tenta de novo.
+  let desistiram = new Set<string>();
+  let podeEscrever = emails;
+  if (emails && funilId !== null) {
+    try {
+      desistiram = await contasQueDesistiram(admin, funilId, agora);
+    } catch (e) {
+      podeEscrever = false;
+      falhou(null, e);
+    }
+  }
+  if (podeEscrever) {
     const { data, error } = await admin
       .from("cobranca_assinaturas")
       .select("organization_id")
@@ -328,6 +388,7 @@ export async function recuperarTestes(admin: SupabaseClient, agora = new Date())
       .limit(TESTES_POR_RODADA);
     if (error) falhou(null, new Error(`testes ilegíveis (${error.code ?? "sem_codigo"})`));
     for (const { organization_id: orgId } of (data ?? []) as { organization_id: string }[]) {
+      if (desistiram.has(orgId)) continue;
       try {
         const s = await ler(orgId);
         const ajuda = s && ajudaQueCabe(s, agora);
@@ -356,7 +417,7 @@ export async function recuperarTestes(admin: SupabaseClient, agora = new Date())
         // O funil, logo abaixo, já vê a data nova.
         const depois = { ...s, trialAte: ate, enviadas: { ...s.enviadas, mais_dias: agora.toISOString() } };
         lidas.set(orgId, Promise.resolve(depois));
-        if (emails && (await escreverPara(depois, "mais_dias", agora))) resumo.ajudas += 1;
+        if (podeEscrever && !desistiram.has(orgId) && (await escreverPara(depois, "mais_dias", agora))) resumo.ajudas += 1;
       } catch (e) {
         falhou(orgId, e);
       }

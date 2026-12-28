@@ -94,6 +94,28 @@ export function etapaDoPasso(passo: PassoDoFunil, atualId: string, etapas: reado
 type Negocio = { id: string; stage_id: string; custom_fields: Record<string, unknown> | null };
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
+/** As contas cujo negócio foi fechado como perdido: a pessoa desistiu ou pediu para não receber mais nada. */
+export async function contasQueDesistiram(admin: SupabaseClient, funilId: string, agora: Date): Promise<Set<string>> {
+  const { data: funil, error: erroDoFunil } = await admin.from("crm_pipelines").select("organization_id").eq("id", funilId).maybeSingle();
+  if (erroDoFunil) throw new Error(`funil do teste ilegível (${erroDoFunil.code ?? "sem_codigo"})`);
+  if (!funil) return new Set();
+  const { data, error } = await admin
+    .from("crm_leads")
+    .select("custom_fields")
+    .eq("organization_id", (funil as { organization_id: string }).organization_id)
+    .eq("pipeline_id", funilId)
+    .eq("status", "lost")
+    .gte("created_at", new Date(agora.getTime() - IDADE_MAXIMA_MS).toISOString())
+    .order("created_at", { ascending: false })
+    .limit(NEGOCIOS_POR_RODADA);
+  if (error) throw new Error(`negócios do teste ilegíveis (${error.code ?? "sem_codigo"})`);
+  return new Set(
+    ((data ?? []) as Pick<Negocio, "custom_fields">[])
+      .map((n) => n.custom_fields?.cuenta_id ?? n.custom_fields?.conta_id)
+      .filter((c): c is string => typeof c === "string"),
+  );
+}
+
 export async function acompanharNoFunil(
   admin: SupabaseClient,
   funilId: string,

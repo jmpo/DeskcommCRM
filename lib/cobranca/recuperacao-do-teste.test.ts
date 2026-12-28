@@ -2,11 +2,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { argumentos, bancoFalso, operacao, valorDoFiltro, type BancoFalso, type Cadeia, type Resposta } from "@/tests/helpers/banco-falso-da-cobranca";
 
-const h = vi.hoisted(() => ({ audit: vi.fn(), config: vi.fn(), funil: vi.fn(), email: vi.fn(), fatos: vi.fn(), getUserById: vi.fn(), ajuda: vi.fn() }));
+const h = vi.hoisted(() => ({ audit: vi.fn(), config: vi.fn(), funil: vi.fn(), desistiram: vi.fn(), email: vi.fn(), fatos: vi.fn(), getUserById: vi.fn(), ajuda: vi.fn() }));
 vi.mock("@/lib/env", () => ({ env: { INTERNAL_SECRET: "s".repeat(40), NEXT_PUBLIC_APP_URL: "https://app.exemplo.com" } }));
 vi.mock("@/lib/audit", () => ({ audit: h.audit }));
 vi.mock("./configuracao", () => ({ recuperacaoDoTeste: h.config }));
-vi.mock("./funil-do-teste", () => ({ acompanharNoFunil: h.funil }));
+vi.mock("./funil-do-teste", () => ({ acompanharNoFunil: h.funil, contasQueDesistiram: h.desistiram }));
 vi.mock("@/lib/email/roteador", () => ({ sendEmail: h.email }));
 vi.mock("@/lib/onboarding/guia-de-inicio", () => ({ lerFatosDaGuia: h.fatos }));
 vi.mock("@/lib/onboarding/ajuda", () => ({ ajudaDeQuemComeca: h.ajuda }));
@@ -16,7 +16,7 @@ vi.mock("@/lib/branding/saida", async (original) => ({
 }));
 vi.mock("@/lib/logger", () => ({ logger: { warn: vi.fn(), error: vi.fn(), info: vi.fn() } }));
 
-import { ajudaQueCabe, cabemMaisDias, lerSituacaoDoTeste, recuperarTestes, textoDaAjuda, type SituacaoDoTeste } from "./recuperacao-do-teste";
+import { ajudaQueCabe, cabemMaisDias, lerSituacaoDoTeste, primeiroNome, recuperarTestes, textoDaAjuda, type SituacaoDoTeste } from "./recuperacao-do-teste";
 
 /** 15 h em Assunção. */
 const AGORA = new Date("2026-12-24T18:00:00Z");
@@ -24,7 +24,7 @@ const HORA = 3_600_000;
 const em = (horas: number) => new Date(AGORA.getTime() + horas * HORA);
 const s = (p: Partial<SituacaoDoTeste> = {}): SituacaoDoTeste => ({
   organizationId: "org", status: "active", suspendedKind: null, estado: "trial", criadaEm: em(-24), trialAte: em(13 * 24), idioma: "es", fuso: "America/Asuncion",
-  dono: { id: "11111111-1111-4111-8111-111111111111", email: "ana@loja.test" }, entrou: false, conectou: false, atendendo: false, falta: "Criar a senha e entrar", enviadas: {}, ...p,
+  dono: { id: "11111111-1111-4111-8111-111111111111", email: "ana@loja.test" }, entrou: false, conectou: false, atendendo: false, nome: "Ana", falta: "Criar a senha e entrar", enviadas: {}, ...p,
 });
 
 describe("ajudaQueCabe", () => {
@@ -33,8 +33,15 @@ describe("ajudaQueCabe", () => {
     ["acabou de se cadastrar", { criadaEm: em(-3) }, null],
     ["já recebeu o primeiro ontem, ainda no 2º dia", { criadaEm: em(-48), enviadas: { entrar: em(-24).toISOString() } }, null],
     ["não entrou, 3 dias depois", { criadaEm: em(-73), enviadas: { entrar: em(-49).toISOString() } }, "entrar_de_novo"],
-    ["já recebeu os dois", { criadaEm: em(-200), enviadas: { entrar: em(-170).toISOString(), entrar_de_novo: em(-120).toISOString() } }, null],
-    ["entrou e não conectou", { entrou: true }, "conectar"],
+    ["já recebeu os dois, ainda na 1ª semana", { criadaEm: em(-160), enviadas: { entrar: em(-130).toISOString(), entrar_de_novo: em(-80).toISOString() } }, null],
+    ["⭐ uma semana sem entrar: oferece fazer junto", { criadaEm: em(-170), enviadas: { entrar: em(-140).toISOString(), entrar_de_novo: em(-90).toISOString() } }, "juntos"],
+    ["fazer junto nunca sai colado no anterior", { criadaEm: em(-200), enviadas: { entrar: em(-140).toISOString(), entrar_de_novo: em(-48).toISOString() } }, null],
+    ["já recebeu os três", { criadaEm: em(-250), enviadas: { entrar: em(-220).toISOString(), entrar_de_novo: em(-170).toISOString(), juntos: em(-80).toISOString() } }, null],
+    ["entrou e não conectou", { entrou: true, falta: "Conectar o WhatsApp" }, "conectar"],
+    ["⭐ entrou e não treinou: o e-mail é do treino, não do WhatsApp", { entrou: true, falta: "Treinar o atendente" }, "treinar"],
+    ["⭐ 3 dias depois, ainda sem conectar", { entrou: true, falta: "Conectar o WhatsApp", criadaEm: em(-120), enviadas: { conectar: em(-73).toISOString() } }, "conectar_de_novo"],
+    ["2 dias depois ainda é cedo", { entrou: true, falta: "Conectar o WhatsApp", criadaEm: em(-120), enviadas: { conectar: em(-48).toISOString() } }, null],
+    ["avançou de treinar para conectar: o e-mail do passo novo", { entrou: true, falta: "Conectar o WhatsApp", criadaEm: em(-96), enviadas: { treinar: em(-48).toISOString() } }, "conectar"],
     ["entrou hoje, mas já recebeu e-mail hoje", { entrou: true, criadaEm: em(-48), enviadas: { entrar: em(-5).toISOString() } }, null],
     ["conectou e não publicou", { entrou: true, conectou: true, enviadas: { conectar: em(-30).toISOString() } }, "publicar"],
     ["⭐ atendendo: nada, nunca", { entrou: true, conectou: true, atendendo: true }, null],
@@ -74,6 +81,23 @@ describe("textoDaAjuda", () => {
   });
 });
 
+describe("os três e-mails novos falam do passo e da pessoa", () => {
+  const o = { idioma: "es" as const, marca: "Chatea", ate: "6 de enero", linkDeEntrada: "https://x/entrar", base: "https://app.exemplo.com", nome: "Zaira" };
+  it("⭐ saúda pelo nome e, sem nome, não deixa buraco", () => {
+    expect(textoDaAjuda("treinar", o).corpo).toMatch(/^Hola, Zaira\. Cuéntenos qué vende/);
+    expect(textoDaAjuda("treinar", { ...o, nome: null }).corpo).toMatch(/^Cuéntenos qué vende/);
+  });
+  it("⭐ o último diz qual passo falta, no meio da frase", () => {
+    const t = textoDaAjuda("juntos", { ...o, falta: "Conectar o WhatsApp" });
+    expect(t.corpo).toContain("va hasta el 6 de enero y le falta un paso: conectar el WhatsApp.");
+    expect(t.botao.href).toBe("https://x/entrar");
+  });
+  it.each([["ZAIRA gómez", "Zaira"], ["  ñata ", "Ñata"], ["595981000111", null], ["🌸 Flor", null], ["J.", null], ["", null], [undefined, null]])(
+    "primeiroNome(%j) = %j",
+    (bruto, esperado) => expect(primeiroNome(bruto)).toBe(esperado),
+  );
+});
+
 describe("recuperarTestes", () => {
   let org: Record<string, unknown>;
   let salvou: boolean;
@@ -98,10 +122,11 @@ describe("recuperarTestes", () => {
     banco = bancoFalso(responder);
     h.config.mockResolvedValue({ emails: true, funilId: null, diasExtras: 0 });
     h.fatos.mockResolvedValue({ canais: [], agentePublicado: false });
-    h.getUserById.mockResolvedValue({ data: { user: { id: "11111111-1111-4111-8111-111111111111", email: "ana@loja.test", last_sign_in_at: null, app_metadata: { senha_pendente: true } } }, error: null });
+    h.getUserById.mockResolvedValue({ data: { user: { id: "11111111-1111-4111-8111-111111111111", email: "ana@loja.test", user_metadata: { full_name: "ANA PÉREZ" }, last_sign_in_at: null, app_metadata: { senha_pendente: true } } }, error: null });
     h.email.mockResolvedValue({ ok: true });
     h.ajuda.mockResolvedValue(null);
     h.funil.mockResolvedValue({ movidos: 2, falhas: 0 });
+    h.desistiram.mockResolvedValue(new Set());
   });
   const escritas = () => banco.cadeias.filter((c) => operacao(c) === "update");
 
@@ -119,6 +144,7 @@ describe("recuperarTestes", () => {
     expect((await recuperarTestes(cliente(), AGORA)).ajudas).toBe(1);
     expect(argumentos(escritas()[0]!, "update")![0]).toEqual({ settings: { provisioning: { integration: "site" }, ajuda_do_teste: { entrar: AGORA.toISOString() } } });
     expect(h.email.mock.calls[0]![0]).toMatchObject({ to: "ana@loja.test", fromName: "Chatea" });
+    expect(h.email.mock.calls[0]![0].text).toContain("Hola, Ana. Su cuenta en Chatea está lista");
     expect(h.email.mock.calls[0]![0].text).toContain("/auth/confirm?type=primeiro_acesso&token_hash=");
   });
 
@@ -128,6 +154,22 @@ describe("recuperarTestes", () => {
     h.ajuda.mockResolvedValue("595974000111");
     await recuperarTestes(cliente(), AGORA);
     expect(h.email.mock.calls[1]![0].text).toContain("Escríbanos por WhatsApp: https://wa.me/595974000111");
+  });
+
+  it("⭐ quem o funil deu por perdido não recebe e-mail; quem segue no funil recebe", async () => {
+    h.config.mockResolvedValue({ emails: true, funilId: "funil", diasExtras: 0 });
+    h.desistiram.mockResolvedValue(new Set(["org"]));
+    expect((await recuperarTestes(cliente(), AGORA)).ajudas).toBe(0);
+    expect(h.email).not.toHaveBeenCalled();
+    h.desistiram.mockResolvedValue(new Set(["outra"]));
+    expect((await recuperarTestes(cliente(), AGORA)).ajudas).toBe(1);
+  });
+
+  it("⭐ sem conseguir ler quem desistiu, não escreve a ninguém nesta rodada, e o funil segue", async () => {
+    h.config.mockResolvedValue({ emails: true, funilId: "funil", diasExtras: 0 });
+    h.desistiram.mockRejectedValue(new Error("banco"));
+    expect(await recuperarTestes(cliente(), AGORA)).toEqual({ ajudas: 0, etapas: 2, prorrogados: 0, falhas: 1 });
+    expect(h.email).not.toHaveBeenCalled();
   });
 
   it("⭐ outra rodada marcou primeiro: não manda em dobro", async () => {

@@ -1855,6 +1855,8 @@ export interface BlocosDoSistemaDoTurno {
   previewKind: TurnPreview['kind'] | null;
   idioma: Idioma;
   blocoDaVoz: string | null;
+  /** O que a pessoa escreveu na janela do turno: uma ou duas palavras não mostram a língua dela. */
+  textosDaPessoa?: readonly string[];
 }
 
 /**
@@ -1892,7 +1894,7 @@ export function blocosDoSistemaDoTurno(input: BlocosDoSistemaDoTurno): string[] 
   blocos.push(input.promptDoAgente);
   if (input.previewKind !== null) blocos.push(blocoDoModoDePrevia(input.previewKind));
   if (input.blocoDaVoz !== null) blocos.push(input.blocoDaVoz);
-  blocos.push(diretivaDeIdioma(input.idioma));
+  blocos.push(diretivaDeIdioma(input.idioma, input.textosDaPessoa));
   return blocos;
 }
 
@@ -4053,6 +4055,7 @@ async function executarTurnoDoAgente(
     previewKind: preview?.kind ?? null,
     idioma: idiomaDaOrg,
     blocoDaVoz,
+    textosDaPessoa: textosDoClienteNoHistorico(openingContext.context.messages, currentInboundText),
   });
   // #4260, item 1: a passada de idioma vem DEPOIS da montagem — uma passada só,
   // por dicionário (chave = o texto em português), nunca um `idioma` por `push`.
