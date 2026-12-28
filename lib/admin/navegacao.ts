@@ -24,6 +24,7 @@ import {
   ChartBar,
   ChatsCircle,
   ClipboardText,
+  DeviceMobile,
   EnvelopeSimple,
   Gauge,
   Gear,
@@ -235,6 +236,15 @@ export const ADMIN_DESTINATIONS: readonly AdminDestination[] = [
     description: "Planos e cobrança do revendedor",
     group: "plataforma",
     icon: Receipt,
+    modulo: "cobranca",
+  },
+  // O início curto é de quem tem plano: sem a cobrança, ninguém passa por ele.
+  {
+    href: "/admin/inicio",
+    label: "Início do cliente",
+    description: "Ver, tela por tela, o onboarding de quem acaba de se cadastrar",
+    group: "clientes",
+    icon: DeviceMobile,
     modulo: "cobranca",
   },
 ];

@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { usePrevia } from "@/components/inicio/previa";
 import { apiClient } from "@/lib/api/client";
 import { ApiError } from "@/lib/api/types";
 import { copyToClipboard } from "@/lib/clipboard";
@@ -36,6 +37,7 @@ export function PairingOptions({
   modo?: "qr" | "code";
 }) {
   const t = useT();
+  const previa = usePrevia();
   const exemploDoPais = useTelefoneExemplo();
   const id = useId();
   const [mode, setMode] = useState<"qr" | "code">(modo ?? (telefoneInicial ? "code" : "qr"));
@@ -79,11 +81,13 @@ export function PairingOptions({
     // O número que veio escrito também é "o já digitado": o código vence e ela volta ao mesmo lugar.
     aoDigitarTelefone?.(phone);
     try {
-      const result = await apiClient.post<{ data: { code: string } }>(
-        `/api/v1/channel-sessions/${sessionId}/pairing-code`,
-        { phone_number: phone },
-        { timeoutMs: 45_000 },
-      );
+      const result = previa
+        ? { data: { code: "ABCD-1234" } }
+        : await apiClient.post<{ data: { code: string } }>(
+            `/api/v1/channel-sessions/${sessionId}/pairing-code`,
+            { phone_number: phone },
+            { timeoutMs: 45_000 },
+          );
       if (generation.current !== current) return;
       setCode(result.data.code);
       setCooldown(30);

@@ -191,6 +191,21 @@ const nextConfig: NextConfig = {
         ],
       },
       {
+        // A PRÉVIA do início (`/admin/inicio` a mostra num celular desenhado): só o próprio
+        // painel a emoldura, e o NAVEGADOR recusa qualquer pedido e qualquer formulário que
+        // saia dela. São as telas de verdade: um toque em «Criar minha senha» ali trocaria a
+        // senha de quem administra. Vem depois do bloco geral, e a última chave vence.
+        source: "/admin/previa-do-inicio",
+        headers: [
+          { key: "X-Frame-Options", value: "SAMEORIGIN" },
+          {
+            key: "Content-Security-Policy",
+            value:
+              "frame-ancestors 'self'; object-src 'none'; base-uri 'self'; form-action 'none'; connect-src 'none'",
+          },
+        ],
+      },
+      {
         // A janela do chat (`/chat/<chave>`): só o que vale para qualquer resposta. Sem
         // `X-Frame-Options` e sem CSP de enquadramento: quem decide quem embute é a própria
         // rota, por conexão (`frame-ancestors` com as origens permitidas).

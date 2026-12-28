@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { useT } from "@/hooks/i18n/useT";
 
 import { Mascote } from "./Mascote";
+import { usePrevia } from "./previa";
 
 interface Fala {
   de: "cliente" | "assistente";
@@ -42,6 +43,7 @@ async function pedir<T>(rota: string, corpo?: unknown): Promise<T> {
  */
 export function ConversaDeProva({ negocio, aoResponder }: { negocio: string; aoResponder: () => void }) {
   const t = useT();
+  const previa = usePrevia();
   const [falas, setFalas] = useState<Fala[]>([]);
   const [texto, setTexto] = useState(() => t("Olá, quero fazer um pedido"));
   const [espera, setEspera] = useState<null | "preparando" | "escrevendo">(null);
@@ -58,8 +60,28 @@ export function ConversaDeProva({ negocio, aoResponder }: { negocio: string; aoR
   };
 
   useEffect(() => {
+    if (previa) return;
     preparar().catch(() => undefined); // quem avisa é o envio: até lá não há o que a pessoa possa fazer
-  }, []);
+  }, [previa]);
+
+  /** O ensaio de verdade; na prévia, uma resposta pronta, sem gastar IA nem preparar assistente nenhum. */
+  async function responder(mensagem: string, antes: Fala[]): Promise<string> {
+    if (previa) {
+      setEspera("escrevendo");
+      await new Promise((r) => setTimeout(r, 900));
+      return t("Olá! Claro que sim. O que você gostaria de pedir?");
+    }
+    const { agente_id, versao_id } = await preparar();
+    setEspera("escrevendo");
+    const r = await pedir<{ status?: string; final_text?: string }>(`/api/v1/ai/agents/${agente_id}/versions/${versao_id}/test`, {
+      sample_message: mensagem,
+      history: antes.slice(-MEMORIA).map((f) => ({ direction: f.de === "cliente" ? "inbound" : "outbound", body: f.texto })),
+    });
+    const resposta = r.final_text?.trim();
+    // O ensaio responde 200 também quando o turno falha: quem diz é o `status` (#2686).
+    if (!resposta || (r.status && !["completed", "ok"].includes(r.status))) throw new Error(r.status ?? "sem_texto");
+    return resposta;
+  }
 
   useEffect(() => {
     corpo.current?.scrollTo({ top: corpo.current.scrollHeight, behavior: "smooth" });
@@ -74,15 +96,7 @@ export function ConversaDeProva({ negocio, aoResponder }: { negocio: string; aoR
     setFalhou(false);
     setEspera("preparando");
     try {
-      const { agente_id, versao_id } = await preparar();
-      setEspera("escrevendo");
-      const r = await pedir<{ status?: string; final_text?: string }>(`/api/v1/ai/agents/${agente_id}/versions/${versao_id}/test`, {
-        sample_message: mensagem,
-        history: antes.slice(-MEMORIA).map((f) => ({ direction: f.de === "cliente" ? "inbound" : "outbound", body: f.texto })),
-      });
-      const resposta = r.final_text?.trim();
-      // O ensaio responde 200 também quando o turno falha: quem diz é o `status` (#2686).
-      if (!resposta || (r.status && !["completed", "ok"].includes(r.status))) throw new Error(r.status ?? "sem_texto");
+      const resposta = await responder(mensagem, antes);
       setFalas([...antes, { de: "cliente", texto: mensagem }, { de: "assistente", texto: resposta }]);
       aoResponder();
     } catch {

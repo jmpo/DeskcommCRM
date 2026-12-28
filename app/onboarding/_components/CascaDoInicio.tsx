@@ -17,17 +17,20 @@ export function CascaDoInicio({
   passos,
   ajuda,
   outras,
+  previa = false,
 }: {
   children: React.ReactNode;
   empresa: string;
   passos: { segmento: string; rotulo: string }[];
   ajuda: string | null;
   outras: { id: string; nome: string }[];
+  /** No painel de quem administra: o rodapé aparece e não responde (trocar o idioma ali trocaria o dele). */
+  previa?: boolean;
 }) {
   return (
     <div className={`inicio ini-casca ${fonteDoInicio.variable}`}>
       <main className="ini-coluna">{children}</main>
-      <footer className="ini-rodape">
+      <footer className="ini-rodape" inert={previa}>
         {ajuda && <AjudaPeloWhatsApp numero={ajuda} empresa={empresa} passos={passos} curta />}
         <span className="ini-rodape-lado">
           <SeletorDeIdioma trocar={trocarIdiomaNoOnboarding} />
