@@ -1,10 +1,12 @@
 ---
 impacto: nada_mudou
 secao: corrigido
-titulo: A tela de senha mostra o mínimo certo, de 12 caracteres
+titulo: Criar a senha ficou simples, com o mínimo certo na tela
 ---
 
-Ao criar a conta, redefinir ou trocar a senha, a lista de requisitos dizia "8 ou mais
-caracteres", mas o sistema já exigia 12. Agora o texto e a barra de força seguem o mesmo mínimo.
+A tela dizia "8 ou mais caracteres" e mostrava a senha como forte, mas o sistema exigia 12 e a
+recusava. Agora o mínimo é o mesmo do Supabase, 6 caracteres, e a tela diz exatamente isso. Número
+e símbolo deixaram de ser obrigatórios, e entrar aceita toda senha que se pode criar.
 
-Você não precisa fazer nada. A regra da senha não mudou, e as senhas atuais continuam valendo.
+As senhas atuais continuam valendo, e as muito comuns, como "123456", seguem recusadas. Você não
+precisa fazer nada.

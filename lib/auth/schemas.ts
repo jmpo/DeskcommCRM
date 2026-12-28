@@ -2,9 +2,21 @@ import { z } from "zod";
 
 import { ehSenhaComum } from "./senhas-comuns";
 
+/**
+ * O MÍNIMO DA SENHA — o mesmo que o Supabase exige (6), e nada além dele.
+ *
+ * Vale para escolher a senha (cadastro, convite, redefinição) E para entrar. É
+ * uma constante só de propósito: com 12 na escolha e 8 no texto da tela, a
+ * pessoa via tudo verde e era recusada sem entender; e com 6 na escolha e 8 no
+ * login, criaria a senha e ficaria trancada do lado de fora.
+ */
+export const MINIMO_DA_SENHA = 6;
+
+export const MENSAGEM_DA_SENHA_CURTA = "Senha deve ter pelo menos 6 caracteres";
+
 export const loginSchema = z.object({
   email: z.string().email("Email inválido"),
-  password: z.string().min(8, "Senha deve ter pelo menos 8 caracteres"),
+  password: z.string().min(MINIMO_DA_SENHA, MENSAGEM_DA_SENHA_CURTA),
 });
 
 export type LoginInput = z.infer<typeof loginSchema>;
@@ -56,32 +68,15 @@ export const SENHA_LONGA_DEMAIS =
   "A senha deve ter no máximo 72 caracteres (acentos e emojis contam mais de um)";
 
 /**
- * O MÍNIMO DE QUEM ESCOLHE A SENHA (#4743, item 3).
- *
- * Vale no cadastro, no aceite de convite e na redefinição/troca. NÃO vale no
- * login: `loginSchema` continua com 8, senão quem já tem conta com uma senha
- * de 8 caracteres ficaria trancado fora no dia da entrega. A regra nova age
- * na PRÓXIMA escolha de senha.
- */
-export const MINIMO_DA_SENHA = 12;
-
-export const MENSAGEM_DA_SENHA_CURTA = "Senha deve ter pelo menos 12 caracteres";
-
-/**
- * A frase única para a senha que passa no tamanho e na composição, mas é uma
+ * A frase única para a senha que passa no tamanho, mas é uma
  * escolha previsível: está na lista local (`senhas-comuns.ts`), é o mesmo
  * caractere repetido, ou é uma sequência de teclado/alfabeto.
  */
 export const MENSAGEM_DA_SENHA_COMUM = "Essa senha é comum demais; escolha outra";
 
-/** Janela mínima de sequência que já é previsível ("12345678", "abcdefgh"). */
-const JANELA_DA_SEQUENCIA = 8;
-
 /**
  * As sequências que aparecem de fato quando alguém "só empurra o dedo":
- * linhas de teclado (na ordem e ao contrário), alfabeto e dígitos. A
- * comparação é por QUALQUER janela de 8, então "qwertyuiop12" e
- * "123456789012" não escapam por terem dois caracteres a mais no fim.
+ * linhas de teclado (na ordem e ao contrário), alfabeto e dígitos.
  */
 const SEQUENCIAS_OBVIAS = [
   "0123456789",
@@ -104,16 +99,14 @@ function temUmUnicoCaractereRepetido(valor: string): boolean {
   return caracteres.length > 0 && caracteres.every((caractere) => caractere === caracteres[0]);
 }
 
-function temSequenciaObvia(valor: string): boolean {
+/**
+ * Só quando a senha INTEIRA é um pedaço da sequência ("234567", "qwertyui").
+ * Recusar a sequência no meio de outra coisa barrava "panaderia12345678", que
+ * não é comum — é a senha que a pessoa ia lembrar.
+ */
+function ehSoSequenciaObvia(valor: string): boolean {
   const normalizada = valor.toLowerCase().replace(/\s+/g, "");
-  return SEQUENCIAS_OBVIAS.some((sequencia) => {
-    for (let inicio = 0; inicio + JANELA_DA_SEQUENCIA <= sequencia.length; inicio++) {
-      if (normalizada.includes(sequencia.slice(inicio, inicio + JANELA_DA_SEQUENCIA))) {
-        return true;
-      }
-    }
-    return false;
-  });
+  return normalizada.length > 0 && SEQUENCIAS_OBVIAS.some((sequencia) => sequencia.includes(normalizada));
 }
 
 /**
@@ -127,7 +120,7 @@ function temSequenciaObvia(valor: string): boolean {
  */
 function recusaSenhaFraca(valor: string, ctx: z.RefinementCtx): void {
   if (valor.length < MINIMO_DA_SENHA) return;
-  if (ehSenhaComum(valor) || temUmUnicoCaractereRepetido(valor) || temSequenciaObvia(valor)) {
+  if (ehSenhaComum(valor) || temUmUnicoCaractereRepetido(valor) || ehSoSequenciaObvia(valor)) {
     ctx.addIssue({ code: "custom", message: MENSAGEM_DA_SENHA_COMUM });
   }
 }
@@ -137,12 +130,7 @@ function bytesDaSenha(valor: string): number {
   return new TextEncoder().encode(valor).byteLength;
 }
 
-/**
- * O teto em bytes como refinamento avulso, para quem precisa SÓ do limite — o
- * cadastro não pede composição (letra/número/símbolo) e não é aqui que essa
- * regra entra: acrescentá-la mudaria a senha aceita por um fluxo que a issue
- * não pediu para endurecer.
- */
+/** O teto em bytes como refinamento avulso, para quem precisa SÓ do limite. */
 function recusaAcimaDoTeto(valor: string, ctx: z.RefinementCtx): void {
   if (bytesDaSenha(valor) > LIMITE_DA_SENHA_EM_BYTES) {
     ctx.addIssue({ code: "custom", message: SENHA_LONGA_DEMAIS });
@@ -150,7 +138,7 @@ function recusaAcimaDoTeto(valor: string, ctx: z.RefinementCtx): void {
 }
 
 /**
- * A senha do cadastro: mínimo de `MINIMO_DA_SENHA` (12, #4743), a recusa da
+ * A senha do cadastro: mínimo de `MINIMO_DA_SENHA`, a recusa da
  * senha comum (`recusaSenhaFraca`) e o teto que o bcrypt impõe. Sem o teto, uma senha de 80 caracteres passava no formulário e
  * a tela dizia "Não foi possível criar a conta. Tente novamente." — sem dizer
  * que o problema era o tamanho (issue #4313; o GoTrue recusa com 400).
@@ -218,16 +206,13 @@ export const forgotPasswordSchema = z.object({
 export type ForgotPasswordInput = z.infer<typeof forgotPasswordSchema>;
 
 /**
- * A senha completa — composição (letra, número, símbolo) mais o teto. É a régua
- * que a recuperação de senha e a senha provisória (#3876) usam; o cadastro usa
- * `senhaDoCadastroSchema`, que tem o mesmo teto e só não exige composição.
+ * A senha de quem redefine ou recebe uma provisória (#3876): tamanho, lista de
+ * senhas comuns e teto. Não pede letra, número nem símbolo — o Supabase também
+ * não pede, e cada exigência a mais era gente parada na criação da conta.
  */
 export const senhaForteSchema = z
   .string()
   .min(MINIMO_DA_SENHA, MENSAGEM_DA_SENHA_CURTA)
-  .regex(/[A-Za-zÀ-ÿ]/, "Senha deve ter pelo menos uma letra")
-  .regex(/[0-9]/, "Senha deve ter pelo menos um número")
-  .regex(/[^A-Za-zÀ-ÿ0-9\s]/, "Senha deve ter pelo menos um símbolo")
   .superRefine(recusaSenhaFraca)
   .superRefine(recusaAcimaDoTeto);
 

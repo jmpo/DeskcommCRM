@@ -7,7 +7,7 @@ import { PasswordStrength } from "./PasswordStrength";
 
 vi.mock("@/hooks/i18n/useT", () => ({ useT: () => (value: string) => value }));
 
-const senhaCom = (tamanho: number) => "Vk7#qzRw2!mXp9@dLt".slice(0, tamanho);
+const senhaCom = (tamanho: number) => "panaderialaespiga".slice(0, tamanho);
 
 describe("PasswordStrength", () => {
   it("mostra o mesmo mínimo que a validação exige", () => {
@@ -15,17 +15,20 @@ describe("PasswordStrength", () => {
     expect(screen.getByText(`${MINIMO_DA_SENHA} ou mais caracteres`)).toBeInTheDocument();
   });
 
-  it("não chama de forte a senha que o formulário recusa por tamanho", () => {
-    const curta = senhaCom(MINIMO_DA_SENHA - 1);
-    expect(senhaForteSchema.safeParse(curta).success).toBe(false);
-    render(<PasswordStrength password={curta} />);
-    expect(screen.getByTestId("password-strength-label")).toHaveTextContent("Boa");
-  });
+  it.each([MINIMO_DA_SENHA - 1, MINIMO_DA_SENHA])(
+    "com %i caracteres, a marca concorda com o que o formulário aceita",
+    (tamanho) => {
+      const senha = senhaCom(tamanho);
+      render(<PasswordStrength password={senha} />);
+      expect(screen.getByTestId("password-minimum")).toHaveAttribute(
+        "data-cumprido",
+        String(senhaForteSchema.safeParse(senha).success),
+      );
+    },
+  );
 
-  it("chama de forte a senha que atinge o mínimo e tem letra, número e símbolo", () => {
-    const suficiente = senhaCom(MINIMO_DA_SENHA);
-    expect(senhaForteSchema.safeParse(suficiente).success).toBe(true);
-    render(<PasswordStrength password={suficiente} />);
-    expect(screen.getByTestId("password-strength-label")).toHaveTextContent("Forte");
+  it("não pede letra, número nem símbolo", () => {
+    render(<PasswordStrength password="chipas" />);
+    expect(screen.queryByText(/letra|número|símbolo/)).toBeNull();
   });
 });

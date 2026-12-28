@@ -97,7 +97,7 @@ describe("senha — teto de 72 bytes (#4313)", () => {
     }
   });
 
-  it("cadastro e aceite de convite aceitam 72 bytes e mantêm o mínimo de 8", () => {
+  it("cadastro e aceite de convite aceitam 72 bytes e mantêm o mínimo", () => {
     for (const [nome, schema, entrada] of [
       ["cadastro", signupSchema, cadastro(SENHA_72_BYTES)],
       ["convite", signupComConviteSchema, convite(SENHA_72_BYTES)],

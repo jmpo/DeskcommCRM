@@ -14,7 +14,7 @@
  * A lista cobre o que aparece de fato nos vazamentos e no dia a dia de quem
  * cria conta: sequências de teclado, nomes de produto, variações de "senha" e
  * "admin", e as senhas que encabeçam as listas públicas há mais de uma década.
- * Ela NÃO substitui a régua de tamanho e composição — soma-se a ela.
+ * Ela NÃO substitui a régua de tamanho — soma-se a ela.
  *
  * A comparação (`ehSenhaComum`) ignora maiúsculas/minúsculas e espaços nas
  * pontas: "  Senha123  " e "SENHA123" são a mesma escolha ruim.

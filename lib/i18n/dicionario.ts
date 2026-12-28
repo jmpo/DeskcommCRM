@@ -13584,7 +13584,7 @@ export const DICIONARIO: Traducoes = {
   "Razoável": { es: "Aceptable" },
   "Boa": { es: "Buena" },
   "Forte": { es: "Fuerte" },
-  "12 ou mais caracteres": { es: "12 o más caracteres" },
+  "6 ou mais caracteres": { es: "6 o más caracteres" },
   "Uma letra": { es: "Una letra" },
   "Um número": { es: "Un número" },
   "Um símbolo": { es: "Un símbolo" },
@@ -13617,8 +13617,7 @@ export const DICIONARIO: Traducoes = {
   // Mensagens de validação do Zod (lib/auth/schemas.ts) — acessadas via
   // `errors.campo.message` (não literal, invisível ao scanner de t()).
   "Email inválido": { es: "Correo inválido" },
-  "Senha deve ter pelo menos 8 caracteres": { es: "La contraseña debe tener al menos 8 caracteres" },
-  "Senha deve ter pelo menos 12 caracteres": { es: "La contraseña debe tener al menos 12 caracteres" },
+  "Senha deve ter pelo menos 6 caracteres": { es: "La contraseña debe tener al menos 6 caracteres" },
   "Essa senha é comum demais; escolha outra": { es: "Esa contraseña es demasiado común; elige otra" },
   "A senha não pode conter o nome da marca ou o seu e-mail": {
     es: "La contraseña no puede contener el nombre de la marca ni tu correo",
