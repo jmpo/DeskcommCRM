@@ -1,6 +1,6 @@
 import { requireAuth, resolveActiveOrg } from "@/lib/auth/server";
 import { redirect } from "next/navigation";
-import { OQueVendeForm } from "./_curto";
+import { ContarOQueVende } from "./_curto";
 import { WelcomeForm } from "./_form";
 import { marcaDaSaida } from "@/lib/branding/saida";
 import { createClient } from "@/lib/supabase/server";
@@ -27,7 +27,7 @@ export default async function WelcomePage() {
   if (await comecaCurto(activeOrg.orgId)) {
     const jaContou = await loadOnboardingState(activeOrg.orgId).then((r) => r.state.welcome?.o_que_faz ?? "", () => "");
     return (
-      <OQueVendeForm
+      <ContarOQueVende
         orgId={activeOrg.orgId}
         nome={nomeAindaEhPlaceholder({ display_name: activeOrg.name }) ? null : activeOrg.name}
         fuso={activeOrg.timezone ?? FUSO_PADRAO}

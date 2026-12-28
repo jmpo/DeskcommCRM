@@ -23,7 +23,7 @@ const EXEMPLOS = [
  * site; preço, horário e entrega ficam para a guia de dentro. O nome só é pedido quando a
  * empresa ainda está com o provisório.
  */
-export function OQueVendeForm({
+export function ContarOQueVende({
   orgId,
   nome,
   fuso,
