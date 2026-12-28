@@ -11,7 +11,7 @@ import { GuiaDoInicioCurto } from "@/app/app/primeiros-passos/_curta";
 import { ConectarWhatsapp } from "@/app/app/primeiros-passos/conectar/_client";
 import { MolduraDaPrevia } from "@/app/admin/previa-do-inicio/_moldura";
 import { VejaEleAtender } from "@/app/onboarding/testar/_curto";
-import { OQueVendeForm } from "@/app/onboarding/welcome/_curto";
+import { ContarOQueVende } from "@/app/onboarding/welcome/_curto";
 import { guiaDeExemplo, ROTA_DA_PREVIA, TELAS_DA_PREVIA, telaDaPrevia, vizinhaDaPrevia, type TelaDaPrevia } from "@/lib/onboarding/previa-do-inicio";
 
 const acoes = vi.hoisted(() => ({ gravou: vi.fn() }));
@@ -105,7 +105,7 @@ describe("nada do que se toca na prévia sai dela", () => {
   it("contar o que vende avança sem gravar", () => {
     render(
       <MolduraDaPrevia tela="contar">
-        <OQueVendeForm orgId="previa" nome="Aurora" fuso="America/Asuncion" jaContou="" />
+        <ContarOQueVende orgId="previa" nome="Aurora" fuso="America/Asuncion" jaContou="" />
       </MolduraDaPrevia>,
     );
     fireEvent.click(screen.getByRole("button", { name: "Comida" }));

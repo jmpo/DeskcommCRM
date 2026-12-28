@@ -7,7 +7,7 @@ import { GuiaDoInicioCurto } from "@/app/app/primeiros-passos/_curta";
 import { ConectarWhatsapp } from "@/app/app/primeiros-passos/conectar/_client";
 import { CascaDoInicio } from "@/app/onboarding/_components/CascaDoInicio";
 import { VejaEleAtender } from "@/app/onboarding/testar/_curto";
-import { OQueVendeForm } from "@/app/onboarding/welcome/_curto";
+import { ContarOQueVende } from "@/app/onboarding/welcome/_curto";
 import { requirePlatformAdmin } from "@/lib/auth/requirePlatformAdmin";
 import { loadAuthUser, orgAtivaSemPortao } from "@/lib/auth/server";
 import { peloCelularDisponivel } from "@/lib/channels/conexao-pelo-celular";
@@ -58,7 +58,7 @@ async function Tela({ tela, idioma }: { tela: TelaDaPrevia; idioma: ReturnType<t
   if (tela === "contar" || tela === "atender") {
     return (
       <CascaDoInicio empresa={EXEMPLO.empresa} passos={[]} ajuda={ajuda} outras={[]} previa>
-        {tela === "contar" ? <OQueVendeForm orgId="previa" nome={EXEMPLO.empresa} fuso={FUSO_PADRAO} jaContou="" /> : <VejaEleAtender negocio={EXEMPLO.empresa} />}
+        {tela === "contar" ? <ContarOQueVende orgId="previa" nome={EXEMPLO.empresa} fuso={FUSO_PADRAO} jaContou="" /> : <VejaEleAtender negocio={EXEMPLO.empresa} />}
       </CascaDoInicio>
     );
   }
