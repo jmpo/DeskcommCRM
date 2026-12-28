@@ -1,0 +1,54 @@
+import type { Metadata } from "next";
+import { redirect } from "next/navigation";
+
+import { fonteDoInicio } from "@/app/fonte-do-inicio";
+import { loadOnboardingState } from "@/app/actions/onboarding/_shared";
+import { requireAuth, resolveActiveOrg } from "@/lib/auth/server";
+import { roleAtLeast } from "@/lib/auth/types";
+import { umCliqueDisponivel } from "@/lib/channels/conexao-um-clique";
+import { nomeCurtoDaSessao } from "@/lib/channels/nome-da-sessao";
+import { listSelectableChannels } from "@/lib/channels/selectable";
+import { ROTA_DA_GUIA } from "@/lib/onboarding/rotas-da-guia";
+import { telefoneDeExemplo } from "@/lib/onboarding/telefone-de-exemplo";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { getWahaClient } from "@/lib/waha/client";
+
+import { ConectarWhatsapp } from "./_client";
+
+import "@/components/inicio/inicio.css";
+
+export const dynamic = "force-dynamic";
+export const metadata: Metadata = { title: "Conectar o WhatsApp" };
+
+/** O primeiro número, sem sair da guia. Os outros números e os ajustes ficam em Conexões. */
+export default async function ConectarPage({ searchParams }: { searchParams: Promise<{ forma?: string; parceiro_estado?: string }> }) {
+  const [{ forma, parceiro_estado: volta }, user] = await Promise.all([searchParams, requireAuth()]);
+  const org = await resolveActiveOrg(user);
+  if (!org) redirect("/app");
+  if (!roleAtLeast(org.role, "admin")) redirect("/403");
+
+  const [oficial, conectado, telefoneDoCadastro] = await Promise.all([
+    umCliqueDisponivel().catch(() => false),
+    listSelectableChannels(createAdminClient(), org.orgId).then((c) => c.length > 0, () => false),
+    loadOnboardingState(org.orgId).then((r) => r.state.cadastro?.telefone, () => undefined),
+  ]);
+  const peloCelular = getWahaClient() !== null;
+  // Já conectou (outra aba, ou o botão de voltar do navegador): a guia mostra o próximo
+  // passo. A volta da Meta é a exceção — é aqui que ela se conclui.
+  if (conectado && !volta) redirect(ROTA_DA_GUIA);
+  if (!peloCelular && !oficial) redirect("/app/connections");
+
+  return (
+    <div className={`inicio inicio-dentro ini-conectar ${fonteDoInicio.variable}`}>
+      <ConectarWhatsapp
+        sessionName={nomeCurtoDaSessao(org.orgId)}
+        peloCelular={peloCelular}
+        oficial={oficial}
+        qrDireto={forma === "qr" && peloCelular && !volta}
+        concluindoOficial={Boolean(volta)}
+        telefoneExemplo={telefoneDeExemplo(org)}
+        telefoneDoCadastro={telefoneDoCadastro}
+      />
+    </div>
+  );
+}

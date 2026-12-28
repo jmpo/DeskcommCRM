@@ -31,6 +31,7 @@ import { logger } from "@/lib/logger";
 import { ajudaDeQuemComeca } from "@/lib/onboarding/ajuda";
 import { lerFatosDaGuia } from "@/lib/onboarding/guia-de-inicio";
 import { faltaTreinar, ondeParou } from "@/lib/onboarding/onde-parou";
+import { primeiroNome } from "@/lib/onboarding/primeiro-nome";
 import { ehOperante } from "@/lib/organizacao/operante";
 import { onboardingStateSchema } from "@/lib/schemas/onboarding";
 import type { createAdminClient } from "@/lib/supabase/admin";
@@ -69,6 +70,8 @@ export interface SituacaoDoTeste {
   /** Primeiro nome de quem se cadastrou, para a saudação; `null` = o e-mail sai sem ela. */
   readonly nome: string | null;
   readonly entrou: boolean;
+  /** Ainda não criou a senha: os botões dos e-mails levam o link que a faz entrar sem ela. */
+  readonly senhaPendente: boolean;
   readonly conectou: boolean;
   readonly atendendo: boolean;
   /** O passo que falta (`lib/onboarding/onde-parou.ts`), em português; `null` = já atende. */
@@ -79,13 +82,6 @@ export interface SituacaoDoTeste {
 
 function horaLocal(agora: Date, fuso: string | null): number {
   return Number(formatadorDeData("pt-BR", fuso, { hour: "2-digit", hourCycle: "h23" }).format(agora).replace(/\D/g, ""));
-}
-
-/** Só quando parece nome de gente: "Olá, 595981." ou "Olá, 🌸." é pior que nenhuma saudação. */
-export function primeiroNome(bruto: unknown): string | null {
-  const palavra = typeof bruto === "string" ? (bruto.trim().split(/\s+/)[0] ?? "") : "";
-  if (!/^\p{L}[\p{L}'’-]+$/u.test(palavra)) return null;
-  return palavra.charAt(0).toLocaleUpperCase() + palavra.slice(1).toLocaleLowerCase();
 }
 
 /** O e-mail que cabe agora, ou `null`. Pura: quem envia e grava é `mandarAjuda`. */
@@ -117,7 +113,7 @@ export function cabemMaisDias(s: SituacaoDoTeste, agora: Date): boolean {
 
 export function textoDaAjuda(
   ajuda: AjudaDoTeste,
-  o: { idioma: Idioma; marca: string; ate: string; linkDeEntrada: string; base: string; nome?: string | null; falta?: string | null },
+  o: { idioma: Idioma; marca: string; ate: string; linkDeEntrada: string; nome?: string | null; falta?: string | null },
 ): { titulo: string; corpo: string; botao: { rotulo: string; href: string } } {
   const texto = textoSemSaudacao(ajuda, o);
   return o.nome ? { ...texto, corpo: `${preencher(traduzir("Olá, {nome}.", o.idioma), { nome: o.nome })} ${texto.corpo}` } : texto;
@@ -153,7 +149,7 @@ function textoSemSaudacao(
         corpo: t(
           "Sua conta guardou o passo em que você parou. Primeiro você conversa com o atendente na tela, sem conectar nada. Depois conecta o WhatsApp com um código no celular, em uns 2 minutos, e ele só responde aos seus clientes quando você liberar.",
         ),
-        botao: { rotulo: t("Continuar de onde parei"), href: `${o.base}/app` },
+        botao: { rotulo: t("Continuar de onde parei"), href: o.linkDeEntrada },
       };
     case "treinar":
       return {
@@ -161,7 +157,7 @@ function textoSemSaudacao(
         corpo: t(
           "Conte o que você vende, quanto custa e em que horário atende. Com isso preparamos o seu atendente, e você conversa com ele na tela para ver como responde, sem conectar o seu WhatsApp.",
         ),
-        botao: { rotulo: t("Continuar de onde parei"), href: `${o.base}/app` },
+        botao: { rotulo: t("Continuar de onde parei"), href: o.linkDeEntrada },
       };
     case "conectar_de_novo":
       return {
@@ -169,7 +165,7 @@ function textoSemSaudacao(
         corpo: t(
           "Há dois jeitos: com um código no celular ou com a sua conta do Facebook, pela API oficial da Meta. Com o código, o seu WhatsApp continua funcionando no celular como sempre. O atendente só responde aos seus clientes quando você liberar. Se travou em alguma tela, escreva para a gente e fazemos juntos.",
         ),
-        botao: { rotulo: t("Conectar meu WhatsApp"), href: `${o.base}/app` },
+        botao: { rotulo: t("Conectar meu WhatsApp"), href: o.linkDeEntrada },
       };
     case "juntos":
       return {
@@ -193,7 +189,7 @@ function textoSemSaudacao(
         corpo: t(
           "Por enquanto as mensagens chegam, mas a IA não responde a ninguém. Converse com o atendente na aba Teste, publique e libere a IA para os seus clientes.",
         ),
-        botao: { rotulo: t("Ver o que falta"), href: `${o.base}/app/primeiros-passos` },
+        botao: { rotulo: t("Ver o que falta"), href: o.linkDeEntrada },
       };
   }
 }
@@ -232,8 +228,8 @@ export async function lerSituacaoDoTeste(admin: SupabaseClient, orgId: string): 
   const pessoa = dono?.data.user ?? null;
   const conectados = fatos.canais.filter((c) => c.utilizavel);
   const situacao = {
-    // Abrir o link e fechar antes de criar a senha conta como login no provedor de auth, e não é entrar.
-    entrou: Boolean(pessoa?.last_sign_in_at) && !senhaPendente(pessoa),
+    // O link do primeiro acesso já é entrar: a senha é o último passo da guia, não a porta.
+    entrou: Boolean(pessoa?.last_sign_in_at),
     conectou: conectados.length > 0,
     atendendo: fatos.agentePublicado && conectados.some((c) => c.aberto),
   };
@@ -249,8 +245,9 @@ export async function lerSituacaoDoTeste(admin: SupabaseClient, orgId: string): 
     fuso: org.timezone,
     dono: pessoa ? { id: pessoa.id, email: pessoa.email ?? null } : null,
     nome: primeiroNome(pessoa?.user_metadata?.full_name),
+    senhaPendente: senhaPendente(pessoa),
     ...situacao,
-    falta: ondeParou(inicio.success ? inicio.data : {}, { lojaLigada: env.NUVEMSHOP_ENABLED, verAntesDeConectar: true }, { terminou: org.onboarded_at != null, fatos: situacao }),
+    falta: ondeParou(inicio.success ? inicio.data : {}, { lojaLigada: env.NUVEMSHOP_ENABLED, curto: true }, { terminou: org.onboarded_at != null, fatos: situacao }),
     enviadas: (org.settings?.ajuda_do_teste as SituacaoDoTeste["enviadas"] | undefined) ?? {},
   };
 }
@@ -328,8 +325,7 @@ async function escreverPara(s: SituacaoDoTeste, ajuda: AjudaDoTeste, agora: Date
     marca: marca.nome,
     ate: formatadorDeData(s.idioma, s.fuso, { day: "numeric", month: "long" }).format(trialAte),
     // Quem já criou a senha entra pela porta de sempre: o link de primeiro acesso não abre mais nada.
-    linkDeEntrada: s.entrou ? `${base}/app` : linkDoPrimeiroAcesso(dono.id, agora.getTime()),
-    base,
+    linkDeEntrada: s.senhaPendente ? linkDoPrimeiroAcesso(dono.id, agora.getTime()) : `${base}/app/primeiros-passos`,
     nome: s.nome,
     falta: s.falta,
   });

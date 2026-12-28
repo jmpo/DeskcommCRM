@@ -22,6 +22,7 @@ export function PairingOptions({
   telefoneInicial = "",
   telefoneDoCadastro = "",
   aoDigitarTelefone,
+  modo,
 }: {
   sessionId: string;
   qr: ReactNode;
@@ -31,11 +32,13 @@ export function PairingOptions({
   /** O WhatsApp que a pessoa já deu no formulário do site: vem escrito, e ela troca se atende por outro. */
   telefoneDoCadastro?: string;
   aoDigitarTelefone?: (telefone: string) => void;
+  /** A pessoa já escolheu na tela anterior: mostra só esse caminho, sem os dois botões. */
+  modo?: "qr" | "code";
 }) {
   const t = useT();
   const exemploDoPais = useTelefoneExemplo();
   const id = useId();
-  const [mode, setMode] = useState<"qr" | "code">(telefoneInicial ? "code" : "qr");
+  const [mode, setMode] = useState<"qr" | "code">(modo ?? (telefoneInicial ? "code" : "qr"));
   const [noCelular, setNoCelular] = useState(false);
   const [phone, setPhone] = useState(telefoneInicial || telefoneDoCadastro);
   const [code, setCode] = useState<string | null>(null);
@@ -54,12 +57,12 @@ export function PairingOptions({
   // código é o único caminho, e o QR na frente era um beco. Num efeito porque só o
   // navegador sabe disso, e a hidratação divergiria.
   useEffect(() => {
-    if (typeof window.matchMedia !== "function") return;
+    if (modo || typeof window.matchMedia !== "function") return;
     if (!window.matchMedia("(pointer: coarse) and (max-width: 767px)").matches) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setNoCelular(true);
     setMode("code");
-  }, []);
+  }, [modo]);
   useEffect(() => {
     if (cooldown <= 0) return;
     const timer = setTimeout(() => setCooldown((value) => value - 1), 1000);
@@ -98,7 +101,7 @@ export function PairingOptions({
   }
   return (
     <div className="mt-3 w-full space-y-4">
-      <div className="flex justify-center gap-2" role="group" aria-label={t("Forma de conectar")}>
+      <div className="flex justify-center gap-2" role="group" aria-label={t("Forma de conectar")} hidden={modo !== undefined}>
         <Button
           type="button"
           variant={mode === "qr" ? "default" : "outline"}

@@ -1,6 +1,5 @@
 "use client";
-import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
@@ -16,6 +15,7 @@ import { FunilDeEntradaDoNumero } from "./FunilDeEntradaDoNumero";
 import { DefeitoDoNumero } from "./DefeitoDoNumero";
 import { ParaIntegrar } from "./ParaIntegrar";
 import { RenomearConexao } from "./RenomearConexao";
+import { useUmClique } from "./useUmClique";
 
 /**
  * Conectar um número por um PROVEDOR PARCEIRO.
@@ -109,14 +109,6 @@ interface Conectado {
   webhook_automatico?: boolean;
 }
 
-/** O que a volta do provedor deixou na URL — conferido pelo servidor, nunca aqui. */
-const PARAMS_DA_VOLTA = [
-  "parceiro_estado",
-  "parceiro_conta",
-  "parceiro_perfil",
-  "parceiro_erro",
-] as const;
-
 /** Campo somente-leitura com botão de copiar — o que o operador cola do outro lado. */
 function ParaColar({ rotulo, valor }: { rotulo: string; valor: string }) {
   const t = useT();
@@ -182,18 +174,13 @@ export function CanalParceiroClient({
   aoConectar?: () => void;
 } = {}) {
   const t = useT();
-  const router = useRouter();
-  const params = useSearchParams();
   const [estado, setEstado] = useState<Estado | null>(null);
   const [accountId, setAccountId] = useState("");
   const [apiKey, setApiKey] = useState("");
   const [salvando, setSalvando] = useState(false);
   const [recemConectado, setRecemConectado] = useState<Conectado | null>(null);
   const [coexistencia, setCoexistencia] = useState(true);
-  const [abrindo, setAbrindo] = useState(false);
-  const [concluindo, setConcluindo] = useState(false);
   const [usarChavePropria, setUsarChavePropria] = useState(false);
-  const voltaTratada = useRef(false);
 
   const carregar = async () => {
     try {
@@ -210,71 +197,29 @@ export function CanalParceiroClient({
     void carregar();
   }, []);
 
-  // A volta do provedor: conclui UMA vez e limpa a URL, para um recarregar da
-  // página não tentar concluir de novo com o mesmo estado.
-  useEffect(() => {
-    const estadoDaVolta = params.get("parceiro_estado");
-    if (!estadoDaVolta || voltaTratada.current) return;
-    voltaTratada.current = true;
-    const corpo = {
-      acao: "concluir",
-      estado: estadoDaVolta,
-      account_id: params.get("parceiro_conta") ?? undefined,
-      profile_id: params.get("parceiro_perfil") ?? undefined,
-      erro: params.get("parceiro_erro") ?? undefined,
-    };
-    const limpa = new URLSearchParams(params.toString());
-    for (const p of PARAMS_DA_VOLTA) limpa.delete(p);
-    router.replace(`?${limpa.toString()}`, { scroll: false });
-    setConcluindo(true);
-    void (async () => {
-      try {
-        const r = await apiClient.post<{ data: { agente?: string } }>(
-          "/api/v1/channels/partner/um-clique",
-          corpo,
-        );
-        toast.success(
-          r?.data?.agente === "publicado"
-            ? t("WhatsApp conectado. Seu agente já está atendendo por este número.")
-            : t("WhatsApp conectado. As mensagens já entram por aqui."),
-        );
-        await carregar();
-        aoConectar?.();
-      } catch (e) {
-        toast.error(e instanceof Error ? t(e.message) : t("Não foi possível conectar."));
-      } finally {
-        setConcluindo(false);
-      }
-    })();
-    // `aoConectar` fica fora das dependências de propósito: a volta é tratada
-    // UMA vez (`voltaTratada`), e uma função nova a cada render não pode
-    // re-disparar a conclusão.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [params, router, t]);
-
-  const abrirConexao = async (sessaoId?: string) => {
-    setAbrindo(true);
-    try {
-      const r = await apiClient.post<{ data: { url: string } }>(
-        "/api/v1/channels/partner/um-clique",
-        {
-          acao: "iniciar",
-          coexistencia,
-          // Sem sessão alvo e com número já conectado, o clique ADICIONA: o
-          // perfil do número que já existe está ocupado, e o provedor aceita um
-          // WhatsApp por perfil. Sem isso, o "adicionar" voltava concluído no
-          // número antigo. A chave só vai quando é `true` — a rota é consumida
-          // por telas e testes que comparam o corpo inteiro.
-          ...(!sessaoId && (estado?.connected ?? false) ? { adicionar: true } : {}),
-          ...(sessaoId ? { sessao_id: sessaoId } : {}),
-        },
+  const { abrindo, concluindo, abrir } = useUmClique({
+    aoConcluir: async (agente) => {
+      toast.success(
+        agente === "publicado"
+          ? t("WhatsApp conectado. Seu agente já está atendendo por este número.")
+          : t("WhatsApp conectado. As mensagens já entram por aqui."),
       );
-      window.location.assign(r.data.url);
-    } catch (e) {
-      toast.error(e instanceof Error ? t(e.message) : t("Não foi possível abrir a conexão."));
-      setAbrindo(false);
-    }
-  };
+      await carregar();
+      aoConectar?.();
+    },
+    aoFalhar: (mensagem) => toast.error(mensagem),
+  });
+
+  // Sem sessão alvo e com número já conectado, o clique ADICIONA: o perfil do número que
+  // já existe está ocupado, e o provedor aceita um WhatsApp por perfil. Sem isso, o
+  // "adicionar" voltava concluído no número antigo. A chave só vai quando é `true` — a
+  // rota é consumida por telas e testes que comparam o corpo inteiro.
+  const abrirConexao = (sessaoId?: string) =>
+    abrir({
+      coexistencia,
+      ...(!sessaoId && (estado?.connected ?? false) ? { adicionar: true as const } : {}),
+      ...(sessaoId ? { sessao_id: sessaoId } : {}),
+    });
 
   const conectar = async () => {
     setSalvando(true);

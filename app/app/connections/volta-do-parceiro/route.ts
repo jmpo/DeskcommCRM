@@ -1,7 +1,10 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 import { loadAuthUser, resolveActiveOrg } from "@/lib/auth/server";
+import { listSelectableChannels } from "@/lib/channels/selectable";
 import { env } from "@/lib/env";
+import { comecaCurto } from "@/lib/onboarding/contexto";
+import { ROTA_DE_CONECTAR } from "@/lib/onboarding/rotas-da-guia";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 /**
@@ -20,6 +23,9 @@ import { createAdminClient } from "@/lib/supabase/admin";
  * onboarding e manda para a tela certa — o passo do telefone ou Conexões —,
  * levando só os parâmetros da volta, que a tela entrega ao servidor para
  * conferir. Não grava nada.
+ *
+ * Quem começou pelo início curto conecta o PRIMEIRO número pela guia, então volta para
+ * lá. Com um número já conectado, o clique só pode ter saído de Conexões.
  */
 const PARAMETROS_DA_VOLTA = [
   "parceiro_estado",
@@ -54,6 +60,11 @@ export async function GET(request: NextRequest) {
   if (noOnboarding) {
     q.set("forma", "parceiro");
     return para(`/onboarding/connect-whatsapp?${q.toString()}`);
+  }
+  if (org && !user.support && (await comecaCurto(org.orgId))) {
+    // Sem conseguir ler os canais, Conexões: ela conclui a conexão em qualquer estado.
+    const jaTemNumero = await listSelectableChannels(createAdminClient(), org.orgId).then((c) => c.length > 0, () => true);
+    if (!jaTemNumero) return para(`${ROTA_DE_CONECTAR}?${q.toString()}`);
   }
   q.set("aba", "parceiro");
   return para(`/app/connections?${q.toString()}`);

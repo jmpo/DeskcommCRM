@@ -7,7 +7,7 @@ import { getWahaClient } from "@/lib/waha/client";
 import { ConnectWhatsappClient } from "./_client";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { loadOnboardingState } from "@/app/actions/onboarding/_shared";
-import { empresaEmTeste } from "@/lib/onboarding/contexto";
+import { soNoInicioCompleto } from "@/lib/onboarding/contexto";
 import { telefoneDeExemplo } from "@/lib/onboarding/telefone-de-exemplo";
 import { umCliqueDisponivel } from "@/lib/channels/conexao-um-clique";
 import { listSelectableChannels } from "@/lib/channels/selectable";
@@ -24,6 +24,7 @@ export default async function ConnectWhatsappPage({
   const user = await requireAuth();
   const activeOrg = await resolveActiveOrg(user);
   if (!activeOrg) redirect("/login");
+  await soNoInicioCompleto(activeOrg.orgId);
   const idioma = user.idioma;
 
   const wahaConfigured = getWahaClient() !== null;
@@ -47,11 +48,8 @@ export default async function ConnectWhatsappPage({
     .then((canais) => canais.length > 0)
     .catch(() => false);
 
-  const [emTeste, telefoneDoCadastro] = await Promise.all([
-    empresaEmTeste(activeOrg.orgId),
-    // Fork: o WhatsApp do formulário do site. Sem ele, o campo abre em branco, como sempre.
-    loadOnboardingState(activeOrg.orgId).then((r) => r.state.cadastro?.telefone, () => undefined),
-  ]);
+  // Fork: o WhatsApp do formulário do site. Sem ele, o campo abre em branco, como sempre.
+  const telefoneDoCadastro = await loadOnboardingState(activeOrg.orgId).then((r) => r.state.cadastro?.telefone, () => undefined);
 
   return (
     <div className="space-y-6">
@@ -65,9 +63,7 @@ export default async function ConnectWhatsappPage({
         </p>
       </header>
       <p className="text-sm text-muted-foreground">
-        {emTeste
-          ? traduzir("Conectar não liga a IA: ela só começa a responder aos seus clientes quando você liberar, no último passo.", idioma)
-          : traduzir("Novos canais começam em modo de teste. Após concluir a configuração, abra Conexões para autorizar seus números de teste ou liberar o público.", idioma)}
+        {traduzir("Novos canais começam em modo de teste. Após concluir a configuração, abra Conexões para autorizar seus números de teste ou liberar o público.", idioma)}
       </p>
       <ConnectWhatsappClient
         wahaConfigured={wahaConfigured}
@@ -78,7 +74,6 @@ export default async function ConnectWhatsappPage({
         umClique={umClique}
         visaoDaInstalacao={user.is_platform_admin && !user.support}
         temNumero={temNumero}
-        emTeste={emTeste}
         // A volta da Meta no meio do wizard (`/app/connections/volta-do-parceiro`)
         // reabre aqui, no caminho do parceiro, para a tela concluir a conexão.
         formaInicial={forma === "parceiro" ? "parceiro" : null}

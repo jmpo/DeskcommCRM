@@ -1,6 +1,7 @@
 import { emailConfigurado } from "@/lib/email/roteador";
 import { InviteTeamForm } from "./_form";
-import { requireAuth } from "@/lib/auth/server";
+import { requireAuth, resolveActiveOrg } from "@/lib/auth/server";
+import { soNoInicioCompleto } from "@/lib/onboarding/contexto";
 import { traduzir } from "@/lib/i18n/dicionario";
 
 export const dynamic = "force-dynamic";
@@ -8,6 +9,8 @@ export const dynamic = "force-dynamic";
 export default async function InviteTeamPage() {
   const user = await requireAuth();
   const idioma = user.idioma;
+  const activeOrg = await resolveActiveOrg(user);
+  if (activeOrg) await soNoInicioCompleto(activeOrg.orgId);
   const emailReady = await emailConfigurado();
   return (
     <div className="space-y-6">

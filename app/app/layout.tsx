@@ -44,6 +44,7 @@ import { FaixaDaCobranca } from "@/components/cobranca/FaixaDaCobranca";
 import { FaixasDeCima } from "@/components/shell/FaixasDeCima";
 import { FaixaDoPrimeiroNumero } from "@/components/shell/FaixaDoPrimeiroNumero";
 import { FaixaDaGuiaDeInicio } from "@/components/shell/FaixaDaGuiaDeInicio";
+import { lerFaixaDaGuiaCurta } from "@/lib/onboarding/guia-curta";
 import { faixaDaGuiaCabe, lerFaixaDaGuia, type FaixaDaGuia } from "@/lib/onboarding/guia-de-inicio";
 import { lerAvisoDoPrimeiroNumero, type AvisoDoPrimeiroNumero } from "@/lib/onboarding/aviso-do-primeiro-numero";
 import { avisoDoTeste, faixaDaCobranca, type AvisoDoTeste, type FaixaDaCobranca as Faixa } from "@/lib/cobranca/faixa";
@@ -102,6 +103,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   // "Seu WhatsApp ainda não está conectado" / "seu agente está pronto, ative".
   // Só para quem pode agir (admin), nunca em acompanhamento.
   let avisoDoPrimeiroNumero: AvisoDoPrimeiroNumero = null;
+  let inicioCurto = false;
   let guiaDeInicio: FaixaDaGuia = null;
   let orgFuso: string | null = null;
   let enrolled = false;
@@ -287,19 +289,6 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       modulos_conectados: conectados.map((m) => ({ slug: m.slug, titulo: m.titulo })),
     };
 
-    avisoDoPrimeiroNumero = await avisoPendente;
-    // Uma faixa por vez: sem número, a de cima já diz o próximo passo. E só a
-    // empresa recém-configurada paga estas consultas (`faixaDaGuiaCabe`).
-    if (
-      avisoDoPrimeiroNumero === null &&
-      orgRow &&
-      roleAtLeast(activeOrg.role, "admin") &&
-      !user.support &&
-      faixaDaGuiaCabe(orgRow, new Date())
-    ) {
-      guiaDeInicio = await lerFaixaDaGuia(admin, activeOrg.orgId);
-    }
-
     // A faixa do teste grátis (spec da cobrança §9): uma consulta a mais SÓ com
     // a cobrança ligada (quem não administra só vê o atraso). Falha aberta na INFORMAÇÃO: sem a
     // leitura, nenhuma faixa — o que ela diz não trava nada.
@@ -318,7 +307,24 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         orgFuso = orgRow?.timezone ?? null;
         faixa = faixaDaCobranca(data, new Date(), roleAtLeast(activeOrg.role, "admin"));
         fimDoTeste = avisoDoTeste(faixa, data);
+        // A mesma régua de `comecaCurto`, com a linha que acabou de ser lida.
+        inicioCurto = data !== null;
       }
+    }
+
+    avisoDoPrimeiroNumero = await avisoPendente;
+    // Uma faixa por vez: sem número, a de cima já diz o próximo passo. E só a
+    // empresa recém-configurada paga estas consultas (`faixaDaGuiaCabe`).
+    if (
+      avisoDoPrimeiroNumero === null &&
+      orgRow &&
+      roleAtLeast(activeOrg.role, "admin") &&
+      !user.support &&
+      faixaDaGuiaCabe(orgRow, new Date())
+    ) {
+      guiaDeInicio = inicioCurto
+        ? await lerFaixaDaGuiaCurta(admin, activeOrg.orgId, user.id)
+        : await lerFaixaDaGuia(admin, activeOrg.orgId);
     }
 
     // `marcaDaInstalacao()` é memoizada por TTL no PROCESSO (`lib/branding/
@@ -478,7 +484,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           <ConexaoCaidaBanner caidas={conexoesCaidas} />
           <SaldoDaIaBanner />
           {faixa !== null && <FaixaDaCobranca faixa={faixa} fuso={orgFuso} />}
-          {avisoDoPrimeiroNumero !== null && <FaixaDoPrimeiroNumero aviso={avisoDoPrimeiroNumero} />}
+          {avisoDoPrimeiroNumero !== null && <FaixaDoPrimeiroNumero aviso={avisoDoPrimeiroNumero} pelaGuia={inicioCurto} />}
           {guiaDeInicio !== null && <FaixaDaGuiaDeInicio guia={guiaDeInicio} />}
         </FaixasDeCima>
         {fimDoTeste !== null && !needsMfaGate && <AvisoDoFimDoTeste aviso={fimDoTeste} />}

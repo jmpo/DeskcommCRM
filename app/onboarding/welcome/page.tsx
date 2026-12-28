@@ -1,5 +1,6 @@
 import { requireAuth, resolveActiveOrg } from "@/lib/auth/server";
 import { redirect } from "next/navigation";
+import { OQueVendeForm } from "./_curto";
 import { WelcomeForm } from "./_form";
 import { marcaDaSaida } from "@/lib/branding/saida";
 import { createClient } from "@/lib/supabase/server";
@@ -9,7 +10,9 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { moduloLigado } from "@/lib/instalacao/modulos";
 import { formatadorDeData } from "@/lib/cobranca/fuso";
 import { loadOnboardingState } from "@/app/actions/onboarding/_shared";
-import { FUSOS_DO_ONBOARDING } from "@/lib/tempo/fusos";
+import { nomeAindaEhPlaceholder } from "@/lib/instalacao/ambiente";
+import { comecaCurto } from "@/lib/onboarding/contexto";
+import { FUSO_PADRAO, FUSOS_DO_ONBOARDING } from "@/lib/tempo/fusos";
 import { traduzir } from "@/lib/i18n/dicionario";
 import type { Idioma } from "@/lib/i18n/idiomas";
 
@@ -20,6 +23,18 @@ export default async function WelcomePage() {
   const activeOrg = await resolveActiveOrg(user);
   if (!activeOrg) redirect("/login");
   const idioma = user.idioma;
+
+  if (await comecaCurto(activeOrg.orgId)) {
+    const jaContou = await loadOnboardingState(activeOrg.orgId).then((r) => r.state.welcome?.o_que_faz ?? "", () => "");
+    return (
+      <OQueVendeForm
+        orgId={activeOrg.orgId}
+        nome={nomeAindaEhPlaceholder({ display_name: activeOrg.name }) ? null : activeOrg.name}
+        fuso={activeOrg.timezone ?? FUSO_PADRAO}
+        jaContou={jaContou}
+      />
+    );
+  }
 
   // O nome em texto vem do resolvedor do BANCO (`marcaDaSaida`), não do
   // `branding()` — que lê só o `.env`. O banco vence; o `.env` é o piso.

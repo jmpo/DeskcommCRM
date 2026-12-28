@@ -64,8 +64,8 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
   const lido = onboardingStateSchema.safeParse(org.onboarding_state ?? {});
   const state = lido.success ? lido.data : {};
   const conectados = fatos.canais.filter((c) => c.utilizavel);
-  // Sem dono registrado (empresa criada pelo instalador), não há senha a cobrar.
-  const entrou = !pessoa || (Boolean(pessoa.last_sign_in_at) && !senhaPendente(pessoa));
+  // Sem dono registrado (empresa criada pelo instalador), não há entrada a cobrar.
+  const entrou = !pessoa || Boolean(pessoa.last_sign_in_at);
   const conta: ContaDoInicio = {
     atendente: atendente.data ? { nome: atendente.data.name, instrucoes: atendente.data.system_prompt } : null,
     canais: fatos.canais.map((c) => ({ telefone: c.telefone ?? null, conectado: c.utilizavel, aberto: c.aberto })),
@@ -86,7 +86,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
           ...(typeof nome === "string" && nome ? [{ rotulo: "Nome", valor: nome, traduzir: false }] : []),
           ...(pessoa?.email ? [{ rotulo: "E-mail", valor: pessoa.email, traduzir: false }] : []),
           ...formulario,
-          ...(pessoa ? [{ rotulo: "Senha", valor: entrou ? "Já criada" : "Ainda não criou", traduzir: true }] : []),
+          ...(pessoa ? [{ rotulo: "Senha", valor: senhaPendente(pessoa) ? "Ainda não criou" : "Já criada", traduzir: true }] : []),
         ],
       },
       ...resumoDoOnboarding(state, ctx).map((p) => ({

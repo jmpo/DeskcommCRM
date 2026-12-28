@@ -8,7 +8,10 @@ import { Button } from "@/components/ui/button";
 import { requireAuth, resolveActiveOrg } from "@/lib/auth/server";
 import { roleAtLeast } from "@/lib/auth/types";
 import { traduzir } from "@/lib/i18n/dicionario";
+import { diasDeTesteAntesDaFaixa } from "@/lib/cobranca/faixa";
 import { ajudaDeQuemComeca } from "@/lib/onboarding/ajuda";
+import { comecaCurto } from "@/lib/onboarding/contexto";
+import { lerGuiaCurta } from "@/lib/onboarding/guia-curta";
 import { linkDeAjuda } from "@/lib/onboarding/link-de-ajuda";
 import { telefoneDeExemplo } from "@/lib/onboarding/telefone-de-exemplo";
 import {
@@ -19,6 +22,8 @@ import {
   type PassoDaGuia,
 } from "@/lib/onboarding/guia-de-inicio";
 import { createAdminClient } from "@/lib/supabase/admin";
+
+import { GuiaDoInicioCurto } from "./_curta";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Primeiros passos" };
@@ -31,10 +36,32 @@ export default async function PrimeirosPassosPage() {
   const t = (texto: string) => traduzir(texto, user.idioma);
 
   const admin = createAdminClient();
-  const [fatos, empresa] = await Promise.all([
-    lerFatosDaGuia(admin, org.orgId),
+  const curta = await comecaCurto(org.orgId);
+  const [fatos, guiaCurta, empresa] = await Promise.all([
+    curta ? null : lerFatosDaGuia(admin, org.orgId),
+    curta ? lerGuiaCurta(admin, org.orgId, user.id) : null,
     admin.from("organizations").select("onboarded_at, settings").eq("id", org.orgId).maybeSingle(),
   ]);
+  if (guiaCurta) {
+    const [numeroDaAjuda, assinatura] = await Promise.all([
+      guiaCurta.completa ? null : ajudaDeQuemComeca(),
+      admin.from("cobranca_assinaturas").select("estado, trial_ate").eq("organization_id", org.orgId).maybeSingle(),
+    ]);
+    const mensagem = t("Olá! Estou configurando a minha conta ({empresa}). Pode me ajudar?").replace("{empresa}", () => org.name);
+    return (
+      <GuiaDoInicioCurto
+        guia={guiaCurta}
+        idioma={user.idioma}
+        empresa={org.name}
+        nomeCompleto={user.full_name}
+        email={user.email}
+        diasDeTeste={diasDeTesteAntesDaFaixa(assinatura.data, new Date())}
+        telefoneExemplo={telefoneDeExemplo(org)}
+        linkDaAjuda={numeroDaAjuda ? linkDeAjuda(numeroDaAjuda, mensagem) : null}
+        podeOcultar={!guiaCurta.completa && empresa.data !== null && faixaDaGuiaCabe(empresa.data, new Date())}
+      />
+    );
+  }
   if (!fatos) {
     return (
       <div className="mx-auto w-full max-w-2xl p-4 md:p-6">

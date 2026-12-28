@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { loadOnboardingState } from "@/app/actions/onboarding/_shared";
 import { resumoDoOnboarding } from "@/lib/onboarding/passos";
 import { createClient } from "@/lib/supabase/server";
-import { contextoDoWizard } from "@/lib/onboarding/contexto";
+import { contextoDoWizard, soNoInicioCompleto } from "@/lib/onboarding/contexto";
 import { oQueMaisExiste } from "@/lib/onboarding/o-que-mais-existe";
 import { DoneClient } from "./_client";
 import { lerEstadoDoCanal } from "@/lib/channels/estado";
@@ -17,6 +17,7 @@ export default async function DonePage() {
   const user = await requireAuth();
   const activeOrg = await resolveActiveOrg(user);
   if (!activeOrg) redirect("/login");
+  await soNoInicioCompleto(activeOrg.orgId);
 
   const { state } = await loadOnboardingState(activeOrg.orgId);
 

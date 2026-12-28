@@ -7,7 +7,7 @@ import { ensureTenantForUser } from "@/lib/auth/provision";
 import { decidirConviteDoSignup } from "@/lib/auth/convite-no-signup";
 import { modoDeCadastro } from "@/lib/auth/politica-de-cadastro";
 import { aplicarConvite } from "@/lib/auth/aplicar-convite";
-import { abrirPrimeiroAcesso, TIPO_DO_PRIMEIRO_ACESSO } from "@/lib/auth/primeiro-acesso";
+import { abrirPrimeiroAcesso, DEPOIS_DO_PRIMEIRO_ACESSO, TIPO_DO_PRIMEIRO_ACESSO } from "@/lib/auth/primeiro-acesso";
 import { respostaDePonte } from "@/lib/auth/ponte-de-volta";
 import { marcaDaSaida } from "@/lib/branding/saida";
 import { invalidarUsuario } from "@/lib/auth/cache-curto";
@@ -112,8 +112,10 @@ export async function POST(request: NextRequest) {
   let tokenHash = campo("token_hash");
   let type = campo("type") as EmailOtpType | null;
   // O link do primeiro acesso é nosso (`lib/auth/primeiro-acesso.ts`): aqui ele vira
-  // o de uso único do provedor, e o resto do caminho é o da recuperação de senha.
-  if (campo("type") === TIPO_DO_PRIMEIRO_ACESSO) {
+  // o de uso único do provedor. A troca é a da recuperação de senha; o destino não: quem
+  // nunca teve senha entra direto e a cria depois, no último passo da guia.
+  const primeiroAcesso = campo("type") === TIPO_DO_PRIMEIRO_ACESSO;
+  if (primeiroAcesso) {
     const acesso = await abrirPrimeiroAcesso(createAdminClient(), tokenHash);
     if (acesso.tipo !== "abrir") {
       const destino = acesso.tipo === "ja_tem_senha" ? "/login?acesso=ja_criado" : "/login?error=link_invalido";
@@ -129,6 +131,7 @@ export async function POST(request: NextRequest) {
     type,
     request,
     status: 303,
+    destinoDaRecuperacao: primeiroAcesso ? DEPOIS_DO_PRIMEIRO_ACESSO : "/login/reset",
     // O POST vem do formulário de `/login/continuar`, isto é, de um documento
     // NOSSO: a cadeia de navegação já é same-site e o cookie Strict viaja no
     // 303. A ponte é só de quem chega de fora (o GET com `code`, abaixo).
@@ -142,6 +145,7 @@ async function confirmar({
   type,
   request,
   status,
+  destinoDaRecuperacao = "/login/reset",
   pelaPonte,
 }: {
   tokenHash: string | null;
@@ -149,6 +153,7 @@ async function confirmar({
   type: EmailOtpType | null;
   request: NextRequest;
   status: 303 | 307;
+  destinoDaRecuperacao?: string;
   /** `true` = esta volta chegou por navegação vinda de OUTRO site (issue #4335). */
   pelaPonte: boolean;
 }) {
@@ -254,7 +259,7 @@ async function confirmar({
   }
 
   if (type === "recovery") {
-    return await sair("/login/reset");
+    return await sair(destinoDaRecuperacao);
   }
 
   // Foi convidado? Então NÃO ganha organização própria. Sem esta bifurcação,

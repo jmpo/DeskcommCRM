@@ -84,7 +84,7 @@ function comOndeParou({ onboarding_state, cobranca_assinaturas, ...row }: LinhaL
   if (row.status !== "active" || row.onboarded_at !== null) return row;
   const assinatura = Array.isArray(cobranca_assinaturas) ? cobranca_assinaturas[0] : cobranca_assinaturas;
   const lido = onboardingStateSchema.safeParse(onboarding_state ?? {});
-  const ctx = { lojaLigada: env.NUVEMSHOP_ENABLED, verAntesDeConectar: assinatura?.estado === "trial" };
+  const ctx = { lojaLigada: env.NUVEMSHOP_ENABLED, curto: assinatura !== undefined && assinatura !== null };
   return { ...row, falta: ondeParou(lido.success ? lido.data : {}, ctx, { terminou: false }) };
 }
 

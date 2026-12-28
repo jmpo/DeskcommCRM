@@ -38,16 +38,18 @@ export interface ContextoDoPasso {
   /** A integração de loja está ligada nesta instalação? */
   lojaLigada: boolean;
   /**
-   * Teste grátis: a pessoa vê o atendente responder ANTES de conectar o telefone.
-   * Medido em 24/12/2026: quem chegou pelo site preencheu "Seu negócio" e parou na
-   * tela seguinte, a do telefone — o passo mais difícil, pedido a quem ainda não
-   * tinha visto nada funcionar. Quem instala o servidor segue na ordem de sempre:
-   * sem chave de IA não há o que ver antes.
+   * O início CURTO: a empresa que chegou por um plano (teste grátis ou compra pelo site).
+   * Dois passos — contar o que vende e ver o atendente responder — e o resto (WhatsApp,
+   * preços, senha) vira a guia de dentro do sistema (`guia-curta.ts`).
+   *
+   * Medido em 28/12/2026 nas primeiras 19 contas do site: sete passos antes de entrar, e
+   * só UMA chegou ao fim. Quem instala o próprio servidor segue nos passos de sempre: ali
+   * é preciso colar a chave de IA antes de haver o que ver.
    */
-  verAntesDeConectar?: boolean;
+  curto?: boolean;
 }
 
-const ANTES_DO_TELEFONE = new Set(["setup-ai", "testar"]);
+const DO_INICIO_CURTO = new Set(["welcome", "testar"]);
 
 /** Um passo marcado no estado — com ou sem `skipped`. */
 function marcado(valor: unknown): boolean {
@@ -121,14 +123,7 @@ export const PASSOS: readonly PassoDoOnboarding[] = [
 
 /** Os passos que existem NESTA instalação, na ordem. */
 export function passosVisiveis(ctx: ContextoDoPasso): PassoDoOnboarding[] {
-  const passos = PASSOS.filter((p) => p.existe(ctx));
-  if (!ctx.verAntesDeConectar) return passos;
-  const telefone = passos.findIndex((p) => p.segmento === "connect-whatsapp");
-  return [
-    ...passos.slice(0, telefone),
-    ...passos.filter((p) => ANTES_DO_TELEFONE.has(p.segmento)),
-    ...passos.slice(telefone).filter((p) => !ANTES_DO_TELEFONE.has(p.segmento)),
-  ];
+  return PASSOS.filter((p) => p.existe(ctx) && (!ctx.curto || DO_INICIO_CURTO.has(p.segmento)));
 }
 
 /**

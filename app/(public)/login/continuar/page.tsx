@@ -5,6 +5,9 @@ import { createClient } from "@/lib/supabase/server";
 import { idiomaDoVisitante } from "@/lib/i18n/idiomaAnonimo";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { tituloDaTelaPublica } from "@/lib/i18n/titulo-da-tela-publica";
+import { TIPO_DO_PRIMEIRO_ACESSO } from "@/lib/auth/primeiro-acesso";
+
+import { EntradaDoPrimeiroAcesso } from "./_entrada";
 
 // A aba no idioma do visitante, como o corpo (`lib/i18n/titulo-da-tela-publica.ts`).
 export const generateMetadata = () => tituloDaTelaPublica((t) => t("Confirmar acesso"));
@@ -25,6 +28,8 @@ export default async function ContinuarPage({
   searchParams: Promise<{ token_hash?: string; type?: string }>;
 }) {
   const { token_hash: tokenHash, type } = await searchParams;
+  if (tokenHash && type === TIPO_DO_PRIMEIRO_ACESSO) return <EntradaDoPrimeiroAcesso token={tokenHash} />;
+
   const supabase = await createClient();
   const {
     data: { user },

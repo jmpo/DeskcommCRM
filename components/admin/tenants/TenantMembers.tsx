@@ -69,7 +69,7 @@ export function TenantMembers({ organizationId, readOnly = false }: TenantMember
                 <Badge variant="neutral">{t(ROTULO_DO_PAPEL[m.role as Role] ?? m.role)}</Badge>
                 {m.is_owner && <Badge variant="info">{t("Dono")}</Badge>}
                 {m.is_platform_admin && <Badge variant="default">{t("Admin da plataforma")}</Badge>}
-                {(m.senha_pendente || !m.last_sign_in_at) && <Badge variant="warning">{t("Nunca entrou")}</Badge>}
+                {!m.last_sign_in_at && <Badge variant="warning">{t("Nunca entrou")}</Badge>}
                 {m.revoked_at && <Badge variant="warning">{t("Acesso revogado")}</Badge>}
               </div>
             </div>

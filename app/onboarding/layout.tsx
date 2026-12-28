@@ -15,6 +15,7 @@ import { passosVisiveis } from "@/lib/onboarding/passos";
 import { contextoDoWizard } from "@/lib/onboarding/contexto";
 import { ajudaDeQuemComeca } from "@/lib/onboarding/ajuda";
 import { AjudaPeloWhatsApp } from "./_components/AjudaPeloWhatsApp";
+import { CascaDoInicio } from "./_components/CascaDoInicio";
 import { IdiomaProvider } from "@/lib/i18n/IdiomaProvider";
 import { SeletorDeIdioma } from "@/components/shell/SeletorDeIdioma";
 import { trocarIdiomaNoOnboarding } from "@/app/actions/onboarding/trocarIdiomaNoOnboarding";
@@ -37,13 +38,26 @@ export default async function OnboardingLayout({ children }: { children: React.R
 
   // Os passos que ESTA instalação oferece, com o que já foi resolvido. O
   // indicador não decide mais nada sozinho — ele desenha o que recebe.
-  const passos = passosVisiveis(await contextoDoWizard(activeOrg.orgId)).map((p) => ({
+  const contexto = await contextoDoWizard(activeOrg.orgId);
+  const passos = passosVisiveis(contexto).map((p) => ({
     segmento: p.segmento,
     rotulo: p.rotulo,
     cumprido: p.cumprido(state),
   }));
 
   const ajuda = await ajudaDeQuemComeca();
+  const outras = user.organizations
+    .filter((o) => o.organization_id !== activeOrg.orgId)
+    .map((o) => ({ id: o.organization_id, nome: o.organization_name }));
+  if (contexto.curto) {
+    return (
+      <IdiomaProvider locale={user.idioma}>
+        <CascaDoInicio empresa={activeOrg.name} passos={passos} ajuda={ajuda} outras={outras}>
+          {children}
+        </CascaDoInicio>
+      </IdiomaProvider>
+    );
+  }
   const isDev = process.env.NODE_ENV !== "production";
   // Ícone pequeno de REFORÇO, nunca o logotipo completo: o nome já é escrito
   // como legenda ao lado (`marca.name`), então usar o logo inteiro aqui duplica
@@ -101,11 +115,7 @@ export default async function OnboardingLayout({ children }: { children: React.R
                 do topo levava a um wizard sem porta de volta — o layout de `/app`
                 sai da árvore e leva o `TenantSwitcher` junto.
               */}
-              <OutrasOrganizacoes
-                outras={user.organizations
-                  .filter((o) => o.organization_id !== activeOrg.orgId)
-                  .map((o) => ({ id: o.organization_id, nome: o.organization_name }))}
-              />
+              <OutrasOrganizacoes outras={outras} />
               {isDev ? <SkipToEnd /> : null}
             </div>
           </div>

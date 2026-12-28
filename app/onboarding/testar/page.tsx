@@ -2,7 +2,9 @@ import { redirect } from "next/navigation";
 
 import { requireAuth, resolveActiveOrg } from "@/lib/auth/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { comecaCurto } from "@/lib/onboarding/contexto";
 import { TestarClient } from "./_client";
+import { VejaEleAtender } from "./_curto";
 import { traduzir } from "@/lib/i18n/dicionario";
 
 export const dynamic = "force-dynamic";
@@ -24,6 +26,7 @@ export default async function TestarPage() {
   const activeOrg = await resolveActiveOrg(user);
   if (!activeOrg) redirect("/login");
   const idioma = user.idioma;
+  if (await comecaCurto(activeOrg.orgId)) return <VejaEleAtender negocio={activeOrg.name} />;
 
   const admin = createAdminClient();
   const { data: agente } = await admin

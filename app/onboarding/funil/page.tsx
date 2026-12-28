@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 
 import { requireAuth, resolveActiveOrg } from "@/lib/auth/server";
+import { soNoInicioCompleto } from "@/lib/onboarding/contexto";
 import { dadosDoPasso } from "@/lib/onboarding/quadro-do-passo";
 import { QuadroClient } from "./_client";
 import { traduzir } from "@/lib/i18n/dicionario";
@@ -23,6 +24,7 @@ export default async function FunilPage() {
   const user = await requireAuth();
   const activeOrg = await resolveActiveOrg(user);
   if (!activeOrg) redirect("/login");
+  await soNoInicioCompleto(activeOrg.orgId);
   const idioma = user.idioma;
 
   const { atual, sugestao } = await dadosDoPasso(activeOrg.orgId, activeOrg.name);

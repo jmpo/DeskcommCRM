@@ -11,10 +11,13 @@ export function AjudaPeloWhatsApp({
   numero,
   empresa,
   passos,
+  curta = false,
 }: {
   numero: string;
   empresa: string;
   passos: { segmento: string; rotulo: string }[];
+  /** No rodapé do início curto: uma linha pequena, ao lado do idioma. */
+  curta?: boolean;
 }) {
   const t = useT();
   const pathname = usePathname() ?? "";
@@ -24,6 +27,13 @@ export function AjudaPeloWhatsApp({
         .replace("{empresa}", () => empresa)
         .replace("{passo}", () => t(passo.rotulo))
     : t("Olá! Estou configurando a minha conta ({empresa}). Pode me ajudar?").replace("{empresa}", () => empresa);
+  if (curta) {
+    return (
+      <a href={linkDeAjuda(numero, mensagem)} target="_blank" rel="noreferrer" data-testid="ajuda-pelo-whatsapp" className="ini-link">
+        {t("Precisa de ajuda?")}
+      </a>
+    );
+  }
   return (
     <p className="pb-1 text-center text-xs text-muted-foreground">
       <a
