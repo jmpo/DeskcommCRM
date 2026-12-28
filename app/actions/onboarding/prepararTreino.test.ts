@@ -21,10 +21,13 @@ describe("prepararTreino", () => {
     h.escrever.mockResolvedValue(PRONTO);
   });
 
-  it("escreve com o que ela contou e guarda", async () => {
+  it("escreve com o que ela contou e com o ramo do formulário do site, e guarda", async () => {
     expect(await prepararTreino()).toEqual(PRONTO);
-    expect(h.escrever).toHaveBeenCalledWith("pool", "org", "Mela", "ropa", "es");
+    expect(h.escrever).toHaveBeenLastCalledWith("pool", "org", "Mela", "ropa", "es", undefined);
     expect(h.gravar).toHaveBeenCalledWith("org", { treino: PRONTO });
+    h.estado.mockResolvedValue({ state: { cadastro: { ramo: "Comercio / Retail" }, welcome: { o_que_faz: "ropa" } } });
+    await prepararTreino();
+    expect(h.escrever).toHaveBeenLastCalledWith("pool", "org", "Mela", "ropa", "es", "Comercio / Retail");
   });
 
   it("⭐ recarregar não paga outra chamada; mudar o que o negócio faz, sim", async () => {
