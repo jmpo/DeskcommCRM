@@ -20,8 +20,11 @@ import { describe, expect, it } from "vitest";
 const RAIZ = process.cwd();
 const QUADRO = "components/modulo/QuadroDoModulo.tsx";
 
-/** Iframes que já existiam e NÃO são de módulo (pré-visualização de anexo PDF do cartão). */
-const IFRAMES_QUE_NAO_SAO_DE_MODULO = ["components/kanban/FileUploadCustomField.tsx"];
+/** Iframes que NÃO são de módulo: o anexo PDF do cartão e a prévia do início, que mostra uma tela NOSSA. */
+const IFRAMES_QUE_NAO_SAO_DE_MODULO = [
+  "app/admin/(protected)/inicio/_visor.tsx",
+  "components/kanban/FileUploadCustomField.tsx",
+];
 
 const PASTAS_IGNORADAS = new Set([
   "node_modules",
