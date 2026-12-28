@@ -5095,6 +5095,7 @@ Spec: `tests/e2e/teste-gratis-sem-cartao.spec.ts` (bloco 2b, 390×844).
 | O dono vê, na lista e na ficha da empresa, o passo que falta e o que a pessoa preencheu em cada um | `tests/e2e/teste-gratis-sem-cartao.spec.ts` + `app/api/v1/admin/tenants/[id]/inicio/route.test.ts` | CI |
 | O dono percorre o início inteiro em Administração › Início do cliente, sem abrir uma conta; nada do que toca é gravado, e o navegador recusa qualquer pedido que saia dali | `tests/e2e/teste-gratis-sem-cartao.spec.ts` + `tests/unit/previa-do-inicio.test.tsx` | CI |
 | Último dia sem conectar: ganha os dias a mais uma vez só; na segunda rodada nada muda | idem + `lib/cobranca/recuperacao-do-teste.test.ts` | CI |
+| Quem largou tudo antes de criar a senha a cria por «Olvidé mi contraseña» e cai dentro do sistema | `tests/e2e/teste-gratis-sem-cartao.spec.ts` | CI |
 | "Não me chegou o e-mail": o dono copia o link na ficha da empresa e a pessoa entra com ele; com senha criada, só resta a redefinição por e-mail | `tests/e2e/teste-gratis-sem-cartao.spec.ts` + `app/api/v1/admin/tenants/[id]/members/[userId]/access-link/route.test.ts` | CI |
 
 **Não medido no CI:** parear um celular de verdade. O código da tela e o número conectado são dublês.
@@ -5118,6 +5119,8 @@ Spec: `tests/e2e/teste-gratis-sem-cartao.spec.ts` (bloco 2b, 390×844).
 - `evidence/teste-gratis-sem-cartao/link-velho-ja-criou-a-senha.png`
 - `evidence/teste-gratis-sem-cartao/painel-lista-com-o-passo.png`
 - `evidence/teste-gratis-sem-cartao/painel-onde-o-cliente-parou.png`
+- `evidence/teste-gratis-sem-cartao/painel-ver-o-inicio-no-celular.png`
+- `evidence/teste-gratis-sem-cartao/painel-ver-o-inicio-no-computador.png`
 
 ### Modelos de IA incluídos no plano (fork, 28/12/2026)
 

@@ -286,6 +286,9 @@ test("[P0] o formulário do site cria a conta em teste, sem cartão, e o sistema
     // O dono percorre as mesmas telas sem abrir uma conta: tudo de exemplo, e nada sai dali.
     await page.goto("/admin/dashboard");
     await page.getByRole("link", { name: "Início do cliente" }).click();
+    // Alta o bastante para o celular desenhado: a tela da entrada é `fixed`, e o Playwright não rola a página de fora por ela.
+    const janela = page.viewportSize()!;
+    await page.setViewportSize({ width: 1440, height: 1200 });
     const visor = page.getByTestId("inicio-do-cliente");
     const previa = page.frameLocator("iframe");
     await expect(previa.getByRole("heading", { name: "Sua conta já está pronta" })).toBeVisible();
@@ -315,6 +318,7 @@ test("[P0] o formulário do site cria a conta em teste, sem cartão, e o sistema
     const dentro = page.frames().find((f) => f.url().includes("/admin/previa-do-inicio"))!;
     expect(await dentro.evaluate(() => fetch("/api/v1/health").then(() => "saiu", () => "recusado"))).toBe("recusado");
     expect(saiu).toEqual([]);
+    await page.setViewportSize(janela);
 
     // Conectar com um código: o número já veio do formulário.
     let conectado = false;

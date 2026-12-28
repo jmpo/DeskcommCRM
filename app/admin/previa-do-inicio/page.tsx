@@ -28,7 +28,10 @@ import { MolduraDaPrevia } from "./_moldura";
 import "@/components/inicio/inicio.css";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Prévia do início — Admin Plataforma", robots: { index: false } };
+export const metadata: Metadata = {
+  title: "Prévia do início — Admin Plataforma",
+  robots: { index: false },
+};
 
 /**
  * UMA tela do início, com dados de exemplo, para o celular desenhado de `/admin/inicio`.
@@ -37,7 +40,11 @@ export const metadata: Metadata = { title: "Prévia do início — Admin Platafo
  * chamada aqui. Não lê nem grava empresa nenhuma, e o navegador recusa tudo o que saia
  * daqui (`connect-src 'none'; form-action 'none'`, em `next.config.ts`).
  */
-export default async function PreviaDoInicioPage({ searchParams }: { searchParams: Promise<{ tela?: string }> }) {
+export default async function PreviaDoInicioPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ tela?: string }>;
+}) {
   const { user } = await requirePlatformAdmin();
   if (!(await moduloLigado(createAdminClient(), "cobranca"))) notFound();
   const tela = telaDaPrevia((await searchParams).tela);
@@ -51,15 +58,31 @@ export default async function PreviaDoInicioPage({ searchParams }: { searchParam
   );
 }
 
-async function Tela({ tela, idioma }: { tela: TelaDaPrevia; idioma: ReturnType<typeof normalizarIdioma> }) {
+async function Tela({
+  tela,
+  idioma,
+}: {
+  tela: TelaDaPrevia;
+  idioma: ReturnType<typeof normalizarIdioma>;
+}) {
   if (tela === "entrada") {
-    return <EntradaDoPrimeiroAcesso token="previa" quem={{ nomeCompleto: EXEMPLO.pessoa, idioma }} voltando={false} />;
+    return (
+      <EntradaDoPrimeiroAcesso
+        token="previa"
+        quem={{ nomeCompleto: EXEMPLO.pessoa, idioma }}
+        voltando={false}
+      />
+    );
   }
   const ajuda = await ajudaDeQuemComeca();
   if (tela === "contar" || tela === "atender") {
     return (
       <CascaDoInicio empresa={EXEMPLO.empresa} passos={[]} ajuda={ajuda} outras={[]} previa>
-        {tela === "contar" ? <ContarOQueVende orgId="previa" nome={EXEMPLO.empresa} fuso={FUSO_PADRAO} jaContou="" /> : <VejaEleAtender negocio={EXEMPLO.empresa} />}
+        {tela === "contar" ? (
+          <ContarOQueVende orgId="previa" nome={EXEMPLO.empresa} fuso={FUSO_PADRAO} jaContou="" />
+        ) : (
+          <VejaEleAtender negocio={EXEMPLO.empresa} />
+        )}
       </CascaDoInicio>
     );
   }
@@ -68,31 +91,40 @@ async function Tela({ tela, idioma }: { tela: TelaDaPrevia; idioma: ReturnType<t
   const telefone = telefoneDeExemplo((quemOlha && (await orgAtivaSemPortao(quemOlha))) ?? {});
   if (tela === "conectar") {
     return (
-      <div className={`inicio inicio-dentro ini-conectar ${fonteDoInicio.variable}`}>
-        <ConectarWhatsapp
-          sessionName="previa"
-          // As formas que ESTA instalação oferece: é o que o cliente dela vê.
-          peloCelular={peloCelularDisponivel()}
-          oficial={await umCliqueDisponivel().catch(() => false)}
-          qrDireto={false}
-          concluindoOficial={false}
-          telefoneExemplo={telefone}
-          telefoneDoCadastro={telefone}
-        />
-      </div>
+      <DentroDoSistema>
+        <div className={`inicio inicio-dentro ini-conectar ${fonteDoInicio.variable}`}>
+          <ConectarWhatsapp
+            sessionName="previa"
+            // As formas que ESTA instalação oferece: é o que o cliente dela vê.
+            peloCelular={peloCelularDisponivel()}
+            oficial={await umCliqueDisponivel().catch(() => false)}
+            qrDireto={false}
+            concluindoOficial={false}
+            telefoneExemplo={telefone}
+            telefoneDoCadastro={telefone}
+          />
+        </div>
+      </DentroDoSistema>
     );
   }
   return (
-    <GuiaDoInicioCurto
-      guia={guiaDeExemplo(tela)}
-      idioma={idioma}
-      empresa={EXEMPLO.empresa}
-      nomeCompleto={EXEMPLO.pessoa}
-      email={EXEMPLO.email}
-      diasDeTeste={12}
-      telefoneExemplo={telefone}
-      linkDaAjuda={ajuda && tela !== "pronto" ? linkDeAjuda(ajuda, "") : null}
-      podeOcultar={tela !== "pronto"}
-    />
+    <DentroDoSistema>
+      <GuiaDoInicioCurto
+        guia={guiaDeExemplo(tela)}
+        idioma={idioma}
+        empresa={EXEMPLO.empresa}
+        nomeCompleto={EXEMPLO.pessoa}
+        email={EXEMPLO.email}
+        diasDeTeste={12}
+        telefoneExemplo={telefone}
+        linkDaAjuda={ajuda && tela !== "pronto" ? linkDeAjuda(ajuda, "") : null}
+        podeOcultar={tela !== "pronto"}
+      />
+    </DentroDoSistema>
   );
+}
+
+/** A folga do `<main>` do sistema: estas telas a descontam para chegar à borda, e sem ela saem cortadas. */
+function DentroDoSistema({ children }: { children: React.ReactNode }) {
+  return <div className="p-4 sm:p-6">{children}</div>;
 }
