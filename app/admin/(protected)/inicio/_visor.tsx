@@ -69,10 +69,10 @@ export function VisorDoInicio() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex gap-1" role="group" aria-label={t("Onde ver")}>
             {(Object.keys(APARELHOS) as (keyof typeof APARELHOS)[]).map((a) => {
-              const { rotulo, Icone } = APARELHOS[a];
+              const { Icone } = APARELHOS[a];
               return (
                 <Button key={a} type="button" size="sm" className="max-md:min-h-11" variant={a === aparelho ? "default" : "outline"} aria-pressed={a === aparelho} onClick={() => setAparelho(a)}>
-                  <Icone aria-hidden /> {t(rotulo)}
+                  <Icone aria-hidden /> {t(APARELHOS[a].rotulo)}
                 </Button>
               );
             })}
