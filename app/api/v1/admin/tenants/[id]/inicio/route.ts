@@ -64,18 +64,28 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
   const lido = onboardingStateSchema.safeParse(org.onboarding_state ?? {});
   const state = lido.success ? lido.data : {};
   const conectados = fatos.canais.filter((c) => c.utilizavel);
-  // Sem dono registrado (empresa criada pelo instalador), não há senha a cobrar.
-  const entrou = !pessoa || (Boolean(pessoa.last_sign_in_at) && !senhaPendente(pessoa));
+  // Sem dono registrado (empresa criada pelo instalador), não há entrada a cobrar.
+  const entrou = !pessoa || Boolean(pessoa.last_sign_in_at);
   const conta: ContaDoInicio = {
     atendente: atendente.data ? { nome: atendente.data.name, instrucoes: atendente.data.system_prompt } : null,
     canais: fatos.canais.map((c) => ({ telefone: c.telefone ?? null, conectado: c.utilizavel, aberto: c.aberto })),
     quadro,
   };
+  const dados = (segmento: string) => oQuePreencheu(segmento, state, conta);
+  const atendendo = fatos.agentePublicado && conectados.some((c) => c.aberto);
+  // No início curto o que vem depois mora na guia, e não no wizard: sem estes dois, a ficha
+  // terminava em "viu responder" e escondia justamente onde a maioria para.
+  const daGuia: InicioDoCliente["passos"] = ctx.curto
+    ? [
+        { rotulo: "Conectar o WhatsApp", estado: conectados.length > 0 ? "feito" : "falta", dados: dados("connect-whatsapp") },
+        { rotulo: "Ligar o atendente", estado: atendendo ? "feito" : "falta", dados: [] },
+      ]
+    : [];
   const nome = pessoa?.user_metadata?.full_name;
   const inicio: InicioDoCliente = {
     falta: ondeParou(state, ctx, {
       terminou: org.onboarded_at !== null,
-      fatos: { entrou, conectou: conectados.length > 0, atendendo: fatos.agentePublicado && conectados.some((c) => c.aberto) },
+      fatos: { entrou, conectou: conectados.length > 0, atendendo },
     }),
     ultimo_acesso: pessoa?.last_sign_in_at ?? null,
     passos: [
@@ -86,14 +96,16 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
           ...(typeof nome === "string" && nome ? [{ rotulo: "Nome", valor: nome, traduzir: false }] : []),
           ...(pessoa?.email ? [{ rotulo: "E-mail", valor: pessoa.email, traduzir: false }] : []),
           ...formulario,
-          ...(pessoa ? [{ rotulo: "Senha", valor: entrou ? "Já criada" : "Ainda não criou", traduzir: true }] : []),
+          ...(pessoa ? [{ rotulo: "Senha", valor: senhaPendente(pessoa) ? "Ainda não criou" : "Já criada", traduzir: true }] : []),
         ],
       },
       ...resumoDoOnboarding(state, ctx).map((p) => ({
         rotulo: p.rotulo,
         estado: p.feito ? ("feito" as const) : p.pulado ? ("pulado" as const) : ("falta" as const),
-        dados: oQuePreencheu(p.segmento, state, conta),
+        // Ali o atendente nasce do que a pessoa contou, sem a tela "Treinar": as instruções dele aparecem junto da prova.
+        dados: ctx.curto && p.segmento === "testar" ? [...dados("setup-ai"), ...dados("testar")] : dados(p.segmento),
       })),
+      ...daGuia,
     ],
   };
 

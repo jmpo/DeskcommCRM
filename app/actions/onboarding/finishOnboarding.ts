@@ -8,7 +8,7 @@
 import { redirect } from "next/navigation";
 
 import { audit } from "@/lib/audit";
-import { empresaEmTeste } from "@/lib/onboarding/contexto";
+import { comecaCurto } from "@/lib/onboarding/contexto";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { requireOnboardingCtx, OnboardingError } from "./_shared";
 
@@ -63,6 +63,6 @@ export async function finishOnboarding(): Promise<FinishOnboardingResult> {
     });
   }
 
-  // No teste grátis a caixa ainda está vazia: o que serve é a lista do que falta para atender.
-  redirect((await empresaEmTeste(ctx.orgId)) ? "/app/primeiros-passos" : "/app/inbox");
+  // No início curto a caixa ainda está vazia: o que serve é a lista do que falta para atender.
+  redirect((await comecaCurto(ctx.orgId)) ? "/app/primeiros-passos" : "/app/inbox");
 }

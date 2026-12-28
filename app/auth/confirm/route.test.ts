@@ -39,7 +39,9 @@ import { createClient } from "@/lib/supabase/server";
 
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }));
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => ({}) }));
-vi.mock("@/lib/auth/primeiro-acesso", () => ({ TIPO_DO_PRIMEIRO_ACESSO: "primeiro_acesso", abrirPrimeiroAcesso: vi.fn() }));
+vi.mock("@/lib/auth/primeiro-acesso", () => ({ TIPO_DO_PRIMEIRO_ACESSO: "primeiro_acesso", DEPOIS_DO_PRIMEIRO_ACESSO: "/app/primeiros-passos", abrirPrimeiroAcesso: vi.fn() }));
+const conta = vi.hoisted(() => ({ curto: true }));
+vi.mock("@/lib/onboarding/contexto", () => ({ contaDoPrimeiroAcesso: async () => ({ curto: conta.curto, voltando: false }) }));
 vi.mock("@/lib/auth/aplicar-convite", () => ({ aplicarConvite: vi.fn() }));
 vi.mock("@/lib/auth/convite-no-signup", () => ({ decidirConviteDoSignup: vi.fn() }));
 vi.mock("@/lib/auth/provision", () => ({ ensureTenantForUser: vi.fn(async () => undefined) }));
@@ -159,16 +161,20 @@ describe("GET /auth/confirm", () => {
     expect(destino(res)).toBe("/login/reset");
   });
 
-  it("⭐ primeiro acesso: o botão troca o nosso link pelo de uso único e leva a criar a senha", async () => {
+  it.each([
+    ["início curto: entra direto, e a senha fica para a guia", true, "/app/primeiros-passos"],
+    ["fora dele ninguém a pediria depois: a senha vem primeiro", false, "/login/reset"],
+  ])("⭐ primeiro acesso, %s", async (_caso, curto, esperado) => {
+    conta.curto = curto;
     const supabase = stubSupabase({ verifyOtp: { data: { user: USUARIO }, error: null }, getUser: { data: { user: null } } });
     vi.mocked(createClient).mockResolvedValue(supabase as unknown as Awaited<ReturnType<typeof createClient>>);
-    vi.mocked(abrirPrimeiroAcesso).mockResolvedValue({ tipo: "abrir", tokenHash: "do-provedor" });
+    vi.mocked(abrirPrimeiroAcesso).mockResolvedValue({ tipo: "abrir", userId: USUARIO.id, tokenHash: "do-provedor" });
 
     const { POST } = await import("./route");
     const res = await POST(envio("type=primeiro_acesso&token_hash=nosso"));
 
     expect(supabase.auth.verifyOtp).toHaveBeenCalledWith({ type: "recovery", token_hash: "do-provedor" });
-    expect(destino(res)).toBe("/login/reset");
+    expect(destino(res)).toBe(esperado);
   });
 
   it.each([

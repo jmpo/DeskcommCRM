@@ -23,6 +23,9 @@ export default async function OnboardingIndex() {
   const { state, onboardedAt } = await loadOnboardingState(activeOrg.orgId);
   if (onboardedAt) redirect("/app/inbox");
 
-  const passo = proximoPasso(state, await contextoDoWizard(activeOrg.orgId));
-  redirect(passo ? `/onboarding/${passo.segmento}` : "/onboarding/done");
+  const contexto = await contextoDoWizard(activeOrg.orgId);
+  const passo = proximoPasso(state, contexto);
+  if (passo) redirect(`/onboarding/${passo.segmento}`);
+  // O início curto não tem tela de fim: o botão de entrar mora no último passo.
+  redirect(contexto.curto ? "/onboarding/testar" : "/onboarding/done");
 }

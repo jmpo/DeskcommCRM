@@ -50,6 +50,7 @@ import { TEXTOS_MODELOS_DO_PLANO } from "./modelos-do-plano";
 import { TEXTOS_RECUPERACAO_DO_TESTE } from "./recuperacao-do-teste";
 import { TEXTOS_PRIMEIRO_USO } from "./primeiro-uso";
 import { TEXTOS_GUIA_DE_INICIO } from "./guia-de-inicio";
+import { TEXTOS_INICIO } from "./inicio";
 import { TEXTOS_CONTRATACAO } from "./contratacao";
 import { TEXTOS_INDICACAO } from "./indicacao";
 import { TEXTOS_MCP_AGENTES } from "./mcp-agentes";
@@ -239,6 +240,7 @@ export const DICIONARIO: Traducoes = {
   ...TEXTOS_RECUPERACAO_DO_TESTE,
   ...TEXTOS_PRIMEIRO_USO,
   ...TEXTOS_GUIA_DE_INICIO,
+  ...TEXTOS_INICIO,
   ...TEXTOS_INDICACAO,
   ...TEXTOS_MCP_AGENTES,
   ...TEXTOS_MCP_OAUTH,

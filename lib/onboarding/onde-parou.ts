@@ -39,7 +39,7 @@ export interface FatosDoInicio {
 export function ondeParou(state: OnboardingState, ctx: ContextoDoPasso, o: { terminou: boolean; fatos?: FatosDoInicio }): string | null {
   const { fatos } = o;
   if (fatos?.atendendo) return null;
-  if (fatos && !fatos.entrou) return "Criar a senha e entrar";
+  if (fatos && !fatos.entrou) return "Entrar na conta";
   if (!o.terminou) {
     // `cadastro` vem do formulário do site, antes de a pessoa abrir qualquer tela.
     if (!fatos && Object.keys(state).every((k) => k === "cadastro")) return "Ainda não começou";

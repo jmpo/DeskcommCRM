@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { dispensarGuiaDeInicio } from "@/app/actions/onboarding/dispensarGuiaDeInicio";
 import { useT } from "@/hooks/i18n/useT";
 import type { FaixaDaGuia } from "@/lib/onboarding/guia-de-inicio";
+import { ROTA_DA_GUIA } from "@/lib/onboarding/rotas-da-guia";
 
 /**
  * Quanto falta para a empresa nova atender, em qualquer tela. O estado mora em
@@ -18,8 +19,6 @@ import type { FaixaDaGuia } from "@/lib/onboarding/guia-de-inicio";
  * fazia o menu rolar em 900px (`navegacao.spec.ts`). No celular o topo não tem
  * um pixel sobrando (`TopBar.celular.test.tsx`), então ali é uma faixa.
  */
-const ROTA = "/app/primeiros-passos";
-
 function useTextoDoProgresso(guia: NonNullable<FaixaDaGuia>) {
   const t = useT();
   return {
@@ -32,10 +31,10 @@ function useTextoDoProgresso(guia: NonNullable<FaixaDaGuia>) {
 
 export function AvisoDaGuiaNoTopo({ guia }: { guia: NonNullable<FaixaDaGuia> }) {
   const { curto, proximo } = useTextoDoProgresso(guia);
-  if (usePathname() === ROTA) return null;
+  if (usePathname()?.startsWith(ROTA_DA_GUIA)) return null;
   return (
     <Link
-      href={ROTA}
+      href={ROTA_DA_GUIA}
       title={proximo}
       data-testid="guia-de-inicio-no-topo"
       className="hidden items-center gap-2 rounded-full border border-primary/40 bg-primary/5 px-3 py-1 text-xs font-medium whitespace-nowrap hover:bg-primary/10 lg:inline-flex"
@@ -48,7 +47,7 @@ export function AvisoDaGuiaNoTopo({ guia }: { guia: NonNullable<FaixaDaGuia> }) 
 
 export function FaixaDaGuiaDeInicio({ guia }: { guia: NonNullable<FaixaDaGuia> }) {
   const { curto } = useTextoDoProgresso(guia);
-  if (usePathname() === ROTA) return null;
+  if (usePathname()?.startsWith(ROTA_DA_GUIA)) return null;
   return (
     // `div`, e não `aside`: `aside` nesta casca é o menu lateral, e a faixa vem antes dele.
     <div
@@ -56,7 +55,7 @@ export function FaixaDaGuiaDeInicio({ guia }: { guia: NonNullable<FaixaDaGuia> }
       className="flex items-center justify-between gap-2 border-b bg-muted/95 px-4 text-sm backdrop-blur lg:hidden"
     >
       <Link
-        href={ROTA}
+        href={ROTA_DA_GUIA}
         className="flex min-h-11 min-w-0 flex-1 items-center font-medium underline-offset-2 hover:underline"
       >
         {curto}

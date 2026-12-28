@@ -3,12 +3,12 @@
  *
  *   1. o dono põe no plano um teto de IA menor para quem está em teste e o usa no cadastro;
  *   2. o formulário do site (um servidor, com o segredo da instalação) pede a conta; a
- *      pessoa cria a senha pelo botão da página de obrigado e cai no assistente, sem
- *      passar pelo e-mail nem pagar nada; o negócio dela anda no funil do dono;
+ *      pessoa entra pelo botão da página de obrigado, no celular, sem criar senha nem
+ *      passar pelo e-mail; o negócio dela anda no funil do dono;
  *   2a. chega ao último dia sem ter conectado o WhatsApp e ganha mais dias, uma vez só;
- *   2b. no celular, o primeiro passo já traz o nome, o ramo e o país do formulário, e o do telefone já traz o número;
- *      ela lê o treino que a IA escreveu com o que ela contou, vê o atendente responder ANTES de conectar o WhatsApp, conecta com um
- *      código, tem a ajuda à mão em todo passo e liga o atendente no fim, sem sair do assistente;
+ *   2b. são dois passos: ela conta o que vende e vê o atendente responder. Já dentro, a guia a
+ *      leva a conectar com um código (o número já veio do formulário), a escrever preços, a
+ *      ligar o atendente e, por último, a criar a senha. O link serve até ali e morre com ela;
  *   3. nos 3 últimos dias e depois do fim, o convite para assinar abre na tela, fecha
  *      com um toque e não tapa a tela do plano; quem assina deixa de vê-lo.
  *
@@ -29,7 +29,6 @@ import { seedPlatformPlaybook } from "../../lib/agent-engine/agent/playbook-seed
 import { credenciaisSupabaseDeTeste } from "../../scripts/lib/env-de-teste";
 
 import { test, expect, esperarARevelacaoNasCargas } from "./helpers/test";
-import { seguirLinkDeAcesso } from "./helpers/auth";
 import { cifrarComoOProduto } from "./helpers/credencial-de-ia";
 import { assinaturaDe, criarPessoa, db, entrar, fotografarChaves, inserir, restaurarChaves, rodarCronDaCobranca, senha, type FotoDasChaves } from "./helpers/cobranca";
 
@@ -143,7 +142,7 @@ test("[P0] o formulário do site cria a conta em teste, sem cartão, e o sistema
     const passoNoNegocio = async () => (await camposDoNegocio())?.passo_que_falta;
     await rodarCronDaCobranca(request);
     expect(await etapaDoNegocio(), "ainda não entrou: o negócio fica onde nasceu").toBe(registrado);
-    expect(await passoNoNegocio()).toBe("Criar a senha e entrar");
+    expect(await passoNoNegocio()).toBe("Entrar na conta");
 
     // O botão da página de obrigado: o link que a rota devolveu, sem passar pelo e-mail.
     const link = corpo.data.access_link ?? "";
@@ -152,7 +151,7 @@ test("[P0] o formulário do site cria a conta em teste, sem cartão, e o sistema
     // "Não me chegou o e-mail": quem administra copia o link na ficha da empresa e manda por onde a pessoa responde.
     await page.goto(`/admin/tenants/${org}`);
     const inicio = page.getByRole("region", { name: "Onde o cliente parou" });
-    await expect(inicio.getByText("Criar a senha e entrar")).toBeVisible();
+    await expect(inicio.getByText("Entrar na conta")).toBeVisible();
     const passo = (nome: string) => inicio.getByRole("listitem").filter({ hasText: nome });
     // O cadastro junta o que veio do formulário do site, com o rótulo do funil do dono.
     for (const dado of ["Ana Ruiz", email, "Ropa", "Ainda não criou"]) await expect(passo("Cadastro").getByText(dado, { exact: true })).toBeVisible();
@@ -165,35 +164,25 @@ test("[P0] o formulário do site cria a conta em teste, sem cartão, e o sistema
     await expect(page.getByText("Link copiado.")).toBeVisible();
     await page.screenshot({ path: `${EVIDENCIA}/painel-copiar-link-de-acesso.png`, mask: [doPainel] });
 
-    const pessoa = await ctx.newPage();
-    pessoa.setDefaultTimeout(20_000);
+    const celular = await browser.newContext({
+      locale: "es-CO", timezoneId: "America/Bogota", viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true,
+    });
+    celular.on("page", esperarARevelacaoNasCargas);
+    const cel = await celular.newPage();
+    cel.setDefaultTimeout(30_000);
+    const foto = (nome: string) => cel.screenshot({ path: `${EVIDENCIA}/cel-${nome}.png`, fullPage: true });
     // O mesmo token no endereço curto, o do botão do WhatsApp.
     const noBotao = (url: string) => url.replace("/auth/confirm?type=primeiro_acesso&token_hash=", "/entrar/");
-    await seguirLinkDeAcesso(pessoa, noBotao(linkDoPainel));
-    await expect(pessoa).toHaveURL(/\/login\/reset/);
-    await pessoa.locator("#password").fill(senha);
-    await pessoa.locator("#password_confirm").fill(senha);
-    await pessoa.locator('button[type="submit"]').click();
-    // A primeira senha entra direto: nada de digitar tudo de novo no login.
-    await pessoa.waitForURL(/\/onboarding\//, { timeout: 60_000 });
-    await expect(pessoa.getByRole("heading").first()).toBeVisible();
-    await pessoa.screenshot({ path: `${EVIDENCIA}/assistente-de-inicio.png`, fullPage: true });
+    await cel.goto(noBotao(linkDoPainel));
+    await expect(cel).toHaveURL(/\/login\/continuar/);
+    await expect(cel.getByRole("heading", { name: "Su cuenta ya está lista" })).toBeVisible();
+    await expect(cel.getByText("¡Hola, Ana! Qué bueno que vino.")).toBeVisible();
+    await foto("0-entrar-sin-contrasena");
+    await cel.getByRole("button", { name: "Entrar" }).click();
+    await cel.waitForURL(/\/onboarding\/welcome/, { timeout: 60_000 });
     await rodarCronDaCobranca(request);
     expect(await etapaDoNegocio(), "entrou: o negócio anda sozinho no funil do dono").toBe(entrou);
     expect(await passoNoNegocio()).toBe("Contar o que o negócio faz");
-    // O link antigo não abre mais a conta de quem já tem senha.
-    const curiosa = await browser.newContext({ locale: "es-CO" });
-    curiosa.on("page", esperarARevelacaoNasCargas);
-    const depois = await curiosa.newPage();
-    await seguirLinkDeAcesso(depois, link);
-    await expect(depois).toHaveURL(/\/login\?acesso=ja_criado$/);
-    await expect(depois.getByRole("status")).toBeVisible();
-    await depois.screenshot({ path: `${EVIDENCIA}/link-velho-ja-criou-a-senha.png` });
-    await curiosa.close();
-    // E o painel já não oferece o link: só a redefinição, para o e-mail da pessoa.
-    await page.goto(`/admin/tenants/${org}`);
-    await expect(page.getByRole("button", { name: "Enviar redefinição de senha" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Copiar link de acesso" })).toHaveCount(0);
 
     // ── 2a. Último dia sem conectar o WhatsApp: ganha 7 dias, uma vez só ────
     const fimDoTeste = async () => Date.parse(String((await db.from("cobranca_assinaturas").select("trial_ate").eq("organization_id", org).single()).data?.trial_ate));
@@ -209,6 +198,9 @@ test("[P0] o formulário do site cria a conta em teste, sem cartão, e o sistema
     const segundaVez = await encurtar();
     await rodarCronDaCobranca(request);
     expect(await fimDoTeste(), "os dias a mais são uma vez só").toBe(segundaVez);
+    // Daqui em diante ela está no começo do teste, sem o aviso dos últimos dias na frente.
+    const recomecar = await db.from("cobranca_assinaturas").update({ trial_ate: daquiA(12) }).eq("organization_id", org);
+    if (recomecar.error) throw recomecar.error;
 
     // ── 2b. O primeiro uso, no celular ──────────────────────────────────────
     const chave = await db.from("ai_provider_credentials").insert({
@@ -222,75 +214,76 @@ test("[P0] o formulário do site cria a conta em teste, sem cartão, e o sistema
     } finally {
       await pool.end();
     }
-    const celular = await browser.newContext({
-      storageState: await ctx.storageState(), locale: "es-CO", timezoneId: "America/Bogota",
-      viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true,
-    });
-    celular.on("page", esperarARevelacaoNasCargas);
-    const cel = await celular.newPage();
-    cel.setDefaultTimeout(30_000);
-    const foto = (nome: string) => cel.screenshot({ path: `${EVIDENCIA}/cel-${nome}.png`, fullPage: true });
-    const ajuda = cel.getByTestId("ajuda-pelo-whatsapp");
-
-    const instrucoes = "- Pregunta qué prenda busca, la talla y el color\n- Muestra las opciones disponibles y lleva la conversación al pedido\n- Pasa la conversación a una persona si piden un cambio";
     const nasceu = await db.from("organizations").select("onboarding_state").eq("id", org).single();
     if (nasceu.error) throw nasceu.error;
     expect(nasceu.data.onboarding_state, "o que o formulário já perguntou nasce com a conta").toEqual({ cadastro: { ramo: "Comercio / Retail", telefone: "+573001112233" } });
+    const instrucoes = "- Pregunta qué prenda busca, la talla y el color\n- Muestra las opciones disponibles y lleva la conversación al pedido";
     const semear = await db.from("organizations").update({ onboarding_state: { ...(nasceu.data.onboarding_state as object), treino: { do_que: "Tienda de ropa por WhatsApp", instrucoes, perguntas: [{ rotulo: "Horario", pergunta: "¿En qué horario atiende?" }, { rotulo: "Entrega", pergunta: "¿Hace entregas? ¿A qué zonas?" }] } } } as never).eq("id", org);
     if (semear.error) throw semear.error;
+
+    // Passo 1: uma pergunta só. Nome e país vieram do formulário e não são pedidos de novo.
     await cel.goto("/onboarding");
-    await cel.waitForURL(/\/onboarding\/welcome/);
-    // O nome, o ramo e o país vieram do formulário: a tela os mostra e faz UMA pergunta.
-    const doCadastro = cel.getByTestId("do-seu-cadastro");
-    for (const dado of [`Tienda ${sufixo}`, "Comercio / Retail", "Colombia"]) await expect(doCadastro.getByText(dado, { exact: true })).toBeVisible();
-    await expect(cel.locator("#display_name")).toBeHidden();
-    await expect(cel.locator("#timezone")).toBeHidden();
-    await expect(cel.locator('input[type="checkbox"]')).toBeHidden();
-    const continuar = cel.getByRole("button", { name: "Continuar" });
-    await expect(continuar).toBeEnabled();
-    await foto("0-su-negocio-con-los-datos-del-registro");
-    // Quem se enganou no formulário corrige aqui mesmo.
-    await cel.getByRole("button", { name: "Cambiar", exact: true }).click();
-    await expect(cel.locator("#display_name")).toHaveValue(`Tienda ${sufixo}`);
-    await expect(cel.locator("#timezone")).toContainText("Colombia");
-    await cel.reload();
-    await expect(doCadastro).toBeVisible();
+    await expect(cel.getByRole("heading", { name: `¿Qué vende Tienda ${sufixo}?` })).toBeVisible();
+    await expect(cel.locator("form").getByRole("textbox")).toHaveCount(1);
+    const preparar = cel.getByRole("button", { name: "Preparar mi asistente" });
+    await expect(preparar).toBeDisabled();
+    await cel.getByRole("button", { name: "Ropa", exact: true }).click();
+    await expect(cel.locator("#o_que_faz")).toHaveValue(/^Ropa de mujer/);
+    await foto("1-que-vende");
     await cel.locator("#o_que_faz").fill("Tienda de ropa por WhatsApp");
-    await continuar.click();
+    await preparar.click();
 
-    // Treinar e ver responder vêm antes do telefone.
-    await cel.waitForURL(/\/onboarding\/setup-ai/, { timeout: 60_000 });
-    await expect(cel.getByLabel("Así va a atender")).toHaveValue(instrucoes);
-    await cel.getByLabel("¿En qué horario atiende?").fill("Lunes a sábado, de 9 a 18");
-    await cel.locator("#name").fill("Lucía");
-    await foto("0-entrenar");
-    await cel.getByRole("button", { name: "Crear y continuar" }).click();
+    // Passo 2: a mensagem já vem escrita, e quem envia é ela.
     await cel.waitForURL(/\/onboarding\/testar/, { timeout: 60_000 });
-    await cel.getByRole("button", { name: "Enviar mensaje", exact: true }).click();
-    await expect(cel.getByText(/respondió/)).toBeVisible({ timeout: 90_000 });
-    await foto("1-ver-responder-antes-de-conectar");
-    await cel.getByRole("button", { name: "Continuar" }).click();
+    await expect(cel.getByRole("textbox", { name: "Mensaje" })).toHaveValue("Hola, quiero hacer un pedido");
+    await foto("2-toque-enviar");
+    await cel.getByRole("button", { name: "Enviar", exact: true }).click();
+    await expect(cel.getByText("Así contesta, con lo que usted escribió.")).toBeVisible({ timeout: 90_000 });
+    await foto("2-su-asistente-contesta");
+    await cel.getByRole("button", { name: "Entrar a mi sistema" }).click();
+    await cel.waitForURL(/\/app\/primeiros-passos$/, { timeout: 60_000 });
+    expect((await db.from("organizations").select("onboarded_at").eq("id", org).single()).data?.onboarded_at, "a empresa saiu do início").not.toBeNull();
 
-    await cel.waitForURL(/\/onboarding\/connect-whatsapp/, { timeout: 60_000 });
-    await expect(cel.locator('[data-testid^="forma-"]').first()).toHaveAttribute("data-testid", "forma-qr");
-    const conversa = new URL((await ajuda.getAttribute("href")) ?? "");
+    // Dentro: dois feitos, e o próximo aberto.
+    const guia = cel.getByTestId("guia-do-inicio-curto");
+    const progresso = cel.getByTestId("progresso-da-guia");
+    await expect(guia.getByRole("heading", { name: "¡Hola, Ana!" })).toBeVisible();
+    await expect(progresso).toHaveText("2 de 6 listos");
+    await expect(guia.getByText("12 días de prueba")).toBeVisible();
+    await expect(cel.getByTestId("painel-numero")).toBeVisible();
+    await foto("3-primeros-pasos");
+    const conversa = new URL((await guia.getByRole("link", { name: /Escríbanos por WhatsApp/ }).getAttribute("href")) ?? "");
     expect(conversa.origin + conversa.pathname).toBe("https://wa.me/595974000111");
     expect(conversa.searchParams.get("text")).toContain(`(Tienda ${sufixo})`);
-    await foto("2-como-conectar");
+
+    // Quem fecha tudo volta pelo mesmo link enquanto não tem senha, e a tela o reconhece.
+    const outroAparelho = await browser.newContext({ locale: "es-CO", timezoneId: "America/Bogota", viewport: { width: 1440, height: 900 } });
+    outroAparelho.on("page", esperarARevelacaoNasCargas);
+    const pc = await outroAparelho.newPage();
+    pc.setDefaultTimeout(30_000);
+    await pc.goto(noBotao(link));
+    await expect(pc.getByRole("heading", { name: "Siga donde se quedó" })).toBeVisible();
+    await pc.screenshot({ path: `${EVIDENCIA}/pc-0-siga-donde-se-quedo.png` });
+    await pc.getByRole("button", { name: "Entrar" }).click();
+    await pc.waitForURL(/\/app\/primeiros-passos$/, { timeout: 60_000 });
+    await expect(pc.getByTestId("painel-numero").getByRole("link", { name: "Escanear el QR" })).toBeVisible();
+    await pc.screenshot({ path: `${EVIDENCIA}/pc-1-primeros-pasos.png`, fullPage: true });
+    await pc.evaluate(() => document.documentElement.setAttribute("data-theme", "dark"));
+    await pc.screenshot({ path: `${EVIDENCIA}/pc-2-tema-oscuro.png`, fullPage: true });
+    await outroAparelho.close();
 
     // Do outro lado, quem oferece o teste vê onde ela está e o que já contou.
     await page.goto(`/admin/tenants/${org}`);
-    await expect(inicio.getByText("Conectar o WhatsApp")).toBeVisible();
     await expect(passo("Seu negócio").getByText("Tienda de ropa por WhatsApp", { exact: true })).toBeVisible();
-    const treinar = passo("Atendente de IA");
-    await expect(treinar.getByText("Lucía", { exact: true })).toBeVisible();
-    await expect(treinar.getByText("Lunes a sábado, de 9 a 18", { exact: true })).toBeVisible();
-    await expect(treinar.getByText("Pregunta qué prenda busca")).toBeVisible();
+    await expect(passo("Ver ele atender").getByText("Pregunta qué prenda busca")).toBeVisible();
+    await expect(passo("Cadastro").getByText("Ainda não criou", { exact: true })).toBeVisible();
+    await expect(passo("Ligar o atendente")).toBeVisible();
     await inicio.screenshot({ path: `${EVIDENCIA}/painel-onde-o-cliente-parou.png` });
     await page.goto(`/admin/tenants?q=${sufixo}`);
     await expect(page.getByRole("row", { name: new RegExp(`Tienda ${sufixo}`) })).toContainText("Falta: Conectar o WhatsApp");
     await page.screenshot({ path: `${EVIDENCIA}/painel-lista-com-o-passo.png` });
 
+    // Conectar com um código: o número já veio do formulário.
     let conectado = false;
     const canal = await db.from("channel_sessions").insert({
       organization_id: org, waha_session_name: `e2e-teste-${sufixo}`, display_name: "Tienda", phone_number: "+573001112233", status: "SCAN_QR_CODE",
@@ -302,29 +295,36 @@ test("[P0] o formulário do site cria a conta em teste, sem cartão, e o sistema
       r.fulfill({ json: { data: { status: conectado ? "WORKING" : "SCAN_QR_CODE", session: `e2e-teste-${sufixo}`, channel_session_id: canalId } } }),
     );
     await cel.route("**/pairing-code", (r) => r.fulfill({ json: { data: { code: "ABCD-1234" } } }));
-    await cel.getByTestId("forma-qr").locator("input").click();
-    // No próprio celular abre no código: ninguém escaneia a própria tela.
-    // O número já veio do formulário: é só pedir o código.
+    await cel.getByRole("link", { name: "Conectar ahora" }).click();
+    await cel.waitForURL(/\/app\/primeiros-passos\/conectar$/, { timeout: 60_000 });
+    await expect(cel.getByRole("radio").first()).toHaveAttribute("aria-checked", "true");
+    await foto("4-como-conectar");
+    await cel.getByRole("button", { name: "Pedir mi código" }).click();
     await expect(cel.getByLabel("Teléfono con código de país y área")).toHaveValue("+573001112233");
     await cel.getByRole("button", { name: "Generar código" }).click();
     await expect(cel.getByText("ABCD-1234")).toBeVisible();
-    await foto("3-codigo-en-el-celular");
+    await foto("5-codigo-en-el-celular");
     const ligado = await db.from("channel_sessions").update({ status: "WORKING" }).eq("id", canalId);
     if (ligado.error) throw ligado.error;
     conectado = true;
+    await cel.waitForURL(/\/app\/primeiros-passos$/, { timeout: 60_000 });
+    await expect(progresso).toHaveText("3 de 6 listos");
 
-    await cel.waitForURL(/\/onboarding\/funil/, { timeout: 60_000 });
-    await cel.getByRole("button", { name: "Omitir por ahora" }).click();
-    await cel.waitForURL(/\/onboarding\/invite-team/, { timeout: 60_000 });
-    await cel.getByRole("button", { name: "Omitir por ahora" }).click();
-    await cel.waitForURL(/\/onboarding\/done/, { timeout: 60_000 });
+    // Preços e horários vão para a memória que o atendente lê; linha em branco não.
+    const precos = cel.getByTestId("painel-conhecimento");
+    await expect(precos.getByRole("textbox")).toHaveValue("Horario: \nEntrega: ");
+    await precos.getByRole("textbox").fill("Horario: lunes a sábado, de 9 a 18\nEntrega: ");
+    await foto("6-precios-y-horarios");
+    await precos.getByRole("button", { name: "Guardar", exact: true }).click();
+    await expect(progresso).toHaveText("4 de 6 listos");
+    const memoria = await db.from("org_memory_versions").select("content").eq("organization_id", org);
+    expect(memoria.data?.map((m) => (m as { content: string }).content)).toEqual(["Horario: lunes a sábado, de 9 a 18"]);
 
-    // O último toque, sem sair do assistente: testar com outro celular e ligar para todos.
+    // Testar com outro celular e ligar para todos, sem sair da guia.
     const ultimoToque = cel.getByTestId("ligar-atendente");
     await expect(ultimoToque).toBeVisible();
-    await expect(cel.getByText("¡Todo listo!"), "ainda não responde a ninguém").toHaveCount(0);
     await expect(ultimoToque.locator("input")).toHaveAttribute("placeholder", /^\+57 /);
-    await foto("4-falta-un-toque");
+    await foto("7-active-las-respuestas");
     await ultimoToque.getByLabel("Probar primero con otro celular").fill("+57 301 444 5566");
     await ultimoToque.getByRole("button", { name: "Autorizar este número" }).click();
     await expect(ultimoToque.getByRole("link", { name: "Abrir la conversación" })).toHaveAttribute("href", "https://wa.me/573001112233");
@@ -332,20 +332,45 @@ test("[P0] o formulário do site cria a conta em teste, sem cartão, e o sistema
     expect(await acesso()).toMatchObject({ ai_gate_mode: "pre_go_live" });
     await ultimoToque.getByRole("button", { name: "Encenderlo para todos mis clientes" }).click();
     await cel.getByRole("button", { name: "Sí, encenderlo" }).click();
-    await expect(ultimoToque).toHaveCount(0);
-    await expect(cel.getByText("¡Todo listo!")).toBeVisible();
+    await expect(progresso).toHaveText("5 de 6 listos");
     expect((await acesso()).ai_gate_mode, "o número saiu do modo de teste").not.toBe("pre_go_live");
-    // "Empezar a usar" fica antes das explicações: no celular, embaixo delas, ninguém o via.
-    const comecar = cel.getByRole("button", { name: "Empezar a usar" });
-    const pecas = cel.getByText("Qué más hay aquí");
-    expect((await comecar.boundingBox())!.y).toBeLessThan((await pecas.boundingBox())!.y);
-    await foto("5-empezar-a-usar");
-    await comecar.click();
-    await cel.waitForURL(/\/app\/primeiros-passos/, { timeout: 60_000 });
-    await expect(cel.getByRole("heading").first()).toBeVisible();
-    await foto("6-primeros-pasos");
+
+    // A senha, por último: a regra é a do Supabase, 6 caracteres e nada mais.
+    const painelDaSenha = cel.getByTestId("painel-senha");
+    await expect(painelDaSenha.getByText(email)).toBeVisible();
+    const criarSenha = painelDaSenha.getByRole("button", { name: "Crear mi contraseña" });
+    await painelDaSenha.locator("#nova-senha").fill("12345");
+    await expect(criarSenha).toBeDisabled();
+    await painelDaSenha.locator("#nova-senha").fill(senha);
+    await foto("8-cree-su-contrasena");
+    await criarSenha.click();
+    await expect(cel.getByTestId("guia-completa")).toBeVisible({ timeout: 60_000 });
+    await expect(progresso).toHaveText("6 de 6 listos");
+    await foto("9-todo-listo");
     await celular.close();
-    expect((await db.from("organizations").select("onboarded_at").eq("id", org).single()).data?.onboarded_at, "a empresa saiu do assistente").not.toBeNull();
+
+    // Com senha, o link deixa de abrir a conta.
+    const curiosa = await browser.newContext({ locale: "es-CO" });
+    curiosa.on("page", esperarARevelacaoNasCargas);
+    const depois = await curiosa.newPage();
+    await depois.goto(link);
+    await expect(depois).toHaveURL(/\/login\?acesso=ja_criado$/);
+    await expect(depois.getByRole("status")).toBeVisible();
+    await depois.screenshot({ path: `${EVIDENCIA}/link-velho-ja-criou-a-senha.png` });
+    await curiosa.close();
+    // E o painel já não oferece o link: só a redefinição, para o e-mail da pessoa.
+    await page.goto(`/admin/tenants/${org}`);
+    await expect(page.getByRole("button", { name: "Enviar redefinição de senha" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Copiar link de acesso" })).toHaveCount(0);
+
+    // A senha que ela criou abre a conta em outro aparelho.
+    const pessoa = await ctx.newPage();
+    pessoa.setDefaultTimeout(20_000);
+    await pessoa.goto("/login");
+    await pessoa.locator('input[type="email"]').fill(email);
+    await pessoa.locator('input[type="password"]').fill(senha);
+    await pessoa.locator('button[type="submit"]').first().click();
+    await pessoa.waitForURL((url) => url.pathname.startsWith("/app"), { timeout: 60_000 });
 
     // ── 3. O fim do teste ───────────────────────────────────────────────────
     const assinatura = async (campos: Record<string, unknown>) => {

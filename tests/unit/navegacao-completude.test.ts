@@ -35,6 +35,8 @@ const NAV_ALLOWLIST: Record<string, string> = {
   "/app/ai/agents/new":
     "sub-fluxo de criar agente, alcançado pelo botão dentro da lista de Agentes",
   "/app/team/invite": "sub-fluxo de convite, alcançado de dentro de Equipe",
+  "/app/primeiros-passos/conectar":
+    "sub-fluxo de conectar o primeiro número, alcançado pelos botões do passo aberto em Primeiros passos e pela faixa do primeiro número; quem já tem número é mandado para Conexões",
   "/app/hotelaria/hoteis/novo":
     "sub-fluxo de cadastrar hotel (módulo hotelaria), alcançado pelo botão «Cadastrar hotel» na lista de Hotéis",
   "/app/team/novo":

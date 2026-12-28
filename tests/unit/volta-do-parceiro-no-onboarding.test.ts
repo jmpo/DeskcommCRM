@@ -12,6 +12,15 @@ const h = vi.hoisted(() => ({
   user: null as unknown,
   org: null as unknown,
   onboardedAt: null as string | null,
+  curto: false,
+  canais: [] as unknown[] | null,
+}));
+vi.mock("@/lib/onboarding/contexto", () => ({ comecaCurto: async () => h.curto }));
+vi.mock("@/lib/channels/selectable", () => ({
+  listSelectableChannels: async () => {
+    if (h.canais === null) throw new Error("channel_sessions_list_failed");
+    return h.canais;
+  },
 }));
 vi.mock("@/lib/auth/server", () => ({
   loadAuthUser: vi.fn(async () => h.user),
@@ -41,6 +50,8 @@ beforeEach(() => {
   h.user = { id: "u-1", support: null };
   h.org = { orgId: "org-1" };
   h.onboardedAt = null;
+  h.curto = false;
+  h.canais = [];
 });
 
 describe("/app/connections/volta-do-parceiro", () => {
@@ -63,6 +74,20 @@ describe("/app/connections/volta-do-parceiro", () => {
     expect(destino.pathname).toBe("/app/connections");
     expect(destino.searchParams.get("aba")).toBe("parceiro");
     expect(destino.searchParams.get("parceiro_erro")).toBe("connection_cancelled");
+  });
+
+  it.each<[string, unknown[] | null, string]>([
+    ["o primeiro número: volta para a guia, que o conclui", [], "/app/primeiros-passos/conectar"],
+    ["já tem um número: o clique saiu de Conexões", [{ id: "c" }], "/app/connections"],
+    ["sem conseguir ler os canais: Conexões conclui em qualquer estado", null, "/app/connections"],
+  ])("⭐ início curto, %s", async (_caso, canais, esperado) => {
+    h.onboardedAt = "2026-12-28T00:00:00Z";
+    h.curto = true;
+    h.canais = canais;
+    const destino = new URL((await pedir("parceiro_estado=e1&parceiro_conta=c1&parceiro_perfil=p1")).headers.get("location")!);
+    expect(destino.pathname).toBe(esperado);
+    expect(destino.searchParams.get("parceiro_estado")).toBe("e1");
+    expect(destino.searchParams.get("parceiro_perfil")).toBe("p1");
   });
 
   it("sem sessão: login", async () => {

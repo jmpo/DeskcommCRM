@@ -13,22 +13,9 @@ import { lerConfigDoJev } from "@/lib/ai/decisao/config";
 import { estadoEfetivoDaTarefa, TAREFA_DA_AFIRMACAO_DE_FATO } from "@/lib/ai/decisao/tarefas";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { loadOnboardingState } from "@/app/actions/onboarding/_shared";
-import { contextoDoWizard } from "@/lib/onboarding/contexto";
+import { soNoInicioCompleto } from "@/lib/onboarding/contexto";
 
 export const dynamic = "force-dynamic";
-
-async function contextoDoTreino(
-  orgId: string,
-): Promise<{ oQueFaz: string | undefined; curto: boolean }> {
-  const [ctx, estado] = await Promise.all([
-    contextoDoWizard(orgId),
-    loadOnboardingState(orgId).catch(() => null),
-  ]);
-  return {
-    oQueFaz: estado?.state.welcome?.o_que_faz?.trim() || undefined,
-    curto: ctx.verAntesDeConectar === true,
-  };
-}
 
 /**
  * O passo que era "Configurar IA" e pedia dois campos.
@@ -48,6 +35,7 @@ export default async function SetupAiPage() {
   const user = await requireAuth();
   const activeOrg = await resolveActiveOrg(user);
   if (!activeOrg) redirect("/login");
+  await soNoInicioCompleto(activeOrg.orgId);
   const idioma = user.idioma;
 
   const supabase = await createClient();
@@ -98,8 +86,8 @@ export default async function SetupAiPage() {
   // se um dia não existir, a fala sai em português em vez de vazia.
   const conferencias = itens.map((item, i) => ({ ...item, frase: frases[i] ?? item.frase }));
 
-  // Fork: o que ela contou no primeiro passo vira o treino; no teste grátis a tela é curta.
-  const { oQueFaz, curto } = await contextoDoTreino(activeOrg.orgId);
+  // Fork: o que ela contou no primeiro passo vira o treino.
+  const oQueFaz = await loadOnboardingState(activeOrg.orgId).then((r) => r.state.welcome?.o_que_faz?.trim() || undefined, () => undefined);
 
   return (
     <div className="space-y-6">
@@ -119,22 +107,19 @@ export default async function SetupAiPage() {
         pessoa preencher abaixo produz um funcionário que responde. E é aqui que
         a chave passa a importar — um clique antes de ele ser criado com ela.
       */}
-      {!(curto && retrato.inteligencia.origemDaChave === "instalacao") && (
-        <InteligenciaDele
-          inicial={{
-            origem: retrato.inteligencia.origemDaChave,
-            provedor: retrato.inteligencia.provedor,
-            rotulo: retrato.inteligencia.rotulo,
-            final: retrato.inteligencia.chaveDaOrg?.final ?? null,
-          }}
-        />
-      )}
+      <InteligenciaDele
+        inicial={{
+          origem: retrato.inteligencia.origemDaChave,
+          provedor: retrato.inteligencia.provedor,
+          rotulo: retrato.inteligencia.rotulo,
+          final: retrato.inteligencia.chaveDaOrg?.final ?? null,
+        }}
+      />
 
       <SetupAiForm
         capacidades={capacidades}
         conferencias={conferencias}
         oQueFaz={oQueFaz}
-        curto={curto}
       />
     </div>
   );

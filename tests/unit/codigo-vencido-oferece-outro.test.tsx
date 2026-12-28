@@ -70,11 +70,11 @@ describe("no primeiro acesso", () => {
       }
       return { ok: true, status: 200, json: async () => ({ data: leitura }) };
     });
-    render(<ConnectWhatsappClient wahaConfigured sessionName="org_x" oficialPodeReceber={false} emTeste />);
+    render(<ConnectWhatsappClient wahaConfigured sessionName="org_x" oficialPodeReceber={false} />);
   });
 
   it("código vencido diz que venceu, e o próximo sai com o telefone já escrito", async () => {
-    fireEvent.click(screen.getByRole("radio", { name: "Com código QR" }));
+    fireEvent.click(screen.getByRole("radio", { name: /Uso o WhatsApp no celular/ }));
     await passar(0);
     await pedirCodigo();
 
@@ -91,7 +91,7 @@ describe("no primeiro acesso", () => {
 
   it("controle: sem código nenhum na tela, `NOT_STARTED` continua sendo falha do serviço", async () => {
     vi.stubGlobal("fetch", async () => ({ ok: true, status: 200, json: async () => ({ data: { status: "NOT_STARTED", session: null } }) }));
-    fireEvent.click(screen.getByRole("radio", { name: "Com código QR" }));
+    fireEvent.click(screen.getByRole("radio", { name: /Uso o WhatsApp no celular/ }));
     await passar(3_100);
     expect(screen.queryByText(VENCEU)).toBeNull();
     expect(screen.getByText(/não respondeu\. Ele roda/)).toBeTruthy();

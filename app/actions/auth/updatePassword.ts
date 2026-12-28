@@ -9,7 +9,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { invalidarUsuario } from "@/lib/auth/cache-curto";
 import { logger } from "@/lib/logger";
 import { resetPasswordSchema, type ResetPasswordInput } from "@/lib/auth/schemas";
-import { senhaPendente } from "@/lib/auth/primeiro-acesso";
+import { DEPOIS_DO_PRIMEIRO_ACESSO, senhaPendente } from "@/lib/auth/primeiro-acesso";
 import { validarSenhaComContexto } from "@/lib/auth/senha-contextual";
 import { parseAcceptLanguage } from "@/lib/i18n/idiomas";
 import { audit } from "@/lib/audit";
@@ -170,7 +170,7 @@ export async function updatePassword(
   if (senhaPendente(user)) {
     const { error: erroDaMarca } = await createAdminClient().auth.admin.updateUserById(user.id, { app_metadata: { senha_pendente: null } });
     if (erroDaMarca) logger.error("primeiro acesso: a marca da senha pendente não caiu", { user_id: user.id, code: erroDaMarca.code });
-    redirect("/app");
+    redirect(DEPOIS_DO_PRIMEIRO_ACESSO);
   }
 
   await supabase.auth.signOut();

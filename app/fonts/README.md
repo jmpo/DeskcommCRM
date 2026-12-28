@@ -1,7 +1,7 @@
 # Fontes versionadas
 
-Os `.woff2` desta pasta são carregados por `next/font/local` em `app/layout.tsx`
-e `app/design/lib/fonts.ts`. Eles substituem o `next/font/google`, que baixava
+Os `.woff2` desta pasta são carregados por `next/font/local` em `app/layout.tsx`,
+`app/design/lib/fonts.ts` e `app/fonte-do-inicio.ts`. Eles substituem o `next/font/google`, que baixava
 as fontes do Google **durante o `next build`** — e o build do CI falhava sempre
 que essa busca falhava (`Can't resolve '@vercel/turbopack-next/internal/font/google/font'`).
 Com os arquivos aqui, o build não depende de rede para fonte.
@@ -23,6 +23,7 @@ que o `next/font/google` baixava.
 | `jetbrains-mono-100-800-latin.woff2` | JetBrains Mono | variável 100–800 | latin | `jetbrainsmono/v24` |
 | `sora-100-800-latin.woff2` | Sora | variável 100–800 | latin | `sora/v17` |
 | `inter-100-900-latin.woff2` | Inter | variável 100–900 | latin | `inter/v20` |
+| `poppins-{400,500,600}-latin.woff2` | Poppins | 400, 500, 600 | latin | `poppins/v24` |
 
 ## Como baixar de novo
 

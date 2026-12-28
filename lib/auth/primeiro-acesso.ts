@@ -7,7 +7,8 @@
  * segundo e-mail matava o primeiro. Este é assinado por nós, serve em todos os
  * lugares ao mesmo tempo (a página do site, o e-mail de boas-vindas, os de ajuda)
  * e morre sozinho quando a senha é criada: a marca `senha_pendente`, em
- * `app_metadata`, só o servidor escreve.
+ * `app_metadata`, só o servidor escreve. A senha é o ÚLTIMO passo da guia de início, então
+ * até lá este link é a porta de volta da pessoa.
  *
  * O token não abre sessão. Quem o apresenta em `/auth/confirm` — pelo botão, nunca
  * no GET — faz o servidor pedir ali o link de uso único do provedor.
@@ -20,6 +21,11 @@ import { logger } from "@/lib/logger";
 
 /** O `type` deste link em `/auth/confirm`, ao lado dos do provedor (`recovery`, `signup`…). */
 export const TIPO_DO_PRIMEIRO_ACESSO = "primeiro_acesso";
+/**
+ * Para onde vai quem entra por ele no início curto: a senha é o último passo da guia. Quem
+ * ainda não fez os dois passos do início é levado a eles pelo layout de `/app`.
+ */
+export const DEPOIS_DO_PRIMEIRO_ACESSO = "/app/primeiros-passos";
 const VALIDADE_MS = 30 * 24 * 60 * 60 * 1_000;
 const FORMATO = /^([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\.(\d{10})\.([0-9a-f]{64})$/;
 
@@ -61,7 +67,7 @@ export function donoDoPrimeiroAcesso(token: string | null, agora = Date.now()): 
 export async function abrirPrimeiroAcesso(
   admin: SupabaseClient,
   token: string | null,
-): Promise<{ tipo: "abrir"; tokenHash: string } | { tipo: "ja_tem_senha" } | { tipo: "invalido" }> {
+): Promise<{ tipo: "abrir"; userId: string; tokenHash: string } | { tipo: "ja_tem_senha" } | { tipo: "invalido" }> {
   const userId = donoDoPrimeiroAcesso(token);
   if (userId === null) return { tipo: "invalido" };
   const { data, error } = await admin.auth.admin.getUserById(userId);
@@ -73,5 +79,23 @@ export async function abrirPrimeiroAcesso(
     logger.error("acesso.primeiro_acesso.link_nao_gerado", { user_id: userId, codigo: link.error?.code ?? null });
     return { tipo: "invalido" };
   }
-  return { tipo: "abrir", tokenHash };
+  return { tipo: "abrir", userId, tokenHash };
+}
+
+/**
+ * Quem está com o link, para a tela de entrada receber a pessoa pelo nome. Só lê, não
+ * gasta nada. Leitura que falha não fecha a porta: a tela abre sem o nome, e quem decide
+ * de verdade é o botão (`abrirPrimeiroAcesso`).
+ */
+export async function quemTemOPrimeiroAcesso(
+  admin: SupabaseClient,
+  token: string,
+): Promise<{ tipo: "invalido" } | { tipo: "ja_tem_senha" } | { tipo: "abrir"; userId: string; nomeCompleto: unknown; idioma: string | null }> {
+  const userId = donoDoPrimeiroAcesso(token);
+  if (userId === null) return { tipo: "invalido" };
+  const { data, error } = await admin.auth.admin.getUserById(userId);
+  if (error || !data.user) return { tipo: "abrir", userId, nomeCompleto: null, idioma: null };
+  if (!senhaPendente(data.user)) return { tipo: "ja_tem_senha" };
+  const { full_name: nomeCompleto, locale } = data.user.user_metadata ?? {};
+  return { tipo: "abrir", userId, nomeCompleto, idioma: typeof locale === "string" ? locale : null };
 }

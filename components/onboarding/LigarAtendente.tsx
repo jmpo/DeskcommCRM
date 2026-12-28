@@ -20,14 +20,17 @@ import { Label } from "@/components/ui/label";
 import { useT } from "@/hooks/i18n/useT";
 import { aiAccessUpdateSchema } from "@/lib/ai/elegibilidade/pre-go-live";
 import { apiClient } from "@/lib/api/client";
+import { cn } from "@/lib/utils";
 
 /**
  * O ÚLTIMO TOQUE (fork): todo número nasce em modo de teste, e a IA não responde a
  * ninguém até alguém abrir Conexões › Configurar acesso da IA. Aqui as duas saídas
  * ficam na mão de quem acabou de conectar — testar com o próprio celular, ou ligar
  * para os clientes. É a mesma rota do painel de Conexões, sem regra nova.
+ *
+ * `solto`: dentro da guia do início curto, que já dá a moldura e o título.
  */
-export function LigarAtendente({ canalId, telefone, telefoneExemplo }: { canalId: string; telefone: string | null; telefoneExemplo: string }) {
+export function LigarAtendente({ canalId, telefone, telefoneExemplo, solto = false }: { canalId: string; telefone: string | null; telefoneExemplo: string; solto?: boolean }) {
   const t = useT();
   const router = useRouter();
   const id = useId();
@@ -64,9 +67,9 @@ export function LigarAtendente({ canalId, telefone, telefoneExemplo }: { canalId
   }
 
   return (
-    <div className="w-full space-y-4 rounded-lg border border-primary/60 bg-primary/5 p-4 text-left" data-testid="ligar-atendente">
+    <div className={cn("w-full space-y-4 text-left", !solto && "rounded-lg border border-primary/60 bg-primary/5 p-4")} data-testid="ligar-atendente">
       <div className="space-y-1">
-        <p className="text-sm font-medium">{t("Falta um toque: ele ainda não responde aos seus clientes")}</p>
+        {!solto && <p className="text-sm font-medium">{t("Falta um toque: ele ainda não responde aos seus clientes")}</p>}
         <p className="text-sm text-muted-foreground">{t("O número está conectado em modo de teste. Escolha com quem ele começa.")}</p>
       </div>
       {autorizado ? (
@@ -117,7 +120,7 @@ export function LigarAtendente({ canalId, telefone, telefoneExemplo }: { canalId
           {erro}
         </p>
       )}
-      <Button type="button" disabled={ocupado} onClick={() => setConfirmando(true)} className="w-full max-md:min-h-11 sm:w-auto">
+      <Button type="button" disabled={ocupado} onClick={() => setConfirmando(true)} className="h-auto min-h-11 w-full whitespace-normal py-2 sm:w-auto">
         {t("Colocar para atender todos os meus clientes")}
       </Button>
       <AlertDialog open={confirmando} onOpenChange={setConfirmando}>

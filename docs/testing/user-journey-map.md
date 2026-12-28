@@ -5068,28 +5068,30 @@ Spec: `tests/e2e/teste-gratis-sem-cartao.spec.ts`.
 **Evidência** (PNG em `evidence/teste-gratis-sem-cartao/`):
 - `evidence/teste-gratis-sem-cartao/plano-com-teto-do-teste.png`
 - `evidence/teste-gratis-sem-cartao/regua-recuperar-quem-parou.png`
-- `evidence/teste-gratis-sem-cartao/assistente-de-inicio.png`
 - `evidence/teste-gratis-sem-cartao/aviso-faltan-2-dias.png`
 - `evidence/teste-gratis-sem-cartao/aviso-prueba-terminada.png`
 
 ## J84 — O primeiro uso no teste grátis, no celular `[P0]` (2026-12-24)
 
-Medido em produção: a pessoa preencheu a empresa e parou na tela do telefone, a segunda, sem ter visto nada
-funcionar. Em teste grátis ela treina o atendente e o vê responder antes de conectar; no próprio celular a
-conexão abre no código, e não num QR que ela não tem como escanear; e o último toque, que tira o número do
-modo de teste, está no fim do assistente. Fora do teste grátis a ordem é a de sempre.
+Medido em produção (28/12/2026): de 13 pessoas que abriram o link, 5 pararam na tela de criar a senha, e nenhuma
+conectou o WhatsApp pelo assistente de várias telas. Quem tem plano agora entra sem senha, conta o que vende, vê o
+atendente responder e já está dentro; conectar, escrever preços, ativar as respostas e criar a senha ficam na guia
+de Primeiros passos. Empresa isenta e instalação sem cobrança seguem no assistente completo.
 Spec: `tests/e2e/teste-gratis-sem-cartao.spec.ts` (bloco 2b, 390×844).
 
 | Caso | Spec | Estado |
 |---|---|---|
-| Empresa → treinar → ver responder → conectar, no celular | `tests/e2e/teste-gratis-sem-cartao.spec.ts` | CI |
-| QR e API oficial da Meta com o mesmo destaque; no próprio celular o QR vira código, e continua a um toque | idem + `components/connections/PairingOptions.test.tsx` | CI |
+| Entrar pelo link sem senha → contar o que vende → ver responder → guia → conectar → preços → ativar → senha, no celular | `tests/e2e/teste-gratis-sem-cartao.spec.ts` | CI |
+| Quem fecha tudo volta pelo mesmo link enquanto não tem senha; com senha, o link morre | idem + `app/auth/confirm/route.test.ts` + `lib/onboarding/contexto.test.ts` | CI |
+| Fora do início curto a senha continua sendo a primeira tela | `app/auth/confirm/route.test.ts` | CI |
+| Escolher a forma de conectar não sobe sessão; código vencido oferece outro; a volta da Meta se conclui na guia | `app/app/primeiros-passos/conectar/_client.test.tsx` + `tests/unit/volta-do-parceiro-no-onboarding.test.ts` | CI |
+| No assistente completo, no próprio celular o QR vira código, e continua a um toque | `components/connections/PairingOptions.test.tsx` | CI |
 | O link de ajuda leva ao WhatsApp do dono, com a empresa e o passo escritos | idem + `lib/onboarding/link-de-ajuda.test.ts` | CI |
 | Autorizar um celular mantém a lista que já existia; ligar para todos só depois de confirmar | idem + `components/onboarding/LigarAtendente.test.tsx` | CI |
-| Quem já tinha parado no telefone volta para o passo de treinar | `lib/onboarding/passos.test.ts` | CI |
-| O que o formulário do site já perguntou não se pergunta de novo: nome, ramo e país prontos no primeiro passo, com "Mudar", e o número escrito no do telefone | `tests/e2e/teste-gratis-sem-cartao.spec.ts` + `tests/unit/onboarding-welcome-context-ui.test.tsx` + `tests/unit/onboarding-ramo-do-cadastro.test.ts` | CI |
-| "Começar a usar" fica acima das explicações, sai do assistente e abre Primeiros passos | `tests/e2e/teste-gratis-sem-cartao.spec.ts` + `tests/unit/fim-do-onboarding-nao-afirma-o-que-nao-entregou.test.tsx` | CI |
-| Uma pergunta só: a IA escreve as instruções, a pessoa lê e corrige, e as perguntas do ramo são opcionais; o texto corrigido e as respostas chegam ao atendente e à memória da empresa | `tests/e2e/teste-gratis-sem-cartao.spec.ts` + `tests/unit/onboarding-treino-escrito.test.tsx` + `app/actions/onboarding/prepararTreino.test.ts` | CI |
+| Quem já tinha parado no meio do assistente antigo cai no passo de ver o atendente responder | `lib/onboarding/passos.test.ts` | CI |
+| O que o formulário do site já perguntou não se pergunta de novo: nome e país não aparecem no primeiro passo, e o número vem escrito no do código | `tests/e2e/teste-gratis-sem-cartao.spec.ts` + `tests/unit/onboarding-welcome-context-ui.test.tsx` + `tests/unit/onboarding-ramo-do-cadastro.test.ts` | CI |
+| No assistente completo, "Começar a usar" fica acima das explicações, sai dele e abre Primeiros passos | `tests/unit/fim-do-onboarding-nao-afirma-o-que-nao-entregou.test.tsx` | CI |
+| A IA escreve as instruções do atendente com a linha que a pessoa escreveu; no assistente completo ela as lê e corrige | `lib/onboarding/preparar-atendente.test.ts` + `tests/unit/onboarding-treino-escrito.test.tsx` + `app/actions/onboarding/prepararTreino.test.ts` | CI |
 | O dono vê, na lista e na ficha da empresa, o passo que falta e o que a pessoa preencheu em cada um | `tests/e2e/teste-gratis-sem-cartao.spec.ts` + `app/api/v1/admin/tenants/[id]/inicio/route.test.ts` | CI |
 | Último dia sem conectar: ganha os dias a mais uma vez só; na segunda rodada nada muda | idem + `lib/cobranca/recuperacao-do-teste.test.ts` | CI |
 | "Não me chegou o e-mail": o dono copia o link na ficha da empresa e a pessoa entra com ele; com senha criada, só resta a redefinição por e-mail | `tests/e2e/teste-gratis-sem-cartao.spec.ts` + `app/api/v1/admin/tenants/[id]/members/[userId]/access-link/route.test.ts` | CI |
@@ -5097,14 +5099,20 @@ Spec: `tests/e2e/teste-gratis-sem-cartao.spec.ts` (bloco 2b, 390×844).
 **Não medido no CI:** parear um celular de verdade. O código da tela e o número conectado são dublês.
 
 **Evidência** (PNG em `evidence/teste-gratis-sem-cartao/`):
-- `evidence/teste-gratis-sem-cartao/cel-0-su-negocio-con-los-datos-del-registro.png` — o nome, o ramo e o país vieram do formulário do site; a tela faz uma pergunta só
-- `evidence/teste-gratis-sem-cartao/cel-0-entrenar.png`
-- `evidence/teste-gratis-sem-cartao/cel-1-ver-responder-antes-de-conectar.png`
-- `evidence/teste-gratis-sem-cartao/cel-2-como-conectar.png`
-- `evidence/teste-gratis-sem-cartao/cel-3-codigo-en-el-celular.png`
-- `evidence/teste-gratis-sem-cartao/cel-4-falta-un-toque.png`
-- `evidence/teste-gratis-sem-cartao/cel-5-empezar-a-usar.png`
-- `evidence/teste-gratis-sem-cartao/cel-6-primeros-pasos.png`
+- `evidence/teste-gratis-sem-cartao/cel-0-entrar-sin-contrasena.png` — o link abre com um botão só, sem senha
+- `evidence/teste-gratis-sem-cartao/cel-1-que-vende.png` — o nome e o país vieram do formulário do site; a tela faz uma pergunta só
+- `evidence/teste-gratis-sem-cartao/cel-2-toque-enviar.png`
+- `evidence/teste-gratis-sem-cartao/cel-2-su-asistente-contesta.png`
+- `evidence/teste-gratis-sem-cartao/cel-3-primeros-pasos.png`
+- `evidence/teste-gratis-sem-cartao/cel-4-como-conectar.png`
+- `evidence/teste-gratis-sem-cartao/cel-5-codigo-en-el-celular.png`
+- `evidence/teste-gratis-sem-cartao/cel-6-precios-y-horarios.png`
+- `evidence/teste-gratis-sem-cartao/cel-7-active-las-respuestas.png`
+- `evidence/teste-gratis-sem-cartao/cel-8-cree-su-contrasena.png`
+- `evidence/teste-gratis-sem-cartao/cel-9-todo-listo.png`
+- `evidence/teste-gratis-sem-cartao/pc-0-siga-donde-se-quedo.png` — a volta pelo mesmo link, em outro aparelho
+- `evidence/teste-gratis-sem-cartao/pc-1-primeros-pasos.png`
+- `evidence/teste-gratis-sem-cartao/pc-2-tema-oscuro.png`
 - `evidence/teste-gratis-sem-cartao/painel-copiar-link-de-acesso.png`
 - `evidence/teste-gratis-sem-cartao/link-velho-ja-criou-a-senha.png`
 - `evidence/teste-gratis-sem-cartao/painel-lista-com-o-passo.png`

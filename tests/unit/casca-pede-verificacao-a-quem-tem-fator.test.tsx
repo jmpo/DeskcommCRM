@@ -30,6 +30,8 @@ const h = vi.hoisted(() => ({
   politica: false,
 }));
 
+// O carregador de fonte só existe dentro do compilador do Next (o mesmo dublê de `metadata-do-iphone`).
+vi.mock("next/font/local", () => ({ default: () => ({ variable: "" }) }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }));
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: vi.fn() }));
 vi.mock("@/lib/auth/server", async (importOriginal) => {

@@ -61,27 +61,6 @@ interface Props {
   conferencias: ItemDaColuna[];
   /** Fork: o que a pessoa contou no primeiro passo. Com isto, o treino chega escrito. */
   oQueFaz?: string;
-  /** Fork: teste grátis — uma tela curta, com o que é só leitura recolhido. */
-  curto?: boolean;
-}
-
-/** Fork: recolhe o que não é decisão. Fora do teste grátis a tela é a de sempre. */
-function Recolhido({
-  titulo,
-  ativo,
-  children,
-}: {
-  titulo: string;
-  ativo: boolean;
-  children: React.ReactNode;
-}) {
-  if (!ativo) return <>{children}</>;
-  return (
-    <details className="rounded-lg border bg-background p-4">
-      <summary className="cursor-pointer text-sm font-medium">{titulo}</summary>
-      <div className="mt-4 space-y-5">{children}</div>
-    </details>
-  );
 }
 
 /**
@@ -131,7 +110,7 @@ function SeloDoItem({
   );
 }
 
-export function SetupAiForm({ capacidades, conferencias, oQueFaz, curto = false }: Props) {
+export function SetupAiForm({ capacidades, conferencias, oQueFaz }: Props) {
   const t = useT();
   // O nome sugerido no idioma da tela ("Asistente IA" em espanhol).
   const [name, setName] = useState(() => t("Atendente IA"));
@@ -286,57 +265,55 @@ export function SetupAiForm({ capacidades, conferencias, oQueFaz, curto = false 
           </p>
         </div>
 
-        <Recolhido titulo={t("Jeito de falar e regras da casa (opcional)")} ativo={curto}>
-          <fieldset className="space-y-2">
-            <legend className="text-sm font-medium">{t("O jeito dele falar")}</legend>
-            <div className="grid gap-2">
-              {JEITOS.map((j) => (
-                <label
-                  key={j.id}
-                  className={cn(
-                    "flex cursor-pointer items-start gap-3 rounded-md border p-3 transition-colors",
-                    jeito === j.id ? "border-primary bg-primary/5" : "hover:bg-muted/40",
-                  )}
-                >
-                  <input
-                    type="radio"
-                    name="prompt_template"
-                    value={j.id}
-                    checked={jeito === j.id}
-                    onChange={() => setJeito(j.id)}
-                    className="mt-1"
-                  />
-                  <span>
-                    <span className="block text-sm font-medium">{t(j.titulo)}</span>
-                    <span className="block text-xs text-muted-foreground">{t(j.desc)}</span>
-                  </span>
-                </label>
-              ))}
-            </div>
-          </fieldset>
-
-          <div className="space-y-2">
-            <Label htmlFor="regras_da_casa">{t("As regras da casa (opcional)")}</Label>
-            <Textarea
-              id="regras_da_casa"
-              name="regras_da_casa"
-              value={regras}
-              onChange={(e) => setRegras(e.target.value)}
-              rows={5}
-              maxLength={20000}
-              placeholder={
-                `${t("Nunca prometa desconto sem confirmar com uma pessoa.")}\n` +
-                `${t("Horário de atendimento: 9h às 18h, de segunda a sexta.")}\n` +
-                t("Sempre chame o cliente pelo primeiro nome.")
-              }
-            />
-            <p className="text-xs text-muted-foreground">
-              {t(
-                "O que vale para qualquer atendimento aqui. Pode deixar em branco agora e escrever depois — ele aprende com você ao longo do tempo.",
-              )}
-            </p>
+        <fieldset className="space-y-2">
+          <legend className="text-sm font-medium">{t("O jeito dele falar")}</legend>
+          <div className="grid gap-2">
+            {JEITOS.map((j) => (
+              <label
+                key={j.id}
+                className={cn(
+                  "flex cursor-pointer items-start gap-3 rounded-md border p-3 transition-colors",
+                  jeito === j.id ? "border-primary bg-primary/5" : "hover:bg-muted/40",
+                )}
+              >
+                <input
+                  type="radio"
+                  name="prompt_template"
+                  value={j.id}
+                  checked={jeito === j.id}
+                  onChange={() => setJeito(j.id)}
+                  className="mt-1"
+                />
+                <span>
+                  <span className="block text-sm font-medium">{t(j.titulo)}</span>
+                  <span className="block text-xs text-muted-foreground">{t(j.desc)}</span>
+                </span>
+              </label>
+            ))}
           </div>
-        </Recolhido>
+        </fieldset>
+
+        <div className="space-y-2">
+          <Label htmlFor="regras_da_casa">{t("As regras da casa (opcional)")}</Label>
+          <Textarea
+            id="regras_da_casa"
+            name="regras_da_casa"
+            value={regras}
+            onChange={(e) => setRegras(e.target.value)}
+            rows={5}
+            maxLength={20000}
+            placeholder={
+              `${t("Nunca prometa desconto sem confirmar com uma pessoa.")}\n` +
+              `${t("Horário de atendimento: 9h às 18h, de segunda a sexta.")}\n` +
+              t("Sempre chame o cliente pelo primeiro nome.")
+            }
+          />
+          <p className="text-xs text-muted-foreground">
+            {t(
+              "O que vale para qualquer atendimento aqui. Pode deixar em branco agora e escrever depois — ele aprende com você ao longo do tempo.",
+            )}
+          </p>
+        </div>
       </div>
 
       {/*
@@ -345,34 +322,32 @@ export function SetupAiForm({ capacidades, conferencias, oQueFaz, curto = false 
         é capaz de fazer — e a primeira pergunta de quem contrata alguém é
         exatamente essa.
       */}
-      <Recolhido titulo={t("O que ele sabe fazer e o que nunca faz")} ativo={curto}>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <section className="rounded-lg border bg-background p-4">
-            <h3 className="text-sm font-medium">{t("O que ele já sabe fazer")}</h3>
-            <ul className="mt-2 space-y-1 text-xs text-muted-foreground">
-              {capacidades.map((c) => (
-                <li key={c}>· {c}</li>
-              ))}
-            </ul>
-          </section>
-          <section className="rounded-lg border bg-background p-4">
-            <h3 className="text-sm font-medium">{t("O que ele nunca faz")}</h3>
-            <ul className="mt-2 space-y-1 text-xs text-muted-foreground">
-              {conferencias.map((c) => (
-                <li key={c.nome} data-estado={c.estado ?? "sempre"}>
-                  · {c.frase}
-                  <SeloDoItem estado={c.estado} ondeLigar={c.ondeLigar} />
-                </li>
-              ))}
-            </ul>
-            <p className="mt-2 text-xs text-muted-foreground">
-              {t(
-                "Essas conferências rodam antes de cada mensagem sair. As que dependem de um interruptor aparecem com o estado desta empresa e o caminho para ligar; as demais rodam sempre.",
-              )}
-            </p>
-          </section>
-        </div>
-      </Recolhido>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <section className="rounded-lg border bg-background p-4">
+          <h3 className="text-sm font-medium">{t("O que ele já sabe fazer")}</h3>
+          <ul className="mt-2 space-y-1 text-xs text-muted-foreground">
+            {capacidades.map((c) => (
+              <li key={c}>· {c}</li>
+            ))}
+          </ul>
+        </section>
+        <section className="rounded-lg border bg-background p-4">
+          <h3 className="text-sm font-medium">{t("O que ele nunca faz")}</h3>
+          <ul className="mt-2 space-y-1 text-xs text-muted-foreground">
+            {conferencias.map((c) => (
+              <li key={c.nome} data-estado={c.estado ?? "sempre"}>
+                · {c.frase}
+                <SeloDoItem estado={c.estado} ondeLigar={c.ondeLigar} />
+              </li>
+            ))}
+          </ul>
+          <p className="mt-2 text-xs text-muted-foreground">
+            {t(
+              "Essas conferências rodam antes de cada mensagem sair. As que dependem de um interruptor aparecem com o estado desta empresa e o caminho para ligar; as demais rodam sempre.",
+            )}
+          </p>
+        </section>
+      </div>
 
       {regrasNaoSalvas && (
         <div

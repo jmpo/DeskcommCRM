@@ -11,7 +11,11 @@ function fixture() {
     user_count: [{ count: 3 }],
     conversations_count: [{ count: 9 }],
   };
-  const state = { rows: [row], error: null as { message: string } | null };
+  const state = {
+    rows: [row],
+    error: null as { message: string } | null,
+    canais: { data: [] as unknown[] | null, error: null as { message: string } | null },
+  };
   const chain = {
     select: (value: string) => {
       select = value;
@@ -54,6 +58,10 @@ function fixture() {
   };
   const client = {
     from: (table: string) => {
+      if (table === "channel_sessions") {
+        const canais = { select: () => canais, in: (...args: unknown[]) => (calls.push(["canais.in", ...args]), canais), is: () => Promise.resolve(state.canais) };
+        return canais;
+      }
       expect(table).toBe("organizations");
       return chain;
     },
@@ -78,9 +86,34 @@ describe("lista de empresas preserva a relação direta e as contagens", () => {
       { ...f.row, ...inicio, onboarded_at: "2026-01-02T00:00:00Z" },
     ] as never;
     const { page } = await listarTenants(f.client, { limit: 30 });
-    expect(page.map((r) => r.falta)).toEqual(["Treinar o atendente", "Conectar o WhatsApp", undefined]);
+    expect(page.map((r) => r.falta)).toEqual(["Ver o atendente responder", "Conectar o WhatsApp", undefined]);
     for (const r of page) expect(Object.keys(r)).not.toEqual(expect.arrayContaining(["onboarding_state"]));
     expect(page[0]).not.toHaveProperty("cobranca_assinaturas");
+  });
+  it("⭐ quem terminou os dois passos do início curto sai com o que falta na guia", async () => {
+    const f = fixture();
+    const ha = (dias: number) => new Date(Date.now() - dias * 86_400_000).toISOString();
+    const org = (id: string, o: object = {}) => ({ ...f.row, id, status: "active", onboarded_at: ha(1), cobranca_assinaturas: { estado: "trial" }, ...o });
+    f.state.rows = [
+      org("sem-canal"),
+      org("em-teste"),
+      org("no-ar"),
+      org("caiu"),
+      org("antiga", { onboarded_at: ha(40) }),
+      org("isenta", { cobranca_assinaturas: null }),
+    ] as never;
+    const emTeste = { ai_gate: "allowlist", ai_gate_mode: "pre_go_live" };
+    f.state.canais.data = [
+      { organization_id: "em-teste", status: "WORKING", metadata: emTeste },
+      { organization_id: "no-ar", status: "WORKING", metadata: {} },
+      { organization_id: "caiu", status: "STOPPED", metadata: {} },
+    ];
+    const falta = async () => (await listarTenants(f.client, { limit: 30 })).page.map((r) => r.falta);
+    expect(await falta()).toEqual(["Conectar o WhatsApp", "Ligar o atendente", null, "Conectar o WhatsApp", undefined, undefined]);
+    expect(f.calls).toContainEqual(["canais.in", "organization_id", ["sem-canal", "em-teste", "no-ar", "caiu"]]);
+    // Não leu os canais: cala, em vez de dizer que falta conectar a quem já atende.
+    f.state.canais = { data: null, error: { message: "fora do ar" } };
+    expect(await falta()).toEqual(Array(6).fill(undefined));
   });
   it("preserva filtros de onboarding e busca", async () => {
     const f = fixture();

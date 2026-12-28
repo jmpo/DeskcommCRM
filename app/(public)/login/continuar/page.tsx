@@ -1,10 +1,16 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 
 import { Button } from "@/components/ui/button";
 import { createClient } from "@/lib/supabase/server";
 import { idiomaDoVisitante } from "@/lib/i18n/idiomaAnonimo";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { tituloDaTelaPublica } from "@/lib/i18n/titulo-da-tela-publica";
+import { quemTemOPrimeiroAcesso, TIPO_DO_PRIMEIRO_ACESSO } from "@/lib/auth/primeiro-acesso";
+import { contaDoPrimeiroAcesso } from "@/lib/onboarding/contexto";
+import { createAdminClient } from "@/lib/supabase/admin";
+
+import { EntradaDoPrimeiroAcesso } from "./_entrada";
 
 // A aba no idioma do visitante, como o corpo (`lib/i18n/titulo-da-tela-publica.ts`).
 export const generateMetadata = () => tituloDaTelaPublica((t) => t("Confirmar acesso"));
@@ -25,6 +31,14 @@ export default async function ContinuarPage({
   searchParams: Promise<{ token_hash?: string; type?: string }>;
 }) {
   const { token_hash: tokenHash, type } = await searchParams;
+  if (tokenHash && type === TIPO_DO_PRIMEIRO_ACESSO) {
+    const quem = await quemTemOPrimeiroAcesso(createAdminClient(), tokenHash);
+    if (quem.tipo === "invalido") redirect("/login?error=link_invalido");
+    if (quem.tipo === "ja_tem_senha") redirect("/login?acesso=ja_criado");
+    const conta = await contaDoPrimeiroAcesso(quem.userId);
+    if (conta.curto) return <EntradaDoPrimeiroAcesso token={tokenHash} quem={quem} voltando={conta.voltando} />;
+  }
+
   const supabase = await createClient();
   const {
     data: { user },

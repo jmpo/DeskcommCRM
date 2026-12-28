@@ -1,23 +1,33 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useTransition } from "react";
 import { toast } from "sonner";
 
 import { ativarAgente } from "@/app/actions/onboarding/ativarAgente";
 import { useT } from "@/hooks/i18n/useT";
 import type { AvisoDoPrimeiroNumero } from "@/lib/onboarding/aviso-do-primeiro-numero";
+import { ROTA_DA_GUIA, ROTA_DE_CONECTAR } from "@/lib/onboarding/rotas-da-guia";
 
 /**
  * A faixa de quem ainda não tem o WhatsApp atendendo. O estado e o porquê estão
  * em `lib/onboarding/aviso-do-primeiro-numero.ts`; aqui só o desenho e a ação.
  * Mora dentro de `FaixasDeCima`, que mede a altura para a Inbox descontar.
  */
-export function FaixaDoPrimeiroNumero({ aviso }: { aviso: NonNullable<AvisoDoPrimeiroNumero> }) {
+export function FaixaDoPrimeiroNumero({
+  aviso,
+  pelaGuia = false,
+}: {
+  aviso: NonNullable<AvisoDoPrimeiroNumero>;
+  /** A empresa conecta o primeiro número pela guia de início, que já diz o mesmo com o botão dela. */
+  pelaGuia?: boolean;
+}) {
   const t = useT();
   const router = useRouter();
   const [pendente, startTransition] = useTransition();
+  const naGuia = usePathname()?.startsWith(ROTA_DA_GUIA) ?? false;
+  if (pelaGuia && naGuia) return null;
 
   const ativar = () =>
     startTransition(async () => {
@@ -47,7 +57,7 @@ export function FaixaDoPrimeiroNumero({ aviso }: { aviso: NonNullable<AvisoDoPri
       </span>
       {aviso.tipo === "sem_numero" ? (
         <Link
-          href="/app/connections"
+          href={pelaGuia ? ROTA_DE_CONECTAR : "/app/connections"}
           className="rounded-md border border-amber-400 bg-white/70 px-3 py-1 font-medium text-amber-950 hover:bg-white max-md:inline-flex max-md:min-h-11 max-md:items-center dark:border-amber-700 dark:bg-amber-900/40 dark:text-amber-50 dark:hover:bg-amber-900/70"
         >
           {t("Conectar WhatsApp")}

@@ -55,7 +55,7 @@ export function RecuperacaoDoTeste({ atual, funis }: { atual: { emails: boolean;
         <div className="space-y-1">
           <Label htmlFor="ajuda-do-teste">{t("E-mails de ajuda")}</Label>
           <p className="text-xs text-muted-foreground">
-            {t("Até três e-mails com o passo que falta: criar a senha, treinar o atendente, conectar o WhatsApp ou publicar. No máximo um por dia, das 9 às 19 h da empresa. Para quando o atendente começa a responder.")}
+            {t("Até três e-mails com o passo que falta: entrar, contar o que vende, conectar o WhatsApp ou ativar as respostas. No máximo um por dia, das 9 às 19 h da empresa. Para quando o atendente começa a responder.")}
           </p>
         </div>
         <Switch id="ajuda-do-teste" checked={emails} onCheckedChange={setEmails} />
