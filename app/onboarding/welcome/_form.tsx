@@ -56,7 +56,6 @@ export function WelcomeForm({
   }, [fusoInicial]);
   const [accepted, setAccepted] = useState(Boolean(cadastro));
   const [mudando, setMudando] = useState(!cadastro || !defaultOrgName);
-  const ondeAtende = FUSOS_DO_ONBOARDING.find((f) => f.id === timezone)?.cidade ?? timezone;
   const [pending, startTransition] = useTransition();
 
   return (
@@ -94,7 +93,7 @@ export function WelcomeForm({
             {[
               { rotulo: t("Seu negócio"), valor: displayName },
               ...(cadastro?.ramo ? [{ rotulo: t("Ramo"), valor: cadastro.ramo }] : []),
-              { rotulo: t("Onde você atende"), valor: t(ondeAtende) },
+              ...FUSOS_DO_ONBOARDING.filter((f) => f.id === timezone).map((f) => ({ rotulo: t("Onde você atende"), valor: t(f.cidade) })),
             ].map(({ rotulo, valor }) => (
               <div key={rotulo} className="flex flex-wrap gap-x-2">
                 <dt className="text-muted-foreground">{rotulo}:</dt>
