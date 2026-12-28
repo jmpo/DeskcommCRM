@@ -4,10 +4,10 @@
  *
  * As telas são as DE VERDADE, com o estado trocado aqui: prévia feita de cópia envelhece na
  * primeira mudança, e a serventia dela é decidir o que melhorar no que está no ar.
+ *
+ * Puro: o navegador o importa. O estado da guia, que puxa o ambiente do servidor, mora em
+ * `guia-de-exemplo.ts`.
  */
-import { montarPassosCurtos, type GuiaCurta } from "./guia-curta";
-import type { FatosDaGuia } from "./guia-de-inicio";
-
 export const ROTA_DA_PREVIA = "/admin/previa-do-inicio";
 
 /** Nomes que não são de ninguém, e que se leem igual nas três línguas do site. */
@@ -38,23 +38,6 @@ export function vizinhaDaPrevia(tela: TelaDaPrevia, passo: 1 | -1): TelaDaPrevia
 
 export function enderecoDaPrevia(tela: TelaDaPrevia): string {
   return `${ROTA_DA_PREVIA}?tela=${tela}`;
-}
-
-/** A guia como estaria com tudo o que vem ANTES de `tela` já feito. */
-export function guiaDeExemplo(tela: "numero" | "conhecimento" | "ativar" | "senha" | "pronto"): GuiaCurta {
-  const ordem = ["numero", "conhecimento", "ativar", "senha", "pronto"] as const;
-  const jaFez = (passo: (typeof ordem)[number]) => ordem.indexOf(tela) > ordem.indexOf(passo);
-  const fatos: FatosDaGuia = {
-    canais: jaFez("numero") ? [{ id: "previa", utilizavel: true, aberto: jaFez("ativar"), telefone: null }] : [],
-    agentePublicado: jaFez("numero"),
-    conhecimento: false,
-    iaRespondeu: false,
-    retornoAtivo: false,
-    pessoas: 1,
-  };
-  const passos = montarPassosCurtos(fatos, { viu: true, temMemoria: jaFez("conhecimento"), semSenha: !jaFez("senha") });
-  const feitos = passos.filter((p) => p.feito).length;
-  return { fatos, state: {}, passos, feitos, completa: feitos === passos.length };
 }
 
 export type GestoNaPrevia = "deixa" | "avanca" | "volta" | "cala";

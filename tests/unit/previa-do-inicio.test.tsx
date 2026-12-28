@@ -3,6 +3,8 @@
  * administra, e «Criar minha senha» ali trocaria a senha DELE. Duas camadas, as duas aqui:
  * a moldura (o toque vira «próxima tela») e o navegador (a CSP da rota recusa a rede).
  */
+import { readFileSync } from "node:fs";
+
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -12,7 +14,8 @@ import { ConectarWhatsapp } from "@/app/app/primeiros-passos/conectar/_client";
 import { MolduraDaPrevia } from "@/app/admin/previa-do-inicio/_moldura";
 import { VejaEleAtender } from "@/app/onboarding/testar/_curto";
 import { ContarOQueVende } from "@/app/onboarding/welcome/_curto";
-import { guiaDeExemplo, ROTA_DA_PREVIA, TELAS_DA_PREVIA, telaDaPrevia, vizinhaDaPrevia, type TelaDaPrevia } from "@/lib/onboarding/previa-do-inicio";
+import { guiaDeExemplo } from "@/lib/onboarding/guia-de-exemplo";
+import { ROTA_DA_PREVIA, TELAS_DA_PREVIA, telaDaPrevia, vizinhaDaPrevia, type TelaDaPrevia } from "@/lib/onboarding/previa-do-inicio";
 
 const acoes = vi.hoisted(() => ({ gravou: vi.fn() }));
 vi.mock("next/navigation", () => ({
@@ -71,6 +74,12 @@ describe("a ordem das telas", () => {
     const pendente = (t: Parameters<typeof guiaDeExemplo>[0]) => guiaDeExemplo(t).passos.find((p) => !p.feito)?.id;
     expect(["numero", "conhecimento", "ativar", "senha"].map((t) => pendente(t as "numero"))).toEqual(["numero", "conhecimento", "ativar", "senha"]);
     expect(guiaDeExemplo("pronto").completa).toBe(true);
+  });
+});
+
+describe("o que o navegador carrega", () => {
+  it("a lista de telas não importa nada: um módulo do servidor ali derruba a página inteira", () => {
+    expect(readFileSync("lib/onboarding/previa-do-inicio.ts", "utf8")).not.toMatch(/^import /m);
   });
 });
 
