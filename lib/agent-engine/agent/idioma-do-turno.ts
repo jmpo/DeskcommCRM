@@ -150,10 +150,33 @@ export const DIRETIVA_DE_IDIOMA_PT =
   'Esta organização atende em português (Brasil). Responda ao lead nesse idioma e no idioma em que ele ' +
   'escrever — siga a pessoa, não imponha o seu. O texto das suas instruções internas não é a língua do ' +
   'atendimento: se o lead escreve em espanhol ou em inglês, a resposta sai em espanhol ou em inglês, ' +
-  'mesmo que as regras acima estejam em português. ' +
-  // 28/12/2026: o contato abriu com "Eh" e "Como", e um agente em espanhol respondeu em português.
-  'Mensagem curta que se escreve igual em vários idiomas ("eh", "como", "ok") não mostra em que idioma ' +
-  'a pessoa fala: nela, use o idioma da organização.';
+  'mesmo que as regras acima estejam em português.';
+
+/** A mesma diretiva para quando a pessoa ainda não mostrou em que língua fala — em português, a chave. */
+export const DIRETIVA_DE_IDIOMA_SEM_SINAL_PT =
+  '## Idioma da conversa\n' +
+  'Responda em português (Brasil), o idioma desta organização. O que a pessoa escreveu até aqui é curto ' +
+  'demais para mostrar em que idioma ela fala.';
+
+/** Palavras curtas que, sozinhas, já dizem a língua: com uma delas, vale a regra de seguir a pessoa. */
+const PALAVRAS_QUE_MOSTRAM_O_IDIOMA = new Set([
+  'oi', 'olá', 'ola', 'bom', 'boa', 'obrigado', 'obrigada', 'preço', 'você',
+  'hola', 'buen', 'buenas', 'buenos', 'gracias', 'precio',
+  'hi', 'hello', 'hey', 'good', 'thanks', 'price',
+]);
+
+/**
+ * A conversa ainda não mostra a língua da pessoa? Só com uma ou duas palavras no total, e nenhuma da
+ * lista acima. Nada escrito (mídia, turno sem texto) não é "sem sinal": ali fica a diretiva de sempre.
+ *
+ * 28/12/2026: um contato abriu com "Eh" e "Como", que se escrevem igual em português e em espanhol, e
+ * um agente em espanhol respondeu em português. Pedir ao modelo que notasse a ambiguidade não bastou.
+ */
+export function falaSemSinalDeIdioma(textos: readonly string[]): boolean {
+  const palavras = textos.join(' ').toLowerCase().match(/\p{L}+/gu) ?? [];
+  if (palavras.length === 0 || palavras.length > 2) return false;
+  return !palavras.some((p) => PALAVRAS_QUE_MOSTRAM_O_IDIOMA.has(p));
+}
 
 /**
  * A diretiva de idioma do turno.
@@ -162,6 +185,7 @@ export const DIRETIVA_DE_IDIOMA_PT =
  * está em português (ver as exceções no cabeçalho): sem ela, o modelo infere a
  * língua da resposta do prompt, não da conversa.
  */
-export function diretivaDeIdioma(idioma: Idioma): string {
-  return falaDoMotor(DIRETIVA_DE_IDIOMA_PT, idioma);
+export function diretivaDeIdioma(idioma: Idioma, textosDaPessoa: readonly string[] = []): string {
+  const diretiva = falaSemSinalDeIdioma(textosDaPessoa) ? DIRETIVA_DE_IDIOMA_SEM_SINAL_PT : DIRETIVA_DE_IDIOMA_PT;
+  return falaDoMotor(diretiva, idioma);
 }
