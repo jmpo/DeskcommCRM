@@ -30,12 +30,12 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   }
   const admin = createAdminClient();
   if (!(await moduloLigado(admin, "cobranca"))) return fail("not_found", "Not found", 404, { requestId });
-  const id = z.string().uuid().safeParse((await params).id);
-  if (!id.success) return fail("not_found", "Not found", 404, { requestId });
+  const { id: orgId } = await params;
+  if (!z.string().uuid().safeParse(orgId).success) return fail("not_found", "Not found", 404, { requestId });
   const corpo = listaDeModelosSchema.safeParse(await req.json().catch(() => null));
   if (!corpo.success) return fail("validation_failed", "Escolha os modelos da lista.", 422, { requestId, details: corpo.error.flatten() });
 
-  const { data: org, error } = await admin.from("organizations").select("settings").eq("id", id.data).maybeSingle();
+  const { data: org, error } = await admin.from("organizations").select("settings").eq("id", orgId).maybeSingle();
   if (error) return fail("internal_error", "Não foi possível salvar.", 500, { requestId });
   if (!org) return fail("not_found", "Not found", 404, { requestId });
   const atual = (org.settings ?? {}) as Record<string, unknown>;
@@ -44,7 +44,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   const { data: salva, error: escrita } = await admin
     .from("organizations")
     .update({ settings: { ...atual, modelos_extras: para } })
-    .eq("id", id.data)
+    .eq("id", orgId)
     .eq("settings", JSON.stringify(atual))
     .select("id")
     .maybeSingle();
@@ -53,11 +53,11 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   void audit({
     action: "cobranca.modelos_salvos",
     actorUserId: ctx.user.id,
-    organizationId: id.data,
+    organizationId: orgId,
     actingAsPlatformAdmin: true,
     bypassedRls: true,
     resourceType: "organization",
-    resourceId: id.data,
+    resourceId: orgId,
     requestId,
     metadata: { de: modelosExtras(atual), para },
   });
