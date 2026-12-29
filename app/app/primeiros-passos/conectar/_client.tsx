@@ -181,7 +181,7 @@ function PeloCelular({
 }) {
   const t = useT();
   const previa = usePrevia();
-  const { info: lida, qrTick, busy, reiniciar } = useSessaoDoWhatsapp({ ligada: !previa, sessionName });
+  const { info: lida, qrTick, busy, reiniciar, garantirTempoParaOCodigo } = useSessaoDoWhatsapp({ ligada: !previa, sessionName });
   const info: SessaoDoWhatsapp = previa ? { status: "SCAN_QR_CODE", session: sessionName, channel_session_id: "previa" } : lida;
   const status = info.status;
   const [telefone, setTelefone] = useState("");
@@ -228,6 +228,7 @@ function PeloCelular({
               key={info.channel_session_id}
               modo={modo}
               lembrarCodigo={!previa}
+              antesDePedir={garantirTempoParaOCodigo}
               sessionId={info.channel_session_id}
               telefoneExemplo={telefoneExemplo}
               telefoneInicial={telefone}

@@ -46,6 +46,11 @@ export function InicioDoCliente({ organizationId }: { organizationId: string }) 
                 ? t("Último acesso: {data}").replace("{data}", new Intl.DateTimeFormat(idioma, { dateStyle: "short", timeStyle: "short" }).format(new Date(inicio.ultimo_acesso)))
                 : t("Nunca entrou")}
             </p>
+            {inicio.gravacoes && inicio.ultimo_acesso && (
+              <a href={inicio.gravacoes} target="_blank" rel="noreferrer" className="mt-2 inline-block text-sm font-medium underline underline-offset-4">
+                {t("Assistir às gravações do início")}
+              </a>
+            )}
           </div>
           <ol>
             {inicio.passos.map((p, i) => (

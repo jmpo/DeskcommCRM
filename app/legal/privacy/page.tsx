@@ -119,6 +119,11 @@ export default async function PrivacyPage() {
               "quando o operador cadastra uma chave de Mapas (desligado por padrão), o Google, que recebe as coordenadas da localização que o cliente compartilhou, para devolver a rua e a cidade aproximadas;",
             )}
           </li>
+          <li>
+            {t(
+              "quando o operador liga a gravação das telas de início (desligada por padrão), a PostHog, que recebe o endereço de IP e um vídeo de como a pessoa usa essas telas (toques, cliques e botões), com o que ela escreve, os dados dela e o código de conexão tapados, para descobrir onde ela trava;",
+            )}
+          </li>
           <li>{t("o provedor de infraestrutura onde o servidor está hospedado.")}</li>
         </ul>
         <p>{t("Os dados não são vendidos nem cedidos para publicidade de terceiros.")}</p>

@@ -16,6 +16,7 @@ import { contextoDoWizard } from "@/lib/onboarding/contexto";
 import { ajudaDeQuemComeca } from "@/lib/onboarding/ajuda";
 import { AjudaPeloWhatsApp } from "./_components/AjudaPeloWhatsApp";
 import { CascaDoInicio } from "./_components/CascaDoInicio";
+import { GravacaoDoInicio } from "@/components/inicio/GravacaoDoInicio";
 import { IdiomaProvider } from "@/lib/i18n/IdiomaProvider";
 import { SeletorDeIdioma } from "@/components/shell/SeletorDeIdioma";
 import { trocarIdiomaNoOnboarding } from "@/app/actions/onboarding/trocarIdiomaNoOnboarding";
@@ -55,6 +56,7 @@ export default async function OnboardingLayout({ children }: { children: React.R
         <CascaDoInicio empresa={activeOrg.name} passos={passos} ajuda={ajuda} outras={outras}>
           {children}
         </CascaDoInicio>
+        <GravacaoDoInicio orgId={activeOrg.orgId} user={user} />
       </IdiomaProvider>
     );
   }

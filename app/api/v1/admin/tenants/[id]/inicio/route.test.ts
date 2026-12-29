@@ -1,6 +1,11 @@
 import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+const instalacao = vi.hoisted(() => ({ POSTHOG_KEY: "", POSTHOG_HOST: "https://us.i.posthog.com" }));
+vi.mock("@/lib/env", async (original) => {
+  const { env } = await original<{ env: object }>();
+  return { env: new Proxy(env, { get: (alvo, nome) => (nome in instalacao ? instalacao[nome as "POSTHOG_KEY"] : Reflect.get(alvo, nome)) }) };
+});
 const h = vi.hoisted(() => ({ exigir: vi.fn(), fatos: vi.fn(), getUserById: vi.fn(), auditar: vi.fn(), formulario: vi.fn() }));
 vi.mock("@/lib/cobranca/funil-do-teste", () => ({ formularioDoTeste: h.formulario }));
 vi.mock("@/lib/onboarding/quadro-do-passo", () => ({ carregarQuadroAtual: async () => ({ pipelineId: "p", nome: "Ventas", colunas: ["Nuevo"] }) }));
@@ -48,6 +53,13 @@ describe("GET /api/v1/admin/tenants/[id]/inicio", () => {
     expect(dados(2)).toContain("Instruções: Atiendes a los clientes de Mela");
     expect(data.passos.slice(3).map((p: { rotulo: string }) => p.rotulo)).toEqual(["Conectar o WhatsApp", "Ligar o atendente"]);
     expect(h.auditar).toHaveBeenCalledWith(expect.objectContaining({ organizationId: ID, actorUserId: "admin", bypassedRls: true }));
+  });
+
+  it("leva às gravações quando a instalação grava, e não oferece um link morto quando não", async () => {
+    expect((await (await chamar()).json()).data.gravacoes).toBeNull();
+    instalacao.POSTHOG_KEY = "phc_abc123";
+    expect((await (await chamar()).json()).data.gravacoes).toBe(`https://us.posthog.com/person/${ID}`);
+    instalacao.POSTHOG_KEY = "";
   });
 
   it("⭐ nunca abriu o link: falta entrar", async () => {

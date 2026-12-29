@@ -145,7 +145,8 @@ export async function lerFatosDaGuia(
     return {
       canais: canais.map((c) => ({
         utilizavel: lerEstadoDoCanal(c.status).utilizavel,
-        aberto: c.acessoDaAi.mode !== "pre_go_live",
+        // `allowlist` (IA restrita por origem) ainda não atende o cliente comum: o passo segue aberto.
+        aberto: c.acessoDaAi.mode === "open",
         id: c.id,
         telefone: c.phone_number,
       })),

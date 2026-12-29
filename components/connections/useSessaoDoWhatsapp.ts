@@ -27,6 +27,14 @@ export interface SessaoDoWhatsapp {
 const ROTA = "/api/v1/onboarding/whatsapp/session";
 
 /**
+ * O código morre com a SESSÃO, não com o pedido: ela espera uns 160 s e cai, tenha ou não
+ * alguém digitando. A tela promete dois minutos, então pedir depois disto exige outra sessão.
+ */
+const AINDA_CABE_UM_CODIGO_MS = 35_000;
+const ESPERA_ENTRE_LEITURAS_MS = 1_500;
+const LEITURAS_ATE_SUBIR = 12;
+
+/**
  * A sessão do número que se conecta pelo CELULAR (QR ou código): sobe, acompanha e
  * recomeça. Uma lógica só para as duas telas que conectam o primeiro número — o wizard
  * (`app/onboarding/connect-whatsapp`) e a guia (`app/app/primeiros-passos/conectar`).
@@ -47,7 +55,13 @@ export function useSessaoDoWhatsapp({ ligada, sessionName }: { ligada: boolean; 
   // `NOT_STARTED`, sem sessão. Depois de um código na tela, isso é «venceu», nunca
   // «o serviço não respondeu»: em 26/12/2026 uma cliente em teste recebeu a segunda.
   const mostrouCodigo = useRef(false);
+  /** Quando esta tela viu a sessão subir. `null` = já estava à espera, há quanto tempo não se sabe. */
+  const subiuEm = useRef<number | null>(null);
+  const renovando = useRef(false);
   const receberSessao = useCallback((sessao: SessaoDoWhatsapp) => {
+    if (sessao.status === "STARTING") subiuEm.current = Date.now();
+    // Trocando a sessão por baixo do formulário: a tela só sabe do resultado.
+    if (renovando.current && sessao.status !== "WORKING") return;
     if (sessao.status === "SCAN_QR_CODE") mostrouCodigo.current = true;
     // Subindo, conectada ou caída: o código guardado era de outra espera e não vale mais.
     else esquecerCodigo();
@@ -123,6 +137,33 @@ export function useSessaoDoWhatsapp({ ligada, sessionName }: { ligada: boolean; 
     return () => clearInterval(id);
   }, [ligada, status, sessionName, receberSessao]);
 
+  /**
+   * Antes de pedir um código: garante que a sessão ainda dura o que a tela promete, trocando a que já
+   * esperou demais. Em 28/12/2026 um cliente em teste pediu três códigos numa sessão velha, e um deles
+   * durou um minuto. A tela não muda no meio; se a troca falhar, lança e quem pediu mostra o erro.
+   */
+  const garantirTempoParaOCodigo = useCallback(async () => {
+    if (subiuEm.current !== null && Date.now() - subiuEm.current < AINDA_CABE_UM_CODIGO_MS) return;
+    renovando.current = true;
+    try {
+      const ler = async (init?: RequestInit) => {
+        const res = await fetch(init ? `${ROTA}?restart=1` : ROTA, init);
+        return ((await res.json()) as { data?: SessaoDoWhatsapp }).data;
+      };
+      let sessao = await ler({ method: "POST", headers: { "Idempotency-Key": randomId() } });
+      for (let i = 0; i < LEITURAS_ATE_SUBIR && sessao?.status === "STARTING"; i += 1) {
+        await new Promise((pronto) => setTimeout(pronto, ESPERA_ENTRE_LEITURAS_MS));
+        sessao = await ler();
+      }
+      if (sessao?.status !== "SCAN_QR_CODE" && sessao?.status !== "WORKING") throw new Error("a sessão não subiu");
+      subiuEm.current = Date.now();
+      renovando.current = false;
+      receberSessao(sessao);
+    } finally {
+      renovando.current = false;
+    }
+  }, [receberSessao]);
+
   /** Derruba a sessão morta e sobe outra. A leitura volta sozinha, porque `status` sai de FAILED. */
   async function reiniciar() {
     setBusy(true);
@@ -131,6 +172,7 @@ export function useSessaoDoWhatsapp({ ligada, sessionName }: { ligada: boolean; 
       const json = (await res.json()) as { data?: SessaoDoWhatsapp };
       if (json.data) {
         receberSessao(json.data);
+        subiuEm.current = Date.now();
         restartKey.current = null;
       } else toast.error(t("Não consegui gerar outro código. Tente de novo em alguns segundos."));
     } catch {
@@ -140,5 +182,5 @@ export function useSessaoDoWhatsapp({ ligada, sessionName }: { ligada: boolean; 
     }
   }
 
-  return { info, status, qrTick, busy, reiniciar };
+  return { info, status, qrTick, busy, reiniciar, garantirTempoParaOCodigo };
 }

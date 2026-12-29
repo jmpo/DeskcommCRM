@@ -890,6 +890,12 @@ const HOSTS_DECLARADOS: Record<string, EntradaDeHost> = {
     motivo:
       "API oficial do Feegow, origem fixa em `lib/feegow/cliente.ts`. O CRM usa o token da clínica e recusa redirecionamentos.",
   },
+  // ── Gravação das telas de início: opcional, desligada sem `POSTHOG_KEY` ──
+  "us.i.posthog.com": {
+    categoria: "FORNECEDOR",
+    motivo:
+      "destino padrão de `POSTHOG_HOST` (`lib/env.ts`): recebe a gravação das telas de início só quando quem administra a instalação põe a própria `POSTHOG_KEY`. Sem a chave nada é baixado nem enviado, e `POSTHOG_HOST` troca o destino.",
+  },
   // ── Web Push: o serviço de push do navegador, destino do envio ──
   "fcm.googleapis.com": {
     categoria: "FORNECEDOR",

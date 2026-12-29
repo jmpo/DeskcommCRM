@@ -15,6 +15,8 @@ import { fail, ok } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
 import { senhaPendente } from "@/lib/auth/primeiro-acesso";
 import { falhaDaEscritaDePlatformAdmin, requirePlatformAdmin } from "@/lib/auth/requirePlatformAdmin";
+import { env } from "@/lib/env";
+import { enderecoDasGravacoes } from "@/lib/gravacao/endereco";
 import { contextoDoWizard } from "@/lib/onboarding/contexto";
 import { formularioDoTeste } from "@/lib/cobranca/funil-do-teste";
 import { lerFatosDaGuia } from "@/lib/onboarding/guia-de-inicio";
@@ -30,6 +32,8 @@ export interface InicioDoCliente {
   ultimo_acesso: string | null;
   /** O primeiro é o cadastro; os outros, os passos do início na ordem em que a pessoa os vê. */
   passos: { rotulo: string; estado: "feito" | "pulado" | "falta"; dados: DadoDoInicio[] }[];
+  /** Onde assistir ao que a pessoa fez nestas telas. `null` = a instalação não grava, ou não grava esta empresa. */
+  gravacoes: string | null;
 }
 
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -88,6 +92,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
       fatos: { entrou, conectou: conectados.length > 0, atendendo },
     }),
     ultimo_acesso: pessoa?.last_sign_in_at ?? null,
+    gravacoes: env.POSTHOG_KEY && ctx.curto ? enderecoDasGravacoes(env.POSTHOG_HOST, id) : null,
     passos: [
       {
         rotulo: "Cadastro",

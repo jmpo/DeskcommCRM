@@ -463,6 +463,33 @@ const schema = z.object({
   SENTRY_DSN: z.string().optional().default(""),
 
   /**
+   * Gravação das telas de início de quem está testando (fork): vazia, ninguém é gravado.
+   * É a chave PÚBLICA do projeto (`phc_…`), a que vai ao navegador. A pessoal (`phx_…`) lê
+   * e apaga tudo no serviço, então qualquer outra coisa aqui desliga a gravação em vez de
+   * ir parar na página.
+   */
+  POSTHOG_KEY: z
+    .string()
+    .optional()
+    .default("")
+    .transform((v) => v.trim())
+    .refine((v) => v === "" || /^phc_[A-Za-z0-9]+$/.test(v))
+    .catch(() => {
+      console.warn("[env] POSTHOG_KEY não é a chave pública do projeto (phc_…) — gravação do início DESLIGADA.");
+      return "";
+    }),
+  POSTHOG_HOST: z
+    .string()
+    .optional()
+    .default("https://us.i.posthog.com")
+    .transform((v) => v.trim().replace(/\/+$/, "") || "https://us.i.posthog.com")
+    .refine((v) => /^https:\/\/\S+$/i.test(v))
+    .catch(() => {
+      console.warn("[env] POSTHOG_HOST não é um endereço https — usando https://us.i.posthog.com.");
+      return "https://us.i.posthog.com";
+    }),
+
+  /**
    * Resend — o transporte de TODO e-mail transacional (convite, LGPD, alarme).
    *
    * Estavam lidas de `process.env` CRU dentro de `lib/email/resend.ts`, fora do
