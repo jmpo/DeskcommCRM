@@ -166,7 +166,7 @@ export const TEXTOS_INICIO = {
   "Olá! Claro que sim. O que você gostaria de pedir?": { es: "¡Hola! Claro que sí. ¿Qué le gustaría pedir?", en: "Hi! Of course. What would you like to order?" },
   "Assistir às gravações do início": { es: "Ver las grabaciones del inicio", en: "Watch the start-screen recordings" },
   "quando o operador liga a gravação das telas de início (desligada por padrão), a PostHog, que recebe o endereço de IP e um vídeo de como a pessoa usa essas telas (toques, cliques e botões), com o que ela escreve, os dados dela e o código de conexão tapados, para descobrir onde ela trava;": {
-    es: "cuando el operador activa la grabación de las pantallas de inicio (desactivada por defecto), PostHog, que recibe la dirección IP y un video de cómo la persona usa esas pantallas (toques, clics y botones), con lo que escribe, sus datos y el código de conexión tapados, para descubrir dónde se traba;",
+    es: "cuando el operador activa la grabación de las pantallas de inicio (desactivada por defecto), PostHog, que recibe la dirección IP y un video de cómo la persona usa esas pantallas (dónde toca, dónde hace clic y qué botones usa), con lo que escribe, sus datos y el código de conexión tapados, para descubrir dónde se traba;",
     en: "when the operator turns on recording of the start screens (off by default), PostHog, which receives the IP address and a video of how the person uses those screens (taps, clicks and buttons), with what they type, their data and the connection code covered, to find out where they get stuck;",
   },
 } as const;
