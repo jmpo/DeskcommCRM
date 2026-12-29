@@ -12,7 +12,8 @@
  *     do banco deduplica); de 100% em diante quem fala é o bloqueio do motor.
  *  4. fork (9996): avisos da cota de clientes do plano (80, 100 e 110%) e a volta
  *     à IA das conversas que ela parou (`cota.ts`).
- *  5. fork: ajuda a quem parou no meio do teste grátis (`recuperacao-do-teste.ts`).
+ *  5. fork: ajuda a quem parou no meio do teste grátis (`recuperacao-do-teste.ts`);
+ *  6. fork: apaga a conta de teste abandonada (`limpeza-do-teste.ts`), por último.
  * Cada empresa é isolada: a falha de uma vira contagem e log, e a rodada segue.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -24,6 +25,9 @@ import { logger } from "@/lib/logger";
 import { ehOperante } from "@/lib/organizacao/operante";
 
 import { avisarCotas, devolverParadasPelaCota } from "./cota";
+import { enviarAvisoAosAdmins } from "./emails";
+import { contasCaladas } from "./funil-do-teste";
+import { limparTestesAbandonados } from "./limpeza-do-teste";
 import { noTesteSemAssinatura, tetoDeIaEmVigor } from "./planos";
 import { recuperarTestes } from "./recuperacao-do-teste";
 import { aplicarRegua, sincronizar, type DependenciasDaCobranca } from "./sincronizar";
@@ -41,6 +45,8 @@ export interface ResumoDaRodada {
   ajudasDoTeste: number;
   etapasDoTeste: number;
   testesProrrogados: number;
+  testesAvisados: number;
+  testesExcluidos: number;
 }
 
 export const LIMITE_DA_RECONCILIACAO = 50;
@@ -57,8 +63,13 @@ interface Reconciliavel {
 
 const instante = (v: string | null) => (v === null ? Number.MIN_SAFE_INTEGER : Date.parse(v));
 
-export async function rodadaDaCobranca(admin: SupabaseClient, deps: DependenciasDaCobranca = {}): Promise<ResumoDaRodada> {
-  const resumo: ResumoDaRodada = { relidas: 0, falhas: 0, avisos: 0, suspensas: 0, reativadas: 0, canceladas: 0, avisosDeIa: 0, avisosDeCota: 0, devolvidasDaCota: 0, ajudasDoTeste: 0, etapasDoTeste: 0, testesProrrogados: 0 };
+export async function rodadaDaCobranca(admin: SupabaseClient, recebidas: DependenciasDaCobranca = {}): Promise<ResumoDaRodada> {
+  // Fork: quem pediu para não receber mais nada não recebe o e-mail; o aviso segue na conta dela.
+  const caladas = await contasCaladas(admin);
+  const enviar = recebidas.enviarAviso ?? enviarAvisoAosAdmins;
+  const deps: DependenciasDaCobranca =
+    caladas.size === 0 ? recebidas : { ...recebidas, enviarAviso: async (a, org, ...resto) => (caladas.has(org.id) ? undefined : enviar(a, org, ...resto)) };
+  const resumo: ResumoDaRodada = { relidas: 0, falhas: 0, avisos: 0, suspensas: 0, reativadas: 0, canceladas: 0, avisosDeIa: 0, avisosDeCota: 0, devolvidasDaCota: 0, ajudasDoTeste: 0, etapasDoTeste: 0, testesProrrogados: 0, testesAvisados: 0, testesExcluidos: 0 };
   const contar = (acao: AcaoDaRegua["tipo"]) => {
     if (acao === "avisar") resumo.avisos += 1;
     else if (acao === "suspender") resumo.suspensas += 1;
@@ -136,6 +147,10 @@ export async function rodadaDaCobranca(admin: SupabaseClient, deps: Dependencias
   resumo.etapasDoTeste = testes.etapas;
   resumo.testesProrrogados = testes.prorrogados;
   resumo.falhas += testes.falhas;
+  const limpeza = await limparTestesAbandonados(admin);
+  resumo.testesAvisados = limpeza.avisados;
+  resumo.testesExcluidos = limpeza.excluidos;
+  resumo.falhas += limpeza.falhas;
   return resumo;
 }
 

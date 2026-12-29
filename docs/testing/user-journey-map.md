@@ -5063,6 +5063,7 @@ Spec: `tests/e2e/teste-gratis-sem-cartao.spec.ts`.
 | Com 5 dias só a faixa; com 2 dias o aviso no centro da tela; "Más tarde" fecha e não volta na mesma sessão | idem | CI |
 | Teste vencido: o aviso muda e "Activar mi plan" leva a Plano e faturamento, onde ele não aparece por cima | idem | CI |
 | Quem já assinou durante o teste não vê o aviso | idem | CI |
+| Apagar contas abandonadas nasce desligado: o dono vê a lista e nada sai. Ligado, sem o aviso ou com mensagem recente da pessoa a conta fica; avisada e vencida, some com o login, e o negócio continua no funil | `tests/e2e/teste-gratis-sem-cartao.spec.ts` + `tests/invariants/exclusao-do-teste-abandonado.test.ts` | CI |
 | O teto do teste vale só sem assinatura viva e nunca aumenta o do plano | `tests/invariants/teto-de-ia-do-teste-gratis.test.ts` | CI (banco) |
 
 **Evidência** (PNG em `evidence/teste-gratis-sem-cartao/`):
@@ -5070,6 +5071,8 @@ Spec: `tests/e2e/teste-gratis-sem-cartao.spec.ts`.
 - `evidence/teste-gratis-sem-cartao/regua-recuperar-quem-parou.png`
 - `evidence/teste-gratis-sem-cartao/aviso-faltan-2-dias.png`
 - `evidence/teste-gratis-sem-cartao/aviso-prueba-terminada.png`
+- `evidence/teste-gratis-sem-cartao/contas-paradas-desligado.png` — só a lista
+- `evidence/teste-gratis-sem-cartao/contas-paradas-ligado.png` — com a data do aviso e a de sair
 
 ## J84 — O primeiro uso no teste grátis, no celular `[P0]` (2026-12-24)
 

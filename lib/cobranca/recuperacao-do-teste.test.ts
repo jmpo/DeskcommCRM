@@ -18,14 +18,14 @@ vi.mock("@/lib/logger", () => ({ logger: { warn: vi.fn(), error: vi.fn(), info: 
 
 import { primeiroNome } from "@/lib/onboarding/primeiro-nome";
 
-import { ajudaQueCabe, cabemMaisDias, lerSituacaoDoTeste, recuperarTestes, textoDaAjuda, type SituacaoDoTeste } from "./recuperacao-do-teste";
+import { ajudaQueCabe, avisarQueVaiApagar, cabemMaisDias, lerSituacaoDoTeste, recuperarTestes, textoDaAjuda, type SituacaoDoTeste } from "./recuperacao-do-teste";
 
 /** 15 h em Assunção. */
 const AGORA = new Date("2026-12-24T18:00:00Z");
 const HORA = 3_600_000;
 const em = (horas: number) => new Date(AGORA.getTime() + horas * HORA);
 const s = (p: Partial<SituacaoDoTeste> = {}): SituacaoDoTeste => ({
-  organizationId: "org", status: "active", suspendedKind: null, estado: "trial", criadaEm: em(-24), trialAte: em(13 * 24), idioma: "es", fuso: "America/Asuncion",
+  organizationId: "org", status: "active", suspendedKind: null, suspensaEm: null, ultimoAcesso: null, estado: "trial", criadaEm: em(-24), trialAte: em(13 * 24), idioma: "es", fuso: "America/Asuncion",
   dono: { id: "11111111-1111-4111-8111-111111111111", email: "ana@loja.test" }, entrou: false, conectou: false, atendendo: false, nome: "Ana", falta: "Entrar na conta", senhaPendente: true, enviadas: {}, ...p,
 });
 
@@ -138,6 +138,41 @@ describe("recuperarTestes", () => {
     h.desistiram.mockResolvedValue(new Set());
   });
   const escritas = () => banco.cadeias.filter((c) => operacao(c) === "update");
+
+  describe("o aviso de que a conta vai ser apagada", () => {
+    const parada = () => s({ status: "suspended", suspendedKind: "cobranca", suspensaEm: em(-23 * 24), senhaPendente: true });
+    const avisar = () => avisarQueVaiApagar(cliente(), parada(), em(-23 * 24), em(7 * 24), AGORA);
+
+    it("⭐ diz a data e o botão abre o WhatsApp de quem vende", async () => {
+      h.ajuda.mockResolvedValue("595974000111");
+      expect(await avisar()).toBe(true);
+      const e = h.email.mock.calls[0]![0];
+      expect(e.subject).toContain("Su cuenta se borrará el 31 de diciembre");
+      expect(e.text).toContain("https://wa.me/595974000111?text=");
+      expect(e.text).toContain("Quiero conservar mi cuenta");
+      expect(e.text).not.toContain("{");
+    });
+
+    it("⭐ o e-mail não saiu: a marca é desfeita, porque é ela que autoriza apagar", async () => {
+      h.email.mockResolvedValue({ ok: false });
+      const antes = org.settings;
+      const original = responder;
+      banco = bancoFalso((c) => {
+        if (operacao(c) === "update") org = { ...org, settings: (argumentos(c, "update")![0] as { settings: Record<string, unknown> }).settings };
+        return original(c);
+      });
+      expect(await avisar()).toBe(false);
+      expect(escritas()).toHaveLength(2);
+      expect(org.settings).toEqual({ ...(antes as object), ajuda_do_teste: {} });
+    });
+
+    it("⭐ a marca de antes de a pessoa voltar não segura o aviso novo; a de agora segura", async () => {
+      org.settings = { ajuda_do_teste: { apagar: em(-40 * 24).toISOString() } };
+      expect(await avisar()).toBe(true);
+      org.settings = { ajuda_do_teste: { apagar: em(-2).toISOString() } };
+      expect(await avisar()).toBe(false);
+    });
+  });
 
   it("⭐ as três chaves desligadas: nem lê o banco", async () => {
     h.config.mockResolvedValue({ emails: false, funilId: null, diasExtras: 0 });

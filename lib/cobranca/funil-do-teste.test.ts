@@ -7,13 +7,13 @@ vi.mock("./configuracao", () => ({ recuperacaoDoTeste: config }));
 vi.mock("@/app/api/v1/leads/_handler", () => ({ moveLeadHandler: mover, updateLeadHandler: gravar }));
 vi.mock("@/lib/logger", () => ({ logger: { warn: vi.fn(), error: vi.fn(), info: vi.fn() } }));
 
-import { acompanharNoFunil, contasQueDesistiram, etapaDoPasso, formularioDoTeste, passoDoTeste, type EtapaDoFunil } from "./funil-do-teste";
+import { acompanharNoFunil, contasCaladas, contasQueDesistiram, conversaDasContas, etapaDoPasso, formularioDoTeste, passoDoTeste, type EtapaDoFunil } from "./funil-do-teste";
 import type { SituacaoDoTeste } from "./recuperacao-do-teste";
 
 const AGORA = new Date("2026-12-24T18:00:00Z");
 const em = (dias: number) => new Date(AGORA.getTime() + dias * 86_400_000);
 const s = (p: Partial<SituacaoDoTeste> = {}): SituacaoDoTeste => ({
-  organizationId: "o", status: "active", suspendedKind: null, estado: "trial", criadaEm: em(-2), trialAte: em(12), idioma: "es", fuso: "America/Asuncion",
+  organizationId: "o", status: "active", suspendedKind: null, suspensaEm: null, ultimoAcesso: null, estado: "trial", criadaEm: em(-2), trialAte: em(12), idioma: "es", fuso: "America/Asuncion",
   dono: { id: "u", email: "a@b.test" }, nome: null, entrou: false, conectou: false, atendendo: false, falta: "Entrar na conta", senhaPendente: true, enviadas: {}, ...p,
 });
 const ETAPAS: EtapaDoFunil[] = [
@@ -71,6 +71,7 @@ describe("acompanharNoFunil", () => {
     vi.clearAllMocks();
     campos = [];
     negocios = [{ id: "n1", stage_id: "registrado", custom_fields: { cuenta_id: CONTA } }];
+    config.mockResolvedValue({ funilId: "funil", exclusao: false });
   });
 
   it("move o negócio, na empresa do funil, como sistema", async () => {
@@ -81,12 +82,12 @@ describe("acompanharNoFunil", () => {
   it("⭐ quem desistiu: só o negócio perdido, na empresa e no funil do teste", async () => {
     let status: unknown;
     const banco = bancoFalso((c) => {
-      if (c.tabela === "crm_leads") status = valorDoFiltro(c, "eq", "status");
+      if (c.tabela === "crm_leads") status = valorDoFiltro(c, "in", "status");
       return responder(c);
     }, () => ({ data: null }));
     negocios.push({ id: "n2", stage_id: "perdido", custom_fields: null });
     expect(await contasQueDesistiram(banco.cliente as never, "funil", AGORA)).toEqual(new Set([CONTA]));
-    expect(status).toBe("lost");
+    expect(status).toEqual(["lost"]);
   });
 
   it("perda leva o motivo que o banco exige", async () => {
@@ -133,6 +134,33 @@ describe("acompanharNoFunil", () => {
     negocios = [{ id: "n1", stage_id: "registrado", custom_fields: { cuenta_id: CONTA, prueba_hasta: "5 de enero" } }];
     await rodar(async () => s({ trialAte: em(19), enviadas: { mais_dias: AGORA.toISOString() } }));
     expect(gravar.mock.calls[0]![3]).toEqual({ custom_fields: { prueba_hasta: "12 de enero", prueba_ampliada_em: "2026-12-24" } });
+  });
+
+  it("⭐ o dia em que a conta sai, só com a exclusão ligada", async () => {
+    campos = [{ key: "cuenta_se_borra_el" }, { key: "cuenta_existe_hasta" }];
+    const parada = () => s({ estado: "em_atraso", status: "suspended", suspendedKind: "cobranca", suspensaEm: em(-10) });
+    await rodar(async () => parada());
+    expect(gravar).not.toHaveBeenCalled();
+    config.mockResolvedValue({ funilId: "funil", exclusao: true });
+    await rodar(async () => parada());
+    expect(gravar.mock.calls[0]![3]).toEqual({ custom_fields: { cuenta_se_borra_el: "2027-01-13", cuenta_existe_hasta: "13 de enero" } });
+  });
+
+  it("⭐ pedir silêncio não é o mesmo que a conta ter vencido", async () => {
+    const de = (n: number) => `33333333-3333-4333-8333-33333333333${n}`;
+    const perdido = (n: number, p: object) => ({ custom_fields: { cuenta_id: de(n) }, status: "lost", lost_reason: "no_response", contacts: { is_blocked: false, tags: ["prueba-global"] }, ...p });
+    negocios = [
+      perdido(1, {}),
+      perdido(2, { lost_reason: "requested_by_customer" }),
+      perdido(3, { contacts: { is_blocked: false, tags: ["prueba-global", "no-escribir"] } }),
+      perdido(4, { contacts: { is_blocked: true, tags: null } }),
+      perdido(5, { status: "open", lost_reason: null, contacts: { is_blocked: false, tags: [], conversations: [{ last_inbound_at: em(-3).toISOString() }, { last_inbound_at: null }, { last_inbound_at: em(-9).toISOString() }] } }),
+    ];
+    const banco = bancoFalso(responder).cliente as never;
+    expect(await conversaDasContas(banco, "funil", AGORA)).toEqual({ caladas: new Set([de(2), de(3), de(4)]), escreveuEm: new Map([[de(5), em(-3)]]) });
+    expect(await contasCaladas(banco, AGORA)).toEqual(new Set([de(2), de(3), de(4)]));
+    config.mockRejectedValue(new Error("fora"));
+    expect(await contasCaladas(banco, AGORA)).toEqual(new Set());
   });
 
   it("quem pagou não ganha data de teste nova", async () => {
