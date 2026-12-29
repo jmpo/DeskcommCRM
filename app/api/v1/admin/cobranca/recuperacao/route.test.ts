@@ -21,7 +21,7 @@ import { PATCH } from "./route";
 const MEU = "11111111-1111-4111-8111-111111111111";
 const DE_CLIENTE = "22222222-2222-4222-8222-222222222222";
 const salvar = (corpo: Record<string, unknown>) =>
-  PATCH(new NextRequest("http://localhost/api/v1/admin/cobranca/recuperacao", { method: "PATCH", body: JSON.stringify({ whatsapp: "", dias_extras: 0, ...corpo }), headers: { "content-type": "application/json" } }));
+  PATCH(new NextRequest("http://localhost/api/v1/admin/cobranca/recuperacao", { method: "PATCH", body: JSON.stringify({ whatsapp: "", dias_extras: 0, exclusao: false, ...corpo }), headers: { "content-type": "application/json" } }));
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -35,8 +35,9 @@ beforeEach(() => {
 
 describe("recuperação do teste grátis", () => {
   it("grava as chaves e audita de onde para onde", async () => {
-    const res = await salvar({ emails: true, funil_id: MEU, dias_extras: 7 });
-    expect((await res.json()).data).toEqual({ emails: true, funil_id: MEU, whatsapp: null, dias_extras: 7 });
+    const res = await salvar({ emails: true, funil_id: MEU, dias_extras: 7, exclusao: true });
+    expect((await res.json()).data).toEqual({ emails: true, funil_id: MEU, whatsapp: null, dias_extras: 7, exclusao: true });
+    expect(h.gravar).toHaveBeenCalledWith("TESTE_GRATIS_EXCLUSAO", "ligado", { ehSegredo: false, ator: "dono" });
     expect(h.gravar).toHaveBeenCalledWith("TESTE_GRATIS_DIAS_EXTRAS", "7", { ehSegredo: false, ator: "dono" });
     expect(h.gravar).toHaveBeenCalledWith("TESTE_GRATIS_EMAILS", "ligado", { ehSegredo: false, ator: "dono" });
     expect(h.gravar).toHaveBeenCalledWith("TESTE_GRATIS_FUNIL", MEU, { ehSegredo: false, ator: "dono" });

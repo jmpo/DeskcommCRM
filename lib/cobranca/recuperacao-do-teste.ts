@@ -29,6 +29,7 @@ import { traduzir } from "@/lib/i18n/dicionario";
 import { normalizarIdioma, type Idioma } from "@/lib/i18n/idiomas";
 import { logger } from "@/lib/logger";
 import { ajudaDeQuemComeca } from "@/lib/onboarding/ajuda";
+import { linkDeAjuda } from "@/lib/onboarding/link-de-ajuda";
 import { lerFatosDaGuia } from "@/lib/onboarding/guia-de-inicio";
 import { faltaTreinar, ondeParou } from "@/lib/onboarding/onde-parou";
 import { primeiroNome } from "@/lib/onboarding/primeiro-nome";
@@ -55,12 +56,14 @@ const ULTIMA_HORA = 19;
 // ponytail: teto por rodada; com mais de 500 testes ao mesmo tempo, paginar como `rodada.ts`.
 const TESTES_POR_RODADA = 500;
 
-export type AjudaDoTeste = "entrar" | "entrar_de_novo" | "treinar" | "conectar" | "conectar_de_novo" | "publicar" | "juntos" | "mais_dias";
+export type AjudaDoTeste = "entrar" | "entrar_de_novo" | "treinar" | "conectar" | "conectar_de_novo" | "publicar" | "juntos" | "mais_dias" | "apagar";
 
 export interface SituacaoDoTeste {
   readonly organizationId: string;
   readonly status: string;
   readonly suspendedKind: string | null;
+  readonly suspensaEm: Date | null;
+  readonly ultimoAcesso: Date | null;
   readonly estado: EstadoDaAssinatura;
   readonly criadaEm: Date;
   readonly trialAte: Date | null;
@@ -183,6 +186,14 @@ function textoSemSaudacao(
         ),
         botao: { rotulo: t("Continuar de onde parei"), href: o.linkDeEntrada },
       };
+    case "apagar":
+      return {
+        titulo: t("Sua conta será apagada em {data}"),
+        corpo: t(
+          "Seu teste grátis do {marca} terminou e a conta ficou parada. Em {data} vamos apagar o que ela guarda: a configuração, o atendente e as conversas. Se quiser continuar, toque no botão antes dessa data e retomamos com você.",
+        ),
+        botao: { rotulo: t("Quero manter a minha conta"), href: o.linkDeEntrada },
+      };
     case "publicar":
       return {
         titulo: t("Seu WhatsApp está conectado. Falta ligar o atendente"),
@@ -198,6 +209,7 @@ type LinhaDaOrg = {
   id: string;
   status: string;
   suspended_kind: string | null;
+  suspended_at?: string | null;
   created_at: string;
   created_by: string | null;
   locale: string | null;
@@ -212,7 +224,7 @@ type LinhaDaOrg = {
 export async function lerSituacaoDoTeste(admin: SupabaseClient, orgId: string): Promise<SituacaoDoTeste | null> {
   const { data, error } = await admin
     .from("organizations")
-    .select("id, status, suspended_kind, created_at, created_by, locale, timezone, settings, onboarded_at, onboarding_state, cobranca_assinaturas(estado, trial_ate)")
+    .select("id, status, suspended_kind, suspended_at, created_at, created_by, locale, timezone, settings, onboarded_at, onboarding_state, cobranca_assinaturas(estado, trial_ate)")
     .eq("id", orgId)
     .maybeSingle();
   if (error) throw new Error(`teste grátis: empresa ilegível (${error.code ?? "sem_codigo"})`);
@@ -238,6 +250,8 @@ export async function lerSituacaoDoTeste(admin: SupabaseClient, orgId: string): 
     organizationId: orgId,
     status: org.status,
     suspendedKind: org.suspended_kind,
+    suspensaEm: org.suspended_at ? new Date(org.suspended_at) : null,
+    ultimoAcesso: pessoa?.last_sign_in_at ? new Date(pessoa.last_sign_in_at) : null,
     estado: assinatura.estado,
     criadaEm: new Date(org.created_at),
     trialAte: assinatura.trial_ate ? new Date(assinatura.trial_ate) : null,
@@ -257,12 +271,13 @@ export async function lerSituacaoDoTeste(admin: SupabaseClient, orgId: string): 
  * só. Se o e-mail não sair, a marca fica — e-mail em dobro é pior que e-mail a menos,
  * e o WhatsApp da pessoa segue o caminho dele.
  */
-async function marcarEnvio(admin: ReturnType<typeof createAdminClient>, orgId: string, ajuda: AjudaDoTeste, agora: Date): Promise<boolean> {
+async function marcarEnvio(admin: ReturnType<typeof createAdminClient>, orgId: string, ajuda: AjudaDoTeste, agora: Date, valeDesde?: Date): Promise<boolean> {
   const { data, error } = await admin.from("organizations").select("settings").eq("id", orgId).maybeSingle();
   if (error || !data) return false;
   const atual = (data.settings ?? {}) as Record<string, unknown>;
   const enviadas = (atual.ajuda_do_teste ?? {}) as SituacaoDoTeste["enviadas"];
-  if (enviadas[ajuda]) return false;
+  // `valeDesde`: a marca de um prazo que já não vale (a pessoa voltou a entrar) não segura o aviso novo.
+  if (enviadas[ajuda] && !(valeDesde && Date.parse(enviadas[ajuda]) < valeDesde.getTime())) return false;
   const { data: salva, error: escrita } = await admin
     .from("organizations")
     .update({ settings: { ...atual, ajuda_do_teste: { ...enviadas, [ajuda]: agora.toISOString() } } })
@@ -315,25 +330,63 @@ async function mandarAjuda(admin: SupabaseClient, s: SituacaoDoTeste, ajuda: Aju
   return escreverPara(s, ajuda, agora);
 }
 
-async function escreverPara(s: SituacaoDoTeste, ajuda: AjudaDoTeste, agora: Date): Promise<boolean> {
-  const { dono, trialAte } = s;
-  if (!dono?.email || !trialAte) return false;
+/**
+ * O aviso de que a conta vai ser apagada. Aqui a marca é também a PERMISSÃO para apagar dias depois
+ * (`prazo-de-exclusao.ts`): se o e-mail não saiu, ela é desfeita e a próxima rodada tenta de novo.
+ */
+export async function avisarQueVaiApagar(admin: ReturnType<typeof createAdminClient>, s: SituacaoDoTeste, valeDesde: Date, excluiEm: Date, agora: Date): Promise<boolean> {
+  const hora = horaLocal(agora, s.fuso);
+  if (!s.dono?.email || hora < PRIMEIRA_HORA || hora >= ULTIMA_HORA) return false;
+  if (!(await marcarEnvio(admin, s.organizationId, "apagar", agora, valeDesde))) return false;
+  if (await escreverPara(s, "apagar", agora, excluiEm)) return true;
+  await desmarcarEnvio(admin, s.organizationId, "apagar", agora);
+  return false;
+}
+
+async function desmarcarEnvio(admin: ReturnType<typeof createAdminClient>, orgId: string, ajuda: AjudaDoTeste, marcadaEm: Date): Promise<void> {
+  const { data } = await admin.from("organizations").select("settings").eq("id", orgId).maybeSingle();
+  const atual = (data?.settings ?? {}) as Record<string, unknown>;
+  const { [ajuda]: marca, ...resto } = (atual.ajuda_do_teste ?? {}) as Record<string, string>;
+  const { error } =
+    marca === marcadaEm.toISOString()
+      ? await admin.from("organizations").update({ settings: { ...atual, ajuda_do_teste: resto } }).eq("id", orgId).eq("settings", JSON.stringify(atual))
+      : { error: { code: "marca_mudou" } };
+  if (error) logger.error("cobranca.aviso_de_exclusao_sem_desfazer", { organization_id: orgId, erro: error.code ?? "sem_codigo" });
+}
+
+async function escreverPara(s: SituacaoDoTeste, ajuda: AjudaDoTeste, agora: Date, ate: Date | null = s.trialAte): Promise<boolean> {
+  const { dono } = s;
+  if (!dono?.email || !ate) return false;
   const marca = await marcaDaSaida(s.organizationId, { semMemo: true });
   const base = env.NEXT_PUBLIC_APP_URL.replace(/\/+$/, "");
+  const ajudaNoWhatsApp = await ajudaDeQuemComeca();
+  const apagar = ajuda === "apagar";
   const texto = textoDaAjuda(ajuda, {
     idioma: s.idioma,
     marca: marca.nome,
-    ate: formatadorDeData(s.idioma, s.fuso, { day: "numeric", month: "long" }).format(trialAte),
+    ate: formatadorDeData(s.idioma, s.fuso, { day: "numeric", month: "long" }).format(ate),
     // Quem já criou a senha entra pela porta de sempre: o link de primeiro acesso não abre mais nada.
-    linkDeEntrada: s.senhaPendente ? linkDoPrimeiroAcesso(dono.id, agora.getTime()) : `${base}/app/primeiros-passos`,
+    // No aviso de exclusão a conta está suspensa: entrar não resolve, falar com quem vende sim.
+    linkDeEntrada:
+      apagar && ajudaNoWhatsApp
+        ? linkDeAjuda(ajudaNoWhatsApp, preencher(traduzir("Olá! Quero manter a minha conta no {marca}.", s.idioma), { marca: marca.nome }))
+        : s.senhaPendente
+          ? linkDoPrimeiroAcesso(dono.id, agora.getTime())
+          : `${base}/app/primeiros-passos`,
     nome: s.nome,
     falta: s.falta,
   });
-  const ajudaNoWhatsApp = await ajudaDeQuemComeca();
-  const convite = ajudaNoWhatsApp
+  const convite = ajudaNoWhatsApp && !apagar
     ? `${traduzir("Prefere ajuda? Escreva para a gente no WhatsApp: {link}", s.idioma).replace("{link}", `https://wa.me/${ajudaNoWhatsApp}`)} · `
     : "";
-  const rodape = convite + traduzir("Você recebe esta ajuda porque abriu um teste grátis. Ela para quando o seu atendente começa a responder.", s.idioma);
+  const rodape =
+    convite +
+    traduzir(
+      apagar
+        ? "Você recebe este aviso porque abriu um teste grátis. Se não quiser continuar, não precisa fazer nada."
+        : "Você recebe esta ajuda porque abriu um teste grátis. Ela para quando o seu atendente começa a responder.",
+      s.idioma,
+    );
   const { subject, html, text } = buildEmailDaCobranca({ ...texto, marca, idioma: s.idioma, rodape });
   const r = await sendEmail({
     to: dono.email,

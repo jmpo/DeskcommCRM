@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -19,14 +20,35 @@ import type { FunilOferecido } from "@/lib/cobranca/funis-de-quem-administra";
 
 const NENHUM = "nenhum";
 
+/** Uma conta de teste parada, já com o texto das datas. */
+export interface ContaParada {
+  id: string;
+  nome: string;
+  desde: string;
+  passo: string | null;
+  excluiEm: string;
+  avisadaEm: string | null;
+  silencio: boolean;
+}
+
 /** Fork: recuperar quem parou no meio do teste grátis. `lib/cobranca/recuperacao-do-teste.ts`. */
-export function RecuperacaoDoTeste({ atual, funis }: { atual: { emails: boolean; funilId: string | null; whatsapp: string | null; diasExtras: number }; funis: FunilOferecido[] }) {
+export function RecuperacaoDoTeste({
+  atual,
+  funis,
+  paradas,
+}: {
+  atual: { emails: boolean; funilId: string | null; whatsapp: string | null; diasExtras: number; exclusao: boolean };
+  funis: FunilOferecido[];
+  /** `null` = não deu para ler. */
+  paradas: ContaParada[] | null;
+}) {
   const t = useT();
   const router = useRouter();
   const [emails, setEmails] = useState(atual.emails);
   const [funil, setFunil] = useState(atual.funilId ?? NENHUM);
   const [whatsapp, setWhatsapp] = useState(atual.whatsapp ? `+${atual.whatsapp}` : "");
   const [dias, setDias] = useState(String(atual.diasExtras));
+  const [exclusao, setExclusao] = useState(atual.exclusao);
   const exemplo = useTelefoneExemplo();
   const [ocupado, setOcupado] = useState(false);
   // O funil pode ser de uma empresa que esta pessoa não administra: aparece, para salvar não o apagar.
@@ -35,7 +57,7 @@ export function RecuperacaoDoTeste({ atual, funis }: { atual: { emails: boolean;
   async function salvar() {
     setOcupado(true);
     try {
-      await apiClient.patch("/api/v1/admin/cobranca/recuperacao", { emails, funil_id: funil === NENHUM ? null : funil, whatsapp, dias_extras: Number(dias) || 0 });
+      await apiClient.patch("/api/v1/admin/cobranca/recuperacao", { emails, funil_id: funil === NENHUM ? null : funil, whatsapp, dias_extras: Number(dias) || 0, exclusao });
       toast.success(t("Recuperação salva."));
       router.refresh();
     } catch (e) {
@@ -110,6 +132,49 @@ export function RecuperacaoDoTeste({ atual, funis }: { atual: { emails: boolean;
         <p className="text-xs text-muted-foreground">
           {t("Quem chega ao último dia do teste sem ter conectado o WhatsApp ganha estes dias, uma vez só, e recebe um e-mail avisando. Zero, ninguém ganha.")}
         </p>
+      </div>
+      <div className="space-y-3 border-t pt-5">
+        <div className="flex items-start justify-between gap-4">
+          <div className="space-y-1">
+            <Label htmlFor="exclusao-do-teste">{t("Apagar as contas de teste abandonadas")}</Label>
+            <p className="text-xs text-muted-foreground">
+              {t("Trinta dias depois da suspensão, a conta que nunca pagou é apagada com tudo o que guarda, e não dá para desfazer. Sete dias antes, a pessoa recebe um e-mail. Se ela entrar ou escrever para você, os trinta dias recomeçam. O negócio continua no seu funil. Desligado, nada é apagado: você só vê a lista.")}
+            </p>
+          </div>
+          <Switch id="exclusao-do-teste" checked={exclusao} onCheckedChange={setExclusao} />
+        </div>
+        {paradas === null ? (
+          <p className="text-sm text-error-fg">{t("Não foi possível ler as contas paradas. Recarregue a página.")}</p>
+        ) : paradas.length === 0 ? (
+          <p className="text-sm text-muted-foreground">{t("Nenhuma conta de teste parada por enquanto.")}</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="text-left text-muted-foreground">
+                  <th className="py-2 pr-4 font-medium">{t("Empresa")}</th>
+                  <th className="pr-4 font-medium">{t("Parada desde")}</th>
+                  <th className="pr-4 font-medium">{t("Onde parou")}</th>
+                  <th className="pr-4 font-medium">{t(atual.exclusao ? "Será apagada em" : "Seria apagada em")}</th>
+                  <th className="font-medium">{t("Aviso")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {paradas.map((c) => (
+                  <tr key={c.id} className="border-t">
+                    <td className="py-2 pr-4">
+                      <Link href={`/admin/tenants/${c.id}`} className="underline">{c.nome}</Link>
+                    </td>
+                    <td className="pr-4">{c.desde}</td>
+                    <td className="pr-4">{c.passo ? t(c.passo) : "—"}</td>
+                    <td className="pr-4">{c.excluiEm}</td>
+                    <td>{c.silencio ? t("Pediu para não receber mais nada") : (c.avisadaEm ?? t("Ainda não"))}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
       <Button disabled={ocupado} onClick={() => void salvar()}>
         {t("Salvar recuperação")}

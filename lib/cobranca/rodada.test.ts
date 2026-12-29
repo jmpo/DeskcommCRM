@@ -2,9 +2,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { bancoFalso, valorDoFiltro, type BancoFalso, type Cadeia, type Resposta } from "@/tests/helpers/banco-falso-da-cobranca";
 
-const h = vi.hoisted(() => ({ sincronizar: vi.fn(), aplicarRegua: vi.fn() }));
+const h = vi.hoisted(() => ({ sincronizar: vi.fn(), aplicarRegua: vi.fn(), caladas: vi.fn(async () => new Set<string>()) }));
 vi.mock("./cota", () => ({ avisarCotas: vi.fn(async () => 0), devolverParadasPelaCota: vi.fn(async () => 0) })); // cota.test.ts
 vi.mock("./recuperacao-do-teste", () => ({ recuperarTestes: vi.fn(async () => ({ ajudas: 0, etapas: 0, prorrogados: 0, falhas: 0 })) })); // recuperacao-do-teste.test.ts
+vi.mock("./limpeza-do-teste", () => ({ limparTestesAbandonados: vi.fn(async () => ({ avisados: 0, excluidos: 0, falhas: 0 })) })); // limpeza-do-teste.test.ts
+vi.mock("./funil-do-teste", () => ({ contasCaladas: h.caladas }));
 vi.mock("./sincronizar", () => ({ sincronizar: h.sincronizar, aplicarRegua: h.aplicarRegua }));
 vi.mock("@/lib/logger", () => ({ logger: { warn: vi.fn(), error: vi.fn(), info: vi.fn() } }));
 
@@ -45,6 +47,18 @@ const rodar = () => rodadaDaCobranca(banco.cliente as never);
 const orgsSincronizadas = () => h.sincronizar.mock.calls.map((c) => c[1]);
 
 describe("rodadaDaCobranca", () => {
+  it("⭐ quem pediu silêncio não recebe o e-mail da régua; os outros recebem", async () => {
+    m.todas = ["calada", "outra"];
+    h.caladas.mockResolvedValueOnce(new Set(["calada"]));
+    const enviarAviso = vi.fn();
+    h.aplicarRegua.mockImplementation(async (a: unknown, id: string, deps: { enviarAviso: (...x: unknown[]) => unknown }) => {
+      await deps.enviarAviso(a, { id, idioma: "es" }, {}, null);
+      return "avisar";
+    });
+    expect((await rodadaDaCobranca(banco.cliente as never, { enviarAviso })).avisos).toBe(2);
+    expect(enviarAviso.mock.calls.map((c) => c[1].id)).toEqual(["outra"]);
+  });
+
   it("⭐ relê só quem precisa, nunca lida primeiro, no máximo 50", async () => {
     m.reconciliaveis = [
       ...Array.from({ length: 58 }, (_, i) => ({ organization_id: `lida-${i}`, relida_em: new Date(Date.UTC(2026, 9, 1, i)).toISOString(), precisa_reler: true })),
@@ -73,7 +87,7 @@ describe("rodadaDaCobranca", () => {
     m.todas = ["A", "B", "C", "D"];
     h.sincronizar.mockResolvedValue({ tipo: "aplicada", estado: "em_atraso", mudou: false, acao: "suspender" });
     h.aplicarRegua.mockImplementation(async (_db: unknown, org: string) => ({ B: "avisar", C: "reativar", D: "cancelar_no_provedor" })[org] ?? "nada");
-    expect(await rodar()).toEqual({ relidas: 1, falhas: 0, avisos: 1, suspensas: 1, reativadas: 1, canceladas: 1, avisosDeIa: 0, avisosDeCota: 0, devolvidasDaCota: 0, ajudasDoTeste: 0, etapasDoTeste: 0, testesProrrogados: 0 });
+    expect(await rodar()).toEqual({ relidas: 1, falhas: 0, avisos: 1, suspensas: 1, reativadas: 1, canceladas: 1, avisosDeIa: 0, avisosDeCota: 0, devolvidasDaCota: 0, ajudasDoTeste: 0, etapasDoTeste: 0, testesProrrogados: 0, testesAvisados: 0, testesExcluidos: 0 });
   });
 
   it("⭐ empresa sem provedor na fila: a ação da régua que sincronizar já executou entra no resumo", async () => {

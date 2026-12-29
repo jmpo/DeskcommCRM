@@ -5,6 +5,8 @@
  * O funil tem de ser de uma empresa em que quem salva é administrador: o sistema passa
  * a mover negócios dele, e dali se vê o andamento das empresas em teste.
  *
+ * `exclusao` liga a limpeza das contas de teste paradas (`lib/cobranca/limpeza-do-teste.ts`).
+ *
  * `whatsapp` é o número de quem ajuda (`lib/onboarding/ajuda.ts`); vazio, a ajuda some.
  */
 import { randomUUID } from "node:crypto";
@@ -31,6 +33,7 @@ const corpoSchema = z.strictObject({
   funil_id: z.string().uuid().nullable(),
   whatsapp: z.string().trim().max(32),
   dias_extras: z.number().int().min(0).max(DIAS_EXTRAS_MAXIMO),
+  exclusao: z.boolean(),
 });
 
 export async function PATCH(req: NextRequest) {
@@ -47,7 +50,7 @@ export async function PATCH(req: NextRequest) {
   if (!(await moduloLigado(admin, "cobranca"))) return fail("not_found", "Not found", 404, { requestId });
   const corpo = corpoSchema.safeParse(await req.json().catch(() => null));
   if (!corpo.success) return fail("validation_failed", "Escolha um funil da lista.", 422, { requestId, details: corpo.error.flatten() });
-  const { emails, funil_id: funilId, dias_extras: diasExtras } = corpo.data;
+  const { emails, funil_id: funilId, dias_extras: diasExtras, exclusao } = corpo.data;
   const whatsapp = numeroDeAjuda(corpo.data.whatsapp);
   if (corpo.data.whatsapp !== "" && whatsapp === null) {
     return fail("validation_failed", "Escreva o WhatsApp de ajuda com o código do país.", 422, { requestId });
@@ -64,6 +67,7 @@ export async function PATCH(req: NextRequest) {
       ? voltarAoAmbiente("TESTE_GRATIS_FUNIL")
       : gravarPelaTela("TESTE_GRATIS_FUNIL", funilId, { ehSegredo: false, ator: ctx.user.id }),
     gravarPelaTela("TESTE_GRATIS_DIAS_EXTRAS", String(diasExtras), { ehSegredo: false, ator: ctx.user.id }),
+    gravarPelaTela("TESTE_GRATIS_EXCLUSAO", exclusao ? "ligado" : "desligado", { ehSegredo: false, ator: ctx.user.id }),
     whatsapp === null
       ? voltarAoAmbiente("AJUDA_WHATSAPP")
       : gravarPelaTela("AJUDA_WHATSAPP", whatsapp, { ehSegredo: false, ator: ctx.user.id }),
@@ -76,7 +80,7 @@ export async function PATCH(req: NextRequest) {
     bypassedRls: true,
     resourceType: "platform_config",
     requestId,
-    metadata: { de, para: { emails, funilId, diasExtras, comWhatsApp: whatsapp !== null } },
+    metadata: { de, para: { emails, funilId, diasExtras, exclusao, comWhatsApp: whatsapp !== null } },
   });
-  return ok({ emails, funil_id: funilId, whatsapp, dias_extras: diasExtras }, { requestId });
+  return ok({ emails, funil_id: funilId, whatsapp, dias_extras: diasExtras, exclusao }, { requestId });
 }

@@ -227,6 +227,16 @@ export const CATALOGO_DA_INSTALACAO: readonly ChaveDaInstalacao[] = [
     telaDona: "cobranca",
   },
   {
+    chave: "TESTE_GRATIS_EXCLUSAO",
+    rotulo: "Apagar as contas de teste abandonadas",
+    explicacao:
+      "Apaga, 30 dias depois da suspensão, a conta de teste aberta pelo site que nunca pagou. Avisa por e-mail 7 dias antes. Desligada, a tela só mostra a lista.",
+    grupo: "integracao",
+    natureza: "liga_desliga",
+    controle: "edita",
+    telaDona: "cobranca",
+  },
+  {
     chave: "COBRANCA_MODELOS_DE_IA",
     rotulo: "Modelos de IA incluídos nos planos",
     explicacao:

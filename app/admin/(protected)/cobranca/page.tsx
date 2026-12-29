@@ -5,6 +5,7 @@ import { CopiarLinkDePagamento } from "@/components/admin/cobranca/CopiarLinkDeP
 import { ModelosDosPlanos } from "@/components/admin/cobranca/ModelosDeIa";
 import { requirePlatformAdmin } from "@/lib/auth/requirePlatformAdmin";
 import { linkDeCompra } from "@/lib/cobranca/compra-direta";
+import { contasAbandonadas } from "@/lib/cobranca/limpeza-do-teste";
 import { recuperacaoDoTeste, toleranciaDias } from "@/lib/cobranca/configuracao";
 import { ajudaDeQuemComeca } from "@/lib/onboarding/ajuda";
 import { funisDeQuemAdministra } from "@/lib/cobranca/funis-de-quem-administra";
@@ -25,7 +26,7 @@ import { ABAS_DA_COBRANCA, type AbaDaCobranca } from "./_abas-lista";
 import { ConexaoDaCobranca } from "./_conexao";
 import { IndicacoesDaCobranca } from "./_indicacoes";
 import { PlanosDaInstalacao, type PlanoDaTela } from "./_planos";
-import { RecuperacaoDoTeste } from "./_recuperacao";
+import { RecuperacaoDoTeste, type ContaParada } from "./_recuperacao";
 import { ReguaDaCobranca } from "./_regua";
 import { FaixaDoModoDeTeste, VisaoGeral } from "./_visao-geral";
 
@@ -93,6 +94,19 @@ export default async function CobrancaPage({ searchParams }: { searchParams: Pro
   const data = new Intl.DateTimeFormat(idioma, { dateStyle: "short" });
   const quando = (v: string | null) => (v ? data.format(new Date(v)) : "—");
   const agora = new Date();
+  const paradas = await contasAbandonadas(admin, recuperacao.funilId, agora).then(
+    (contas): ContaParada[] =>
+      contas.map(({ id, nome, prazo, situacao, silencio }) => ({
+        id,
+        nome,
+        silencio,
+        passo: situacao.falta,
+        desde: data.format(prazo.desde),
+        excluiEm: data.format(prazo.excluiEm),
+        avisadaEm: prazo.avisadaEm && data.format(prazo.avisadaEm),
+      })),
+    () => null,
+  );
 
   const clientesDaTela =
     pagantes.length === 0 ? (
@@ -159,7 +173,7 @@ export default async function CobrancaPage({ searchParams }: { searchParams: Pro
           regua: (
             <div className="space-y-4">
               <ReguaDaCobranca tolerancia={tolerancia} />
-              <RecuperacaoDoTeste atual={{ ...recuperacao, whatsapp: ajuda }} funis={funis} />
+              <RecuperacaoDoTeste atual={{ ...recuperacao, whatsapp: ajuda }} funis={funis} paradas={paradas} />
             </div>
           ),
           planos: (

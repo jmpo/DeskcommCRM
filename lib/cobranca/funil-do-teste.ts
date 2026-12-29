@@ -15,7 +15,9 @@
  * O funil recebe só os campos que DECLARAR, cada um com o nome em português ou espanhol: o
  * passo que falta (`passo_que_falta`/`paso_que_falta`), até quando vai o teste
  * (`teste_ate`/`prueba_hasta`) e o dia em que ganhou mais dias (`teste_ampliado_em`/
- * `prueba_ampliada_em`). É o que o cartão mostra e o que uma mensagem automática pode dizer.
+ * `prueba_ampliada_em`) e, com a exclusão ligada, o dia em que a conta parada será apagada
+ * (`conta_apagada_em`/`cuenta_se_borra_el` e, por extenso, `conta_existe_ate`/`cuenta_existe_hasta`).
+ * É o que o cartão mostra e o que uma mensagem automática pode dizer.
  *
  * Só anda PARA A FRENTE. Quem o atendente pôs adiante fica onde está, e quem perdeu o
  * número conectado não volta: a etapa conta até onde a pessoa chegou.
@@ -31,6 +33,7 @@ import { ehOperante } from "@/lib/organizacao/operante";
 
 import { recuperacaoDoTeste } from "./configuracao";
 import { formatadorDeData } from "./fuso";
+import { prazoDeExclusao } from "./prazo-de-exclusao";
 import type { SituacaoDoTeste } from "./recuperacao-do-teste";
 
 const DIAS_DO_FIM_MS = 3 * 24 * 3_600_000;
@@ -39,15 +42,19 @@ const NEGOCIOS_POR_RODADA = 500;
 const CAMPOS_DO_PASSO = ["passo_que_falta", "paso_que_falta"];
 
 /** O que o sistema escreve no negócio; `null` = não há o que dizer, e o campo fica como está. */
-function oQueSeSabe(s: SituacaoDoTeste, idioma: Idioma): [chaves: string[], valor: string | null][] {
+function oQueSeSabe(s: SituacaoDoTeste, idioma: Idioma, excluiEm: Date | null): [chaves: string[], valor: string | null][] {
   return [
+    // A data em AAAA-MM-DD é a que uma mensagem automática sabe esperar; a outra, a que ela sabe escrever.
+    [["conta_apagada_em", "cuenta_se_borra_el"], excluiEm?.toISOString().slice(0, 10) ?? null],
+    [["conta_existe_ate", "cuenta_existe_hasta"], excluiEm ? formatadorDeData(idioma, s.fuso, { day: "numeric", month: "long" }).format(excluiEm) : null],
     [CAMPOS_DO_PASSO, traduzir(s.falta ?? "Já atende clientes", idioma)],
     [["teste_ate", "prueba_hasta"], s.trialAte && s.estado === "trial" ? formatadorDeData(idioma, s.fuso, { day: "numeric", month: "long" }).format(s.trialAte) : null],
     [["teste_ampliado_em", "prueba_ampliada_em"], s.enviadas.mais_dias?.slice(0, 10) ?? null],
   ];
 }
 /** O funil guarda negócio de meses atrás: depois disto o teste já se decidiu. */
-const IDADE_MAXIMA_MS = 60 * 24 * 3_600_000;
+const IDADE_MAXIMA_MS = 90 * 24 * 3_600_000;
+const ETIQUETAS_DE_SILENCIO = ["no-escribir", "nao-escrever"];
 
 export type PassoDoFunil = "entrou" | "conectou" | "atendendo" | "acabando" | "cliente" | "nao_seguiu";
 
@@ -94,26 +101,76 @@ export function etapaDoPasso(passo: PassoDoFunil, atualId: string, etapas: reado
 type Negocio = { id: string; stage_id: string; custom_fields: Record<string, unknown> | null };
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
+const contaDo = (n: Pick<Negocio, "custom_fields">) => n.custom_fields?.cuenta_id ?? n.custom_fields?.conta_id;
+
+interface Contato {
+  is_blocked: boolean;
+  tags: string[] | null;
+  conversations?: { last_inbound_at: string | null }[] | null;
+}
+type NegocioComContato = Pick<Negocio, "custom_fields"> & { status: string; lost_reason: string | null; contacts: Contato | null };
+const CONTATO = "contacts!crm_leads_contact_id_fkey(is_blocked, tags, conversations!conversations_contact_id_fkey(last_inbound_at))";
+
+/** A última vez que a pessoa escreveu a quem vende. `null` = nunca. */
+function ultimaMensagemDe(contato: Contato | null | undefined): Date | null {
+  const datas = (contato?.conversations ?? []).map((c) => Date.parse(c.last_inbound_at ?? "")).filter((d) => !Number.isNaN(d));
+  return datas.length > 0 ? new Date(Math.max(...datas)) : null;
+}
+
 /** As contas cujo negócio foi fechado como perdido: a pessoa desistiu ou pediu para não receber mais nada. */
 export async function contasQueDesistiram(admin: SupabaseClient, funilId: string, agora: Date): Promise<Set<string>> {
+  const perdidos = await negociosDoFunil(admin, funilId, ["lost"], agora);
+  return new Set(perdidos.map(contaDo).filter((c): c is string => typeof c === "string"));
+}
+
+/**
+ * O que a conversa com quem vende diz de cada conta: quem pediu para não receber mais nada e quando
+ * a pessoa escreveu pela última vez.
+ *
+ * A conta suspensa já virou "perdida" sozinha, com o motivo `no_response` (`acompanharNoFunil`):
+ * perdido, aqui, não basta. Vale o motivo que uma pessoa ou uma regra escolheu, a etiqueta que a
+ * equipe põe ou o bloqueio.
+ */
+export async function conversaDasContas(admin: SupabaseClient, funilId: string, agora: Date): Promise<{ caladas: Set<string>; escreveuEm: Map<string, Date> }> {
+  const caladas = new Set<string>();
+  const escreveuEm = new Map<string, Date>();
+  for (const n of await negociosDoFunil(admin, funilId, ["open", "lost"], agora)) {
+    const conta = contaDo(n);
+    if (typeof conta !== "string") continue;
+    const pediu = n.lost_reason !== "no_response" || n.contacts?.is_blocked || n.contacts?.tags?.some((t) => ETIQUETAS_DE_SILENCIO.includes(t));
+    if (n.status === "lost" && pediu) caladas.add(conta);
+    const quando = ultimaMensagemDe(n.contacts);
+    if (quando && quando.getTime() > (escreveuEm.get(conta)?.getTime() ?? 0)) escreveuEm.set(conta, quando);
+  }
+  return { caladas, escreveuEm };
+}
+
+/** Quem pediu silêncio, para a régua não mandar e-mail de cobrança. Nunca lança: na dúvida, o aviso sai. */
+export async function contasCaladas(admin: SupabaseClient, agora = new Date()): Promise<Set<string>> {
+  try {
+    const { funilId } = await recuperacaoDoTeste();
+    return funilId === null ? new Set() : (await conversaDasContas(admin, funilId, agora)).caladas;
+  } catch (e) {
+    logger.warn("cobranca.silencio_ilegivel", { erro: e instanceof Error ? e.message : "desconhecido" });
+    return new Set();
+  }
+}
+
+async function negociosDoFunil(admin: SupabaseClient, funilId: string, status: string[], agora: Date): Promise<NegocioComContato[]> {
   const { data: funil, error: erroDoFunil } = await admin.from("crm_pipelines").select("organization_id").eq("id", funilId).maybeSingle();
   if (erroDoFunil) throw new Error(`funil do teste ilegível (${erroDoFunil.code ?? "sem_codigo"})`);
-  if (!funil) return new Set();
+  if (!funil) return [];
   const { data, error } = await admin
     .from("crm_leads")
-    .select("custom_fields")
+    .select(`custom_fields, status, lost_reason, ${CONTATO}`)
     .eq("organization_id", (funil as { organization_id: string }).organization_id)
     .eq("pipeline_id", funilId)
-    .eq("status", "lost")
+    .in("status", status)
     .gte("created_at", new Date(agora.getTime() - IDADE_MAXIMA_MS).toISOString())
     .order("created_at", { ascending: false })
     .limit(NEGOCIOS_POR_RODADA);
   if (error) throw new Error(`negócios do teste ilegíveis (${error.code ?? "sem_codigo"})`);
-  return new Set(
-    ((data ?? []) as Pick<Negocio, "custom_fields">[])
-      .map((n) => n.custom_fields?.cuenta_id ?? n.custom_fields?.conta_id)
-      .filter((c): c is string => typeof c === "string"),
-  );
+  return (data ?? []) as unknown as NegocioComContato[];
 }
 
 export async function acompanharNoFunil(
@@ -133,12 +190,13 @@ export async function acompanharNoFunil(
   };
   const declarados = new Set(settings?.fields?.map((f) => f.key));
   const idioma = normalizarIdioma(empresa?.locale);
+  const { exclusao } = await recuperacaoDoTeste();
 
   const [etapas, negocios] = await Promise.all([
     admin.from("crm_stages").select("id, slug, position, is_won, is_lost").eq("organization_id", organizationId).eq("pipeline_id", funilId).eq("is_archived", false),
     admin
       .from("crm_leads")
-      .select("id, stage_id, custom_fields")
+      .select(`id, stage_id, custom_fields, ${CONTATO}`)
       .eq("organization_id", organizationId)
       .eq("pipeline_id", funilId)
       .in("status", ["open", "lost"])
@@ -149,13 +207,13 @@ export async function acompanharNoFunil(
   const erro = etapas.error ?? negocios.error;
   if (erro) throw new Error(`negócios do teste ilegíveis (${erro.code ?? "sem_codigo"})`);
 
-  for (const n of (negocios.data ?? []) as Negocio[]) {
-    const conta = n.custom_fields?.cuenta_id ?? n.custom_fields?.conta_id;
+  for (const n of (negocios.data ?? []) as unknown as (Negocio & { contacts?: Contato | null })[]) {
+    const conta = contaDo(n);
     if (typeof conta !== "string" || !UUID.test(conta)) continue;
     try {
       const s = await ler(conta);
       const ctx = { organization_id: organizationId, actor: { type: "webhook_source" as const, id: "teste-gratis" }, requestId: randomUUID() };
-      const novos = (s ? oQueSeSabe(s, idioma) : []).flatMap(([chaves, valor]) => {
+      const novos = (s ? oQueSeSabe(s, idioma, exclusao ? (prazoDeExclusao(s, agora, { escreveuEm: ultimaMensagemDe(n.contacts) })?.excluiEm ?? null) : null) : []).flatMap(([chaves, valor]) => {
         const chave = chaves.find((c) => declarados.has(c));
         return chave && valor !== null && n.custom_fields?.[chave] !== valor ? [[chave, valor]] : [];
       });

@@ -226,6 +226,12 @@ describe("recusas — nada é tocado", () => {
     expect(admin.rpc).not.toHaveBeenCalled();
   });
 
+  it("⭐ fork: sem ator é a limpeza automática, e aí quem recusa ou aceita é o banco", async () => {
+    const admin = adminFalso({ status: "suspended", suspendedKind: "cobranca" });
+    await excluirOrganizacao(admin as never, { ...entrada, atorId: null });
+    expect(admin.rpc).toHaveBeenCalledWith("fn_excluir_organizacao", expect.objectContaining({ p_org: ORG, p_actor: null }));
+  });
+
   it("confirmação que não é o slug: recusa", async () => {
     const admin = adminFalso({ status: "suspended" });
     await expect(

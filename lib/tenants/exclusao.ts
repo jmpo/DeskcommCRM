@@ -140,7 +140,8 @@ interface LapideDaExclusao {
 
 interface Entrada {
   orgId: string;
-  atorId: string;
+  /** `null` = a limpeza automática das contas de teste (`lib/cobranca/limpeza-do-teste.ts`). */
+  atorId: string | null;
   confirmacao: string;
   motivo: string;
   requestId: string;
@@ -372,7 +373,10 @@ export async function excluirOrganizacao(
     );
   }
   // Tipo nulo vale como administrativa — a régua de `lib/organizacao/operante.ts`.
-  if (org.suspended_kind === "cobranca") {
+  // Fork (9998): a limpeza automática passa por aqui e quem decide é o banco, que só a aceita para
+  // teste aberto pelo site, parado há 30 dias e sem pagamento nem provedor.
+  const automatica = entrada.atorId === null;
+  if (org.suspended_kind === "cobranca" && !automatica) {
     throw new ExclusaoRecusada("exclusao_com_cobranca_pendente", MENSAGEM_DE_COBRANCA);
   }
   if (entrada.confirmacao !== org.slug) {
@@ -391,9 +395,12 @@ export async function excluirOrganizacao(
   //    administrativa. Leitura que falha (`ultimo_erro` gravado,
   //    `cobranca.leitura_falhou` no log) RECUSA: a exclusão é irreversível e o
   //    último estado gravado pode ser justamente o que mudou.
-  const releitura = await sincronizar(admin, entrada.orgId);
-  if (releitura.tipo === "falhou") {
-    throw new ExclusaoRecusada("provedor_indisponivel", MENSAGEM_DE_PROVEDOR_INDISPONIVEL);
+  //    Na automática não há provedor para reler, e a régua mandaria o lembrete semanal na hora de apagar.
+  if (!automatica) {
+    const releitura = await sincronizar(admin, entrada.orgId);
+    if (releitura.tipo === "falhou") {
+      throw new ExclusaoRecusada("provedor_indisponivel", MENSAGEM_DE_PROVEDOR_INDISPONIVEL);
+    }
   }
 
   // 1. Só leitura: o que o desligamento vai precisar, antes que a cascata
@@ -545,7 +552,7 @@ async function concluirDepoisDoCommit(
     await audit({
       action: "organization.deletion_completed",
       actorUserId: entrada.atorId,
-      actingAsPlatformAdmin: true,
+      actingAsPlatformAdmin: entrada.atorId !== null,
       bypassedRls: true,
       organizationId: null,
       resourceType: "organization",

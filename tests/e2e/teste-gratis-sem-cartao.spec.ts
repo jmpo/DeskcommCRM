@@ -10,7 +10,9 @@
  *      leva a conectar com um código (o número já veio do formulário), a escrever preços, a
  *      ligar o atendente e, por último, a criar a senha. O link serve até ali e morre com ela;
  *   3. nos 3 últimos dias e depois do fim, o convite para assinar abre na tela, fecha
- *      com um toque e não tapa a tela do plano; quem assina deixa de vê-lo.
+ *      com um toque e não tapa a tela do plano; quem assina deixa de vê-lo;
+ *   4. quem não assina aparece na lista de contas paradas do dono e, com a chave ligada e o aviso
+ *      dado, sai 30 dias depois. O negócio fica no funil.
  *
  * Dublês do 2b: a chave de IA é de mentira (o ensaio roda no provedor dublado do CI; o treino
  * vem gravado, como fica depois que a IA responde) e o
@@ -39,7 +41,7 @@ const PLANO = `Básico teste ${sufixo}`;
 const daquiA = (dias: number) => new Date(Date.now() + dias * 86_400_000 - 3_600_000).toISOString();
 
 test("[P0] o formulário do site cria a conta em teste, sem cartão, e o sistema convida a assinar no fim", async ({ page, browser, request }) => {
-  test.setTimeout(300_000);
+  test.setTimeout(360_000);
   page.setDefaultTimeout(20_000);
   mkdirSync(EVIDENCIA, { recursive: true });
   const segredo = process.env.TENANT_PROVISIONING_SECRET ?? "";
@@ -390,8 +392,9 @@ test("[P0] o formulário do site cria a conta em teste, sem cartão, e o sistema
 
     // O vídeo que quem administra assiste mostra a tela, e não a pessoa. Aqui está tudo o que saiu do navegador dela.
     await expect.poll(() => gravacao.texto(), { timeout: 30_000 }).toContain("Crear mi contraseña");
+    // Os lotes chegam fora de ordem: o da primeira tela pode vir depois do da última.
+    await expect.poll(() => gravacao.texto(), { timeout: 30_000 }).toContain("Preparar mi asistente");
     const saiuNoVideo = gravacao.texto();
-    expect(saiuNoVideo).toContain("Preparar mi asistente");
     expect(gravacao.contas()).toEqual([org]);
     expect([...gravacao.eventos()].sort()).toEqual(["$pageview", "$snapshot"]);
     const token = new URL(linkDoPainel).searchParams.get("token_hash")!;
@@ -483,6 +486,67 @@ test("[P0] o formulário do site cria a conta em teste, sem cartão, e o sistema
     await pessoa.goto("/app/inbox");
     await expect(pessoa.getByText("Su prueba gratis termina en las próximas 24 horas.")).toBeVisible();
     await expect(aviso).toHaveCount(0);
+
+    // ── 4. Não assinou: a conta parada aparece na lista e, com a chave ligada, sai ──
+    const usuario = nova.data.created_by as string;
+    const parar = async (dias: number, avisadaHa: number | null) => {
+      await assinatura({ trial_ate: daquiA(-dias - 2), estado: "em_atraso", vencida_desde: daquiA(-dias - 2), assinaturas_vivas: 0 });
+      const { data } = await db.from("organizations").select("settings").eq("id", org).single();
+      const settings = { ...(data?.settings as object), ajuda_do_teste: avisadaHa === null ? {} : { apagar: daquiA(-avisadaHa) } };
+      const r = await db.from("organizations").update({ status: "suspended", suspended_kind: "cobranca", suspended_at: daquiA(-dias), settings }).eq("id", org);
+      if (r.error) throw r.error;
+      const banco = new pg.Client({ connectionString: credenciaisSupabaseDeTeste().dbUrl });
+      await banco.connect();
+      await banco.query("update auth.users set last_sign_in_at = now() - interval '60 days' where id = $1", [usuario]);
+      await banco.end();
+    };
+    const verRegua = async () => {
+      await page.goto("/admin/cobranca");
+      await page.getByRole("tab", { name: "Régua" }).click();
+    };
+    const parada = page.getByRole("row").filter({ hasText: `Tienda ${sufixo}` });
+    const interruptor = page.getByRole("switch", { name: "Apagar as contas de teste abandonadas" });
+    const existe = async () => (await db.from("organizations").select("id").eq("id", org)).data?.length === 1;
+
+    await parar(40, 8);
+    await verRegua();
+    await expect(interruptor, "nasce desligada").not.toBeChecked();
+    await expect(page.getByRole("columnheader", { name: "Seria apagada em" })).toBeVisible();
+    await expect(parada).toBeVisible();
+    await page.screenshot({ path: `${EVIDENCIA}/contas-paradas-desligado.png`, fullPage: true });
+    await rodarCronDaCobranca(request);
+    expect(await existe(), "desligada, nada se apaga").toBe(true);
+
+    await interruptor.click();
+    await page.getByRole("button", { name: "Salvar recuperação" }).click();
+    await expect(page.getByText("Recuperação salva.")).toBeVisible();
+    // Sem o aviso dado, nem ligada apaga.
+    await parar(40, null);
+    await rodarCronDaCobranca(request);
+    expect(await existe(), "sem aviso, nada se apaga").toBe(true);
+
+    // Respondeu ao aviso e ninguém atendeu ainda: os 30 dias recomeçam.
+    await parar(40, 8);
+    const canalDaCasa = await inserir("channel_sessions", { organization_id: casa, waha_session_name: `casa-${sufixo}`, webhook_secret_encrypted: "\\x00", status: "STOPPED" });
+    const conversaDaCasa = await inserir("conversations", { organization_id: casa, contact_id: contato, channel_session_id: canalDaCasa, last_inbound_at: daquiA(-1) });
+    await rodarCronDaCobranca(request);
+    expect(await existe(), "respondeu há um dia: não se apaga").toBe(true);
+    const calou = await db.from("conversations").update({ last_inbound_at: null }).eq("id", conversaDaCasa);
+    if (calou.error) throw calou.error;
+
+    await parar(40, 8);
+    await verRegua();
+    await expect(page.getByRole("columnheader", { name: "Será apagada em" })).toBeVisible();
+    await expect(parada).toBeVisible();
+    await page.screenshot({ path: `${EVIDENCIA}/contas-paradas-ligado.png`, fullPage: true });
+    await rodarCronDaCobranca(request);
+    expect(await existe(), "avisada há 8 dias e parada há 40: sai").toBe(false);
+    const login = await db.auth.admin.getUserById(usuario);
+    expect(login.data.user, "o login que era só dela sai junto").toBeNull();
+    pessoas.splice(pessoas.indexOf(usuario), 1);
+    expect(await etapaDoNegocio(), "o negócio continua no funil de quem vende").toBeTruthy();
+    await verRegua();
+    await expect(page.getByText("Nenhuma conta de teste parada por enquanto.")).toBeVisible();
   } catch (e) {
     falhaDoCenario = e;
     throw e;
