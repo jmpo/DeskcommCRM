@@ -30,6 +30,7 @@ import { credenciaisSupabaseDeTeste } from "../../scripts/lib/env-de-teste";
 
 import { test, expect, esperarARevelacaoNasCargas } from "./helpers/test";
 import { cifrarComoOProduto } from "./helpers/credencial-de-ia";
+import { ouvirAGravacao, pareceGente } from "./helpers/gravacao";
 import { assinaturaDe, criarPessoa, db, entrar, fotografarChaves, inserir, restaurarChaves, rodarCronDaCobranca, senha, type FotoDasChaves } from "./helpers/cobranca";
 
 const sufixo = randomUUID().slice(0, 8);
@@ -165,9 +166,10 @@ test("[P0] o formulário do site cria a conta em teste, sem cartão, e o sistema
     await page.screenshot({ path: `${EVIDENCIA}/painel-copiar-link-de-acesso.png`, mask: [doPainel] });
 
     const celular = await browser.newContext({
-      locale: "es-CO", timezoneId: "America/Bogota", viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true,
+      ...pareceGente, locale: "es-CO", timezoneId: "America/Bogota", viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true,
     });
     celular.on("page", esperarARevelacaoNasCargas);
+    const gravacao = await ouvirAGravacao(celular);
     const cel = await celular.newPage();
     cel.setDefaultTimeout(30_000);
     const foto = (nome: string) => cel.screenshot({ path: `${EVIDENCIA}/cel-${nome}.png`, fullPage: true });
@@ -278,6 +280,7 @@ test("[P0] o formulário do site cria a conta em teste, sem cartão, e o sistema
     await expect(passo("Ver ele atender").getByText("Pregunta qué prenda busca")).toBeVisible();
     await expect(passo("Cadastro").getByText("Ainda não criou", { exact: true })).toBeVisible();
     await expect(passo("Ligar o atendente")).toBeVisible();
+    await expect(inicio.getByRole("link", { name: "Assistir às gravações do início" })).toHaveAttribute("href", `https://gravacao.invalid/person/${org}`);
     await inicio.screenshot({ path: `${EVIDENCIA}/painel-onde-o-cliente-parou.png` });
     await page.goto(`/admin/tenants?q=${sufixo}`);
     await expect(page.getByRole("row", { name: new RegExp(`Tienda ${sufixo}`) })).toContainText("Falta: Conectar o WhatsApp");
@@ -384,6 +387,16 @@ test("[P0] o formulário do site cria a conta em teste, sem cartão, e o sistema
     await expect(cel.getByTestId("guia-completa")).toBeVisible({ timeout: 60_000 });
     await expect(progresso).toHaveText("6 de 6 listos");
     await foto("9-todo-listo");
+
+    // O vídeo que quem administra assiste mostra a tela, e não a pessoa. Aqui está tudo o que saiu do navegador dela.
+    await expect.poll(() => gravacao.texto(), { timeout: 30_000 }).toContain("Crear mi contraseña");
+    const saiuNoVideo = gravacao.texto();
+    expect(saiuNoVideo).toContain("Preparar mi asistente");
+    expect(gravacao.contas()).toEqual([org]);
+    expect([...gravacao.eventos()].sort()).toEqual(["$pageview", "$snapshot"]);
+    const token = new URL(linkDoPainel).searchParams.get("token_hash")!;
+    for (const dado of [sufixo, "Ana Ruiz", "¡Hola, Ana", "3001112233", "444 5566", "974000111", "ABCD-1234", senha, "Tienda de ropa", "lunes a sábado", token, "/entrar/", "Hola, quiero hacer"])
+      expect(saiuNoVideo.includes(dado), `a gravação levou: ${dado === senha || dado === token ? "um segredo" : dado}`).toBe(false);
     await celular.close();
 
     // Com senha, o link deixa de abrir a conta.

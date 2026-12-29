@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 
 import { fonteDoInicio } from "@/app/fonte-do-inicio";
 import { loadOnboardingState } from "@/app/actions/onboarding/_shared";
+import { GravacaoDoInicio } from "@/components/inicio/GravacaoDoInicio";
 import { requireAuth, resolveActiveOrg } from "@/lib/auth/server";
 import { roleAtLeast } from "@/lib/auth/types";
 import { peloCelularDisponivel } from "@/lib/channels/conexao-pelo-celular";
@@ -10,6 +11,7 @@ import { umCliqueDisponivel } from "@/lib/channels/conexao-um-clique";
 import { lerEstadoDoCanal } from "@/lib/channels/estado";
 import { nomeCurtoDaSessao } from "@/lib/channels/nome-da-sessao";
 import { listSelectableChannels } from "@/lib/channels/selectable";
+import { comecaCurto } from "@/lib/onboarding/contexto";
 import { ROTA_DA_GUIA } from "@/lib/onboarding/rotas-da-guia";
 import { telefoneDeExemplo } from "@/lib/onboarding/telefone-de-exemplo";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -28,11 +30,12 @@ export default async function ConectarPage({ searchParams }: { searchParams: Pro
   if (!org) redirect("/app");
   if (!roleAtLeast(org.role, "admin")) redirect("/403");
 
-  const [oficial, conectado, telefoneDoCadastro] = await Promise.all([
+  const [oficial, conectado, telefoneDoCadastro, curto] = await Promise.all([
     umCliqueDisponivel().catch(() => false),
     // Conectado, e não "existe": quem pediu um código e largou no meio já tem a linha, e precisa voltar aqui.
     listSelectableChannels(createAdminClient(), org.orgId).then((c) => c.some((x) => lerEstadoDoCanal(x.status).utilizavel), () => false),
     loadOnboardingState(org.orgId).then((r) => r.state.cadastro?.telefone, () => undefined),
+    comecaCurto(org.orgId),
   ]);
   const peloCelular = peloCelularDisponivel();
   // Já conectou (outra aba, ou o botão de voltar do navegador): a guia mostra o próximo
@@ -51,6 +54,7 @@ export default async function ConectarPage({ searchParams }: { searchParams: Pro
         telefoneExemplo={telefoneDeExemplo(org)}
         telefoneDoCadastro={telefoneDoCadastro}
       />
+      {curto && <GravacaoDoInicio orgId={org.orgId} user={user} />}
     </div>
   );
 }

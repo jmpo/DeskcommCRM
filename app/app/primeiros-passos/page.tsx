@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
+import { GravacaoDoInicio } from "@/components/inicio/GravacaoDoInicio";
 import { LigarAtendente } from "@/components/onboarding/LigarAtendente";
 import { OcultarGuiaDeInicio } from "@/components/shell/FaixaDaGuiaDeInicio";
 import { Button } from "@/components/ui/button";
@@ -49,17 +50,20 @@ export default async function PrimeirosPassosPage() {
     ]);
     const mensagem = t("Olá! Estou configurando a minha conta ({empresa}). Pode me ajudar?").replace("{empresa}", () => org.name);
     return (
-      <GuiaDoInicioCurto
-        guia={guiaCurta}
-        idioma={user.idioma}
-        empresa={org.name}
-        nomeCompleto={user.full_name}
-        email={user.email}
-        diasDeTeste={diasDeTesteAntesDaFaixa(assinatura.data, new Date())}
-        telefoneExemplo={telefoneDeExemplo(org)}
-        linkDaAjuda={numeroDaAjuda ? linkDeAjuda(numeroDaAjuda, mensagem) : null}
-        podeOcultar={!guiaCurta.completa && empresa.data !== null && faixaDaGuiaCabe(empresa.data, new Date())}
-      />
+      <>
+        <GuiaDoInicioCurto
+          guia={guiaCurta}
+          idioma={user.idioma}
+          empresa={org.name}
+          nomeCompleto={user.full_name}
+          email={user.email}
+          diasDeTeste={diasDeTesteAntesDaFaixa(assinatura.data, new Date())}
+          telefoneExemplo={telefoneDeExemplo(org)}
+          linkDaAjuda={numeroDaAjuda ? linkDeAjuda(numeroDaAjuda, mensagem) : null}
+          podeOcultar={!guiaCurta.completa && empresa.data !== null && faixaDaGuiaCabe(empresa.data, new Date())}
+        />
+        <GravacaoDoInicio orgId={org.orgId} user={user} />
+      </>
     );
   }
   if (!fatos) {
