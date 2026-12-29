@@ -83,6 +83,69 @@ describe("conectar o primeiro número pela guia", () => {
     expect(sessoes.at(-1)).toBe("POST /api/v1/onboarding/whatsapp/session?restart=1");
   });
 
+  /** Pede o código `espera` ms depois de a sessão subir diante desta tela. */
+  async function pedirCodigoDepoisDe(espera: number) {
+    h.post.mockResolvedValue({ data: { code: "ABCD-1234" } });
+    leitura = { ...CANAL, status: "STARTING" };
+    montar();
+    fireEvent.click(screen.getByRole("button", { name: "Pedir meu código" }));
+    await passar(0);
+    leitura = { ...CANAL, status: "SCAN_QR_CODE" };
+    await passar(3_100);
+    await passar(espera);
+    sessoes = [];
+    fireEvent.click(screen.getByRole("button", { name: "Gerar código" }));
+    await passar(0);
+  }
+  /** A espera do botão anda de segundo em segundo, com um render em cada. */
+  async function esperarOBotao() {
+    for (let i = 0; i < 40; i += 1) await passar(1_000);
+  }
+  const trocas = () => sessoes.filter((s) => s.endsWith("?restart=1")).length;
+
+  it("⭐ pediu logo: o código sai da sessão que acabou de subir, sem trocá-la", async () => {
+    await pedirCodigoDepoisDe(10_000);
+    expect(screen.getByText("ABCD-1234")).toBeTruthy();
+    expect(trocas()).toBe(0);
+  });
+
+  it("⭐ demorou a escrever o número: a sessão é trocada antes, para o código durar os dois minutos", async () => {
+    await pedirCodigoDepoisDe(60_000);
+    expect(trocas()).toBe(1);
+    expect(screen.getByText("ABCD-1234")).toBeTruthy();
+    // O próximo pedido, já fora da espera do botão, volta a trocar: aquela sessão também envelheceu.
+    await esperarOBotao();
+    fireEvent.click(screen.getByRole("button", { name: "Gerar outro código" }));
+    await passar(0);
+    expect(trocas()).toBe(2);
+  });
+
+  it("⭐ enquanto a sessão nova sobe, o formulário fica na tela com o número escrito", async () => {
+    await pedirCodigoDepoisDe(0);
+    await esperarOBotao();
+    leitura = { ...CANAL, status: "STARTING" };
+    h.post.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: "Gerar outro código" }));
+    await passar(4_600);
+    expect((screen.getByRole("textbox") as HTMLInputElement).value).toBe("+595981111222");
+    expect(screen.getByRole("button", { name: "Gerando código…" })).toBeTruthy();
+    expect(h.post, "código pedido antes de a sessão subir é recusado").not.toHaveBeenCalled();
+    leitura = { ...CANAL, status: "SCAN_QR_CODE" };
+    await passar(1_600);
+    expect(h.post).toHaveBeenCalledTimes(1);
+  });
+
+  it("⭐ a sessão nova não subiu: diz que não gerou, e não pede código à toa", async () => {
+    await pedirCodigoDepoisDe(0);
+    await esperarOBotao();
+    leitura = { ...CANAL, status: "FAILED" };
+    h.post.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: "Gerar outro código" }));
+    await passar(0);
+    expect(h.post).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert").textContent).toContain("Não foi possível gerar o código");
+  });
+
   /** Pede o código, como quem está no celular, e sai da página para digitá-lo no WhatsApp. */
   async function pedirCodigoESair() {
     h.post.mockResolvedValue({ data: { code: "ABCD-1234" } });

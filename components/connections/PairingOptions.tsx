@@ -26,6 +26,7 @@ export function PairingOptions({
   aoDigitarTelefone,
   modo,
   lembrarCodigo = false,
+  antesDePedir,
 }: {
   sessionId: string;
   qr: ReactNode;
@@ -39,6 +40,8 @@ export function PairingOptions({
   modo?: "qr" | "code";
   /** Reabre com o código que a pessoa saiu para digitar. Só para quem usa `useSessaoDoWhatsapp`, que o descarta quando a sessão muda. */
   lembrarCodigo?: boolean;
+  /** Roda antes de cada pedido (`garantirTempoParaOCodigo`): o código não pode nascer numa sessão que está para cair. */
+  antesDePedir?: () => Promise<void>;
 }) {
   const t = useT();
   const previa = usePrevia();
@@ -94,6 +97,8 @@ export function PairingOptions({
     // O número que veio escrito também é "o já digitado": o código vence e ela volta ao mesmo lugar.
     aoDigitarTelefone?.(phone);
     try {
+      if (!previa) await antesDePedir?.();
+      if (generation.current !== current) return;
       const result = previa
         ? { data: { code: "ABCD-1234" } }
         : await apiClient.post<{ data: { code: string } }>(
